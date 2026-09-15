@@ -22,6 +22,10 @@ Phase actuelle : **Phase 1 — Architecture** (voir méthode ci-dessous). Aucun 
 | 8 | [docs/08-synchronisation.md](docs/08-synchronisation.md) | Stratégie de synchronisation temps réel |
 | 9 | [docs/09-strategie-test-timing.md](docs/09-strategie-test-timing.md) | Protocole de mesure du timing réel (oscilloscope / analyseur logique) |
 
+## Maquette de l'éditeur (aperçu visuel)
+
+[docs/mockups/block-editor-preview.html](docs/mockups/block-editor-preview.html) — maquette statique/interactive de ce à quoi pourrait ressembler l'éditeur de blocs PC (canevas de graphe, panneau de propriétés, moniteur E/S, journal d'exécution), câblée sur l'exemple deux-vannes de [03-architecture-materielle.md](docs/03-architecture-materielle.md). Non connectée à un vrai contrôleur — sert à discuter la mise en page avant la Phase 2. À vérifier à chaque itération : l'ajout de branches parallèles doit rester une action visible et facile dans l'éditeur (pas seulement une capacité du format JSON, voir [05-format-programme.md](docs/05-format-programme.md#52-le-graphe-est-un-graphe-orienté-pas-une-séquence)).
+
 **Important** : le document [07-timing-esp32s3.md](docs/07-timing-esp32s3.md) décrit les *capacités documentées* des périphériques ESP32-S3 (avec sources). Aucune valeur de précision, jitter ou latence n'y est affirmée sans mesure — ces chiffres réels seront renseignés dans [09-strategie-test-timing.md](docs/09-strategie-test-timing.md) lors de la Phase 7.
 
 ## Méthode de développement
