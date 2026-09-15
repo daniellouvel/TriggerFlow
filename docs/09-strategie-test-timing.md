@@ -1,0 +1,55 @@
+# 9. Stratégie de test et de mesure du timing réel
+
+Ce document ne contient **aucun chiffre définitif** — c'est le protocole qui produira les chiffres réels en Phase 7 (et sera complété à ce moment-là). Tant qu'une ligne "Résultat" n'est pas remplie, considérer la caractéristique comme **non garantie**.
+
+## 9.1 Points de test matériels à prévoir dès la conception
+
+- Chaque sortie logique (générique et spécialisée) doit être accessible sur un point de test/header dédié, indépendamment du connecteur vers la charge — pour brancher un oscilloscope ou un analyseur logique sans perturber le montage réel.
+- Prévoir une **sortie "marqueur/sync"** dédiée, activée par le moteur à des instants définis (ex. début de séquence, chaque transition de nœud si un mode debug matériel est activé), pour servir de référence de déclenchement (trigger) sur l'instrument de mesure.
+- Les points de test doivent être accessibles aussi bien sur le montage de développement (Phases 5-10) que sur le PCB final (Phase 11) — à spécifier dans le brochage du PCB.
+
+## 9.2 Mode générateur de test intégré
+
+Conformément à la demande (§13), le firmware doit exposer un mode de test générant, sur une sortie choisie, des signaux de référence :
+
+- créneau 1 kHz, 10 kHz, 100 kHz (rapport cyclique 50 %) ;
+- impulsion unique de largeur configurable (pour valider spécifiquement le cas FLASH 100 µs de l'exemple gouttes d'eau) ;
+- train d'impulsions à intervalle configurable (pour mesurer le jitter d'une temporisation répétée, ex. DELAY).
+
+Ce mode doit être implémenté **au-dessus des mêmes blocs/HAL que l'exécution normale** (mêmes exécuteurs `PULSE OUTPUT`/`TIMER` que ceux utilisés par un programme utilisateur), afin que la mesure caractérise le chemin réel et non un firmware de test séparé qui donnerait des résultats non représentatifs.
+
+## 9.3 Catégories de mesure et méthode
+
+| Caractéristique | Définition | Méthode de mesure |
+|---|---|---|
+| **Résolution nominale** | Valeur de configuration du périphérique (ex. `resolution_hz`) | Lecture de la configuration — ce n'est **pas** une mesure, juste ce qui a été demandé au matériel |
+| **Précision** | Écart entre la durée programmée et la durée réellement produite | Mesure directe scope/analyseur logique, sur un échantillon de N occurrences |
+| **Jitter** | Dispersion de cette durée réelle d'une occurrence à l'autre | Écart-type et écart pic-à-pic sur l'échantillon de N mesures |
+| **Latence** | Délai entre un événement d'entrée (front capteur) et la réaction en sortie | Mesure deux canaux (entrée + sortie) sur le même instrument, déclenchement sur le front d'entrée |
+| **Largeur d'impulsion réelle** | Durée effective d'une impulsion de sortie par rapport à la consigne | Mesure directe scope sur la sortie, fronts montant/descendant |
+| **Synchronisation inter-sorties** | Écart temporel entre deux sorties censées être simultanées ou avoir un déphasage connu | Mesure deux canaux simultanés |
+
+Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les tests réalisés en Phase 7 :
+
+- **N ≥ 1000** occurrences par mesure (sauf contrainte physique justifiée et documentée) ;
+- rapporter min / max / moyenne / écart-type / percentiles (p50, p95, p99) — pas seulement une moyenne ;
+- documenter systématiquement les **conditions de test** : Wi-Fi actif/inactif, BLE actif/inactif, USB connecté et en train de streamer des logs ou non, configuration d'épinglage de cœur utilisée ([08](08-synchronisation.md) §8.1) — car ces conditions changent le résultat et doivent être reproductibles.
+- préciser l'instrument utilisé et sa propre résolution/précision (un oscilloscope ou analyseur logique a lui-même une incertitude, à ne pas ignorer si elle est du même ordre de grandeur que la mesure).
+
+## 9.4 Gabarit de résultats (à remplir en Phase 7)
+
+| Bloc / périphérique testé | Conditions | Instrument | N | Min | Max | Moyenne | Écart-type | Résultat |
+|---|---|---|---|---|---|---|---|---|
+| DELAY (GPTimer, 1 kHz) | Wi-Fi off, USB idle, Core1 pinné | *(à compléter)* | — | — | — | — | — | **TBD** |
+| PULSE FLASH 100 µs (RMT) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
+| WAIT PHOTOGATE → FLASH (latence bout-en-bout) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
+| Deux vannes parallèles (déphasage 20 ms vs 35 ms) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
+| GPIO standard vs GPIO dédié (latence front→réaction) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
+
+## 9.5 Critère de sortie de Phase 7
+
+La Phase 7 n'est considérée validée que lorsque :
+
+1. chaque ligne du tableau §9.4 est remplie avec des mesures réelles et reproductibles ;
+2. les résultats sont reportés dans [07-timing-esp32s3.md](07-timing-esp32s3.md), en remplaçant les ⚠️ correspondants par les valeurs mesurées et leurs conditions ;
+3. si un résultat mesuré est incompatible avec un besoin de l'application (ex. jitter trop grand pour la photographie de gouttes), l'architecture ([06](06-moteur-de-blocs.md)/[07](07-timing-esp32s3.md)) est révisée avant de poursuivre en Phase 8, plutôt que d'ignorer l'écart.

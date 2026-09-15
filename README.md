@@ -1,0 +1,29 @@
+# TriggerFlow
+
+**TriggerFlow** est un automate événementiel temps réel, programmable graphiquement par blocs, basé sur ESP32-S3. Le cas d'usage initial est la photographie haute vitesse (gouttes d'eau, déclenchement flash/caméra sur capteur), mais l'architecture est générique : entrées/sorties génériques, blocs de logique/temps/E-S extensibles, exécution autonome sans PC.
+
+Principe : on programme un graphe de blocs sur PC (type éditeur de flux), on le transfère à l'ESP32-S3, puis le contrôleur exécute la séquence **seul**, avec les timings garantis par les périphériques matériels du chip (timers, RMT, MCPWM, GPIO), jamais par l'OS du PC.
+
+## État du projet
+
+Phase actuelle : **Phase 1 — Architecture** (voir méthode ci-dessous). Aucun code écrit à ce stade, conformément à la méthode retenue : on ne commence l'implémentation qu'une fois l'architecture validée.
+
+## Documents de conception (Phase 1)
+
+| # | Document | Contenu |
+|---|----------|---------|
+| 1 | [docs/01-architecture-globale.md](docs/01-architecture-globale.md) | Vision, philosophie, non-objectifs, feuille de route par phases |
+| 2 | [docs/02-architecture-logicielle.md](docs/02-architecture-logicielle.md) | Couches logicielles, répartition des cœurs, flux de données |
+| 3 | [docs/03-architecture-materielle.md](docs/03-architecture-materielle.md) | Architecture matérielle de référence, liste des E/S, sécurité électrique |
+| 4 | [docs/04-protocole-communication.md](docs/04-protocole-communication.md) | Protocole PC ↔ ESP32-S3 |
+| 5 | [docs/05-format-programme.md](docs/05-format-programme.md) | Format de programme (JSON versionné + représentation interne) |
+| 6 | [docs/06-moteur-de-blocs.md](docs/06-moteur-de-blocs.md) | Architecture de l'éditeur de blocs (PC) et du moteur d'exécution (ESP32) |
+| 7 | [docs/07-timing-esp32s3.md](docs/07-timing-esp32s3.md) | Choix des timers/périphériques ESP32-S3, sourcé Espressif |
+| 8 | [docs/08-synchronisation.md](docs/08-synchronisation.md) | Stratégie de synchronisation temps réel |
+| 9 | [docs/09-strategie-test-timing.md](docs/09-strategie-test-timing.md) | Protocole de mesure du timing réel (oscilloscope / analyseur logique) |
+
+**Important** : le document [07-timing-esp32s3.md](docs/07-timing-esp32s3.md) décrit les *capacités documentées* des périphériques ESP32-S3 (avec sources). Aucune valeur de précision, jitter ou latence n'y est affirmée sans mesure — ces chiffres réels seront renseignés dans [09-strategie-test-timing.md](docs/09-strategie-test-timing.md) lors de la Phase 7.
+
+## Méthode de développement
+
+Voir [docs/01-architecture-globale.md](docs/01-architecture-globale.md#feuille-de-route-par-phases) pour le détail des 12 phases (architecture → moteur PC → moteur ESP32 → protocole → GPIO → timers matériels → mesure jitter → photogates → drivers MOSFET → flash/caméra → PCB → boîtier), chaque phase devant être validée avant la suivante.
