@@ -1,0 +1,46 @@
+/**
+ * Types miroir du format de programme (docs/05-format-programme.md).
+ * Le graphe édité par le GUI EST ce format -- pas de modèle divergent à
+ * synchroniser (docs/06-moteur-de-blocs.md §6.1).
+ */
+
+export const PROGRAM_FORMAT_VERSION = 1;
+
+export type ParamValue = string | number | boolean;
+
+export interface ProgramNode {
+  id: number;
+  type: string; // identifiant machine stable, ex. "DELAY" -- jamais traduit (docs/10 §10.2)
+  params: Record<string, ParamValue>;
+  /** Position d'édition sur le canevas -- pas dans le contrat d'exécution,
+   * mais fait partie du fichier .tfprog pour rouvrir le graphe tel quel. */
+  position: { x: number; y: number };
+}
+
+export interface ProgramPort {
+  node: number;
+  port: string; // "in" | "out" | "true" | "false" | ...
+}
+
+export interface ProgramConnection {
+  from: ProgramPort;
+  to: ProgramPort;
+}
+
+export interface ProgramFile {
+  version: number;
+  name: string;
+  metadata?: { created?: string; author?: string };
+  nodes: ProgramNode[];
+  connections: ProgramConnection[];
+}
+
+export function createEmptyProgram(name: string): ProgramFile {
+  return {
+    version: PROGRAM_FORMAT_VERSION,
+    name,
+    metadata: { created: new Date().toISOString() },
+    nodes: [],
+    connections: [],
+  };
+}

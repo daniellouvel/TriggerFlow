@@ -1,0 +1,120 @@
+#include "scheduler.h"
+#include <string.h>
+
+static ExecContext *alloc_context(Scheduler *s) {
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        if (s->contexts[i].state == CTX_FREE) {
+            return &s->contexts[i];
+        }
+    }
+    /* Pool exhausted. On the real firmware this is a compile-time-checked
+     * limit derived from the graph's actual max concurrent branches
+     * (docs/05-format-programme.md §5.4); here it means the test graph
+     * needs a bigger TF_MAX_CONTEXTS, not a dynamic allocation. */
+    return NULL;
+}
+
+static void free_context(ExecContext *ctx) {
+    ctx->state = CTX_FREE;
+}
+
+/* Runs ctx forward through CONTINUE-type nodes until it parks (waiting on a
+ * timer or an input event) or halts. Fan-out spawns additional contexts for
+ * every extra outgoing edge and advances each of them the same way -- all
+ * within this same call, i.e. all branches of a fan-out start from the same
+ * instant (docs/08-synchronisation.md §8.4: single read of "now", no
+ * per-branch software drift). */
+static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
+    for (;;) {
+        const NodeIR *node = &s->graph->nodes[ctx->node_index];
+
+        if (node->in_edge_count > 1) {
+            /* Explicit join point (docs/08-synchronisation.md §8.3): park
+             * every arrival except the last one, which carries on. */
+            uint8_t *arrivals = &s->join_arrivals[ctx->node_index];
+            (*arrivals)++;
+            if (*arrivals < node->in_edge_count) {
+                free_context(ctx);
+                return;
+            }
+            *arrivals = 0;
+        }
+
+        ctx->state = CTX_RUNNING;
+        exec_result_t r = node->descriptor->exec(s, ctx, node);
+
+        switch (r) {
+        case EXEC_CONTINUE:
+            if (node->out_edge_count == 0) {
+                free_context(ctx);
+                return;
+            }
+            for (uint8_t i = 1; i < node->out_edge_count; i++) {
+                ExecContext *branch = alloc_context(s);
+                if (branch == NULL) {
+                    continue; /* pool exhausted -- see alloc_context() note */
+                }
+                branch->node_index = node->out_edges[i];
+                scheduler_advance(s, branch);
+            }
+            ctx->node_index = node->out_edges[0];
+            continue;
+
+        case EXEC_WAIT_TIMER:
+            /* exec() already set ctx->wait_until_tick. Pre-advance to the
+             * successor now: on wake-up, scheduler_on_timer_tick() resumes
+             * this same loop with no special-cased re-entry into node. */
+            ctx->node_index = node->out_edges[0];
+            ctx->state = CTX_WAITING_TIMER;
+            return;
+
+        case EXEC_WAIT_INPUT:
+            ctx->node_index = node->out_edges[0];
+            ctx->state = CTX_WAITING_INPUT;
+            return;
+
+        case EXEC_HALT:
+            free_context(ctx);
+            return;
+        }
+    }
+}
+
+void scheduler_init(Scheduler *s, const Graph *g) {
+    memset(s, 0, sizeof(*s));
+    s->graph = g;
+}
+
+void scheduler_start(Scheduler *s, uint16_t start_node_index) {
+    ExecContext *ctx = alloc_context(s);
+    ctx->node_index = start_node_index;
+    scheduler_advance(s, ctx);
+}
+
+void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        ExecContext *ctx = &s->contexts[i];
+        if (ctx->state == CTX_WAITING_TIMER && ctx->wait_until_tick <= now_ticks) {
+            scheduler_advance(s, ctx);
+        }
+    }
+}
+
+void scheduler_on_input_event(Scheduler *s, uint16_t channel) {
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        ExecContext *ctx = &s->contexts[i];
+        if (ctx->state == CTX_WAITING_INPUT && ctx->waiting_channel == channel) {
+            scheduler_advance(s, ctx);
+        }
+    }
+}
+
+int scheduler_active_context_count(const Scheduler *s) {
+    int n = 0;
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        if (s->contexts[i].state != CTX_FREE) {
+            n++;
+        }
+    }
+    return n;
+}

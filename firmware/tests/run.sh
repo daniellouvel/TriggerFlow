@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Builds and runs the headless engine tests with a plain host gcc -- no
+# ESP-IDF/CMake needed. See firmware/README.md.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+OUT=/tmp/triggerflow_engine_tests
+gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
+    -I ../engine/include -I ../hal/mock -I . \
+    ../engine/src/scheduler.c \
+    ../engine/src/block_registry.c \
+    ../hal/mock/hal_mock.c \
+    test_linear_sequence.c \
+    test_parallel_branches.c \
+    main.c \
+    -o "$OUT"
+
+"$OUT"

@@ -1,0 +1,41 @@
+#ifndef TF_HAL_H
+#define TF_HAL_H
+
+#include <stdint.h>
+#include <stdbool.h>
+
+/*
+ * Hardware Abstraction Layer -- the only boundary the engine crosses to
+ * touch real silicon (docs/02-architecture-logicielle.md §2.1).
+ *
+ * The engine (scheduler + block executors) calls only these functions.
+ * Two implementations exist:
+ *   - hal/mock       : host-side, used by the tests in firmware/tests/
+ *   - (future) hal/esp32s3 : GPTimer/RMT/MCPWM/GPIO backed, see
+ *     docs/07-timing-esp32s3.md for which peripheral backs which call.
+ *
+ * Swapping implementations must never require touching engine/ code.
+ */
+
+/* Single monotonic tick reference every timed event is measured against
+ * (docs/07-timing-esp32s3.md §7.7, docs/08-synchronisation.md §8.4). On
+ * ESP32-S3 this will be one dedicated GPTimer (or esp_timer). 1 tick = 1 µs
+ * by convention across the engine -- durations from the program format are
+ * normalized to this unit at compile time (docs/05-format-programme.md §5.4). */
+uint32_t hal_now_ticks(void);
+
+/* Generic digital output. VALVE/LASER/SOLENOID and friends are software
+ * abstractions over this single call, never a separate hardware path
+ * (docs/03-architecture-materielle.md §3.3). */
+void hal_digital_write(uint16_t channel, bool level);
+bool hal_digital_read(uint16_t channel);
+
+/* Fire-and-forget calibrated pulse, handed to an autonomous peripheral
+ * (RMT on ESP32-S3, docs/07-timing-esp32s3.md §7.3) that completes the
+ * pulse without further CPU involvement -- the "arm and let hardware do
+ * the fine timing" principle from docs/06-moteur-de-blocs.md §6.2. This is
+ * why a block using it returns EXEC_CONTINUE, not EXEC_WAIT_TIMER: from the
+ * scheduler's point of view the action is already done once armed. */
+void hal_pulse_output(uint16_t channel, uint32_t width_ticks);
+
+#endif /* TF_HAL_H */
