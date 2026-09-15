@@ -21,6 +21,7 @@ Phase actuelle : **Phase 1 — Architecture** (voir méthode ci-dessous). Aucun 
 | 7 | [docs/07-timing-esp32s3.md](docs/07-timing-esp32s3.md) | Choix des timers/périphériques ESP32-S3, sourcé Espressif |
 | 8 | [docs/08-synchronisation.md](docs/08-synchronisation.md) | Stratégie de synchronisation temps réel |
 | 9 | [docs/09-strategie-test-timing.md](docs/09-strategie-test-timing.md) | Protocole de mesure du timing réel (oscilloscope / analyseur logique) |
+| 10 | [docs/10-internationalisation.md](docs/10-internationalisation.md) | Stratégie i18n : français prioritaire aujourd'hui, code prêt pour le multilangue |
 
 ## Maquette de l'éditeur (aperçu visuel)
 
