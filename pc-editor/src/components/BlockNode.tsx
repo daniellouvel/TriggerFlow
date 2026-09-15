@@ -5,6 +5,7 @@ import type { BlockNode as BlockNodeType } from "../model/graphAdapter";
 
 export type BlockNodeExtra = {
   incomingCount?: number;
+  unreachable?: boolean;
   onAddBranch?: (nodeId: string, port: string) => void;
 };
 
@@ -30,7 +31,7 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
   const sub = summarize(descriptor, data.params);
 
   return (
-    <div className={`block-node ${selected ? "selected" : ""}`} style={{ borderColor: selected ? undefined : undefined }}>
+    <div className={`block-node ${selected ? "selected" : ""} ${data.unreachable ? "unreachable" : ""}`}>
       <div className="block-node-bar" style={{ background: colorVar }} />
       {descriptor.ins > 0 && (
         <Handle type="target" position={Position.Top} id="in" className="block-handle" style={{ borderColor: colorVar }} />

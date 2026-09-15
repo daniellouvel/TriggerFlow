@@ -84,4 +84,5 @@ export const fr: Record<string, string> = {
   "graph.node_count": "{nodes} blocs · {connections} connexions",
 
   "error.import_failed": "Fichier de programme invalide.",
+  "validation.unreachable": "{count} bloc(s) inaccessible(s) depuis Départ",
 };

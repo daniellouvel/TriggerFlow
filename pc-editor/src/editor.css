@@ -103,6 +103,13 @@
 .tool-btn:disabled { opacity: .4; cursor: not-allowed; }
 .file-label { display: inline-flex; align-items: center; }
 .spacer { flex: 1; }
+.warning-pill {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--cat-time);
+  background: color-mix(in srgb, var(--cat-time) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cat-time) 40%, transparent);
+  border-radius: 20px; padding: 5px 12px;
+}
 
 /* main layout */
 .main-row { flex: 1; display: grid; grid-template-columns: 210px 1fr 300px; min-height: 0; }
@@ -167,6 +174,7 @@
   padding: 8px 10px 8px 14px;
 }
 .block-node.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.block-node.unreachable { border-style: dashed; opacity: .55; }
 .block-node-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 6px 0 0 6px; }
 .block-node-cat { font-size: 9px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; display: flex; align-items: center; gap: 5px; }
 .join-badge { font-size: 11px; }

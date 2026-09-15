@@ -20,6 +20,7 @@ import { Palette } from "./components/Palette";
 import { PropertiesPanel } from "./components/PropertiesPanel";
 import { BLOCK_BY_TYPE } from "./model/blocks";
 import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
+import { validateGraph } from "./model/validate";
 import {
   programToFlow,
   flowToProgram,
@@ -196,13 +197,20 @@ function Editor() {
     return m;
   }, [edges]);
 
+  const validation = useMemo(() => validateGraph(nodes, edges), [nodes, edges]);
+
   const displayNodes = useMemo(
     () =>
       nodes.map((n) => ({
         ...n,
-        data: { ...n.data, incomingCount: incomingCounts[n.id] ?? 0, onAddBranch: handleAddBranch },
+        data: {
+          ...n.data,
+          incomingCount: incomingCounts[n.id] ?? 0,
+          onAddBranch: handleAddBranch,
+          unreachable: validation.unreachable.has(n.id),
+        },
       })),
-    [nodes, incomingCounts, handleAddBranch],
+    [nodes, incomingCounts, handleAddBranch, validation],
   );
 
   const selectedNode = nodes.find((n) => n.id === selectedId) ?? null;
@@ -224,6 +232,11 @@ function Editor() {
           <button className="tool-btn" onClick={deleteSelected} disabled={!selectedId} title={t("action.delete")}>✕</button>
         </div>
         <div className="spacer" />
+        {validation.unreachable.size > 0 && (
+          <div className="warning-pill" title={t("validation.unreachable", { count: validation.unreachable.size })}>
+            ⚠ {t("validation.unreachable", { count: validation.unreachable.size })}
+          </div>
+        )}
         <button className="tool-btn" onClick={handleExport}>{t("action.export")}</button>
         <label className="tool-btn file-label">
           {t("action.import")}
