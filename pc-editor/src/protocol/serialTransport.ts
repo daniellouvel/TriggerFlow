@@ -79,17 +79,42 @@ export class SerialTransport {
   }
 
   /** Sends one already-framed command and resolves with the decoded JSON
-   * response payload once the matching reply frame arrives. */
-  sendFrame(frame: Uint8Array): Promise<{ ok: boolean; [key: string]: unknown }> {
+   * response payload once the matching reply frame arrives. Rejects after
+   * `timeoutMs` if nothing does -- without this, a device that never
+   * replies (no firmware on the other end, a wrong/silent port) hangs
+   * this call forever, with no way for the caller to recover short of
+   * reloading the page. */
+  sendFrame(frame: Uint8Array, timeoutMs = 3000): Promise<{ ok: boolean; [key: string]: unknown }> {
     if (!this.writer) {
       return Promise.reject(new Error("Non connecté."));
     }
     return new Promise((resolve, reject) => {
-      this.pending.push({ resolve, reject });
-      this.writer!.write(frame).catch((err) => {
-        const idx = this.pending.findIndex((p) => p.reject === reject);
+      let settled = false;
+      const entry: PendingReply = {
+        resolve: (data) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(data);
+        },
+        reject: (err) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
+        },
+      };
+      const timer = setTimeout(() => {
+        const idx = this.pending.indexOf(entry);
         if (idx >= 0) this.pending.splice(idx, 1);
-        reject(err instanceof Error ? err : new Error(String(err)));
+        entry.reject(new Error("Le contrôleur n'a pas répondu (délai dépassé)."));
+      }, timeoutMs);
+
+      this.pending.push(entry);
+      this.writer!.write(frame).catch((err) => {
+        const idx = this.pending.indexOf(entry);
+        if (idx >= 0) this.pending.splice(idx, 1);
+        entry.reject(err instanceof Error ? err : new Error(String(err)));
       });
     });
   }

@@ -703,7 +703,10 @@ function Editor() {
           {deviceState === "disconnected" ? (
             <button className="tool-btn" onClick={handleConnect}>{t("action.connect")}</button>
           ) : (
-            <button className="tool-btn" onClick={handleDisconnect} disabled={deviceState === "connecting"}>
+            // Jamais désactivé, y compris pendant "connecting" -- sinon un
+            // handshake qui reste bloqué (aucune réponse du port choisi)
+            // n'aurait aucun moyen d'être annulé depuis l'interface.
+            <button className="tool-btn" onClick={handleDisconnect}>
               {t("action.disconnect")}
             </button>
           )}
