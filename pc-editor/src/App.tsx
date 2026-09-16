@@ -130,12 +130,12 @@ function Editor() {
     [commit, setEdges],
   );
 
-  /* Trouve la liaison existante la plus proche du point de dépose, pour
-   * pouvoir "couper la liaison et insérer le bloc posé" (demande
-   * utilisateur du 2026-09-16). Seuls les blocs à un seul port d'entrée et
-   * un seul port de sortie générique (pas de ports nommés type IF/COMPARE)
-   * peuvent s'insérer ainsi -- pour les autres, le dépôt se comporte
-   * normalement (nœud libre, sans connexion). */
+  /* Trouve la liaison existante la plus proche d'un point donné, pour
+   * pouvoir "couper la liaison et insérer le bloc" (demande utilisateur du
+   * 2026-09-16) -- que ce bloc arrive par glisser-déposer depuis la
+   * palette (onDrop) ou qu'il soit déjà sur le canevas et qu'on le
+   * déplace sur une liaison (onNodeDragStop, corrigé le lendemain : ces
+   * deux chemins ne partageaient pas la même détection). */
   const findEdgeUnderPoint = useCallback((point: { x: number; y: number }): Edge | null => {
     let best: Edge | null = null;
     let bestDist = EDGE_INSERT_THRESHOLD;
@@ -156,6 +156,27 @@ function Editor() {
     }
     return best;
   }, []);
+
+  /* Coupe `edge` et intercale `nodeId` entre ses deux extrémités. Partagé
+   * entre le dépôt depuis la palette (onDrop) et le déplacement d'un bloc
+   * déjà présent sur le canevas (onNodeDragStop) -- les deux chemins
+   * doivent produire exactement le même résultat. */
+  const spliceIntoEdge = useCallback(
+    (edge: Edge, nodeId: string, insertOutPort: string) => {
+      setEdges((es) => {
+        const withoutOld = es.filter((e) => e.id !== edge.id);
+        const withFirstHalf = addEdge(
+          { source: edge.source, sourceHandle: edge.sourceHandle ?? null, target: nodeId, targetHandle: "in" },
+          withoutOld,
+        );
+        return addEdge(
+          { source: nodeId, sourceHandle: insertOutPort, target: edge.target, targetHandle: edge.targetHandle ?? null },
+          withFirstHalf,
+        );
+      });
+    },
+    [setEdges],
+  );
 
   const onDrop = useCallback(
     (event: React.DragEvent) => {
@@ -182,25 +203,37 @@ function Editor() {
           data: { blockType, params: defaultParamsFor(blockType) },
         };
         setNodes((ns) => [...ns, newNode]);
-
-        if (targetEdge) {
-          // Coupe la liaison existante, insère le nouveau bloc entre les deux.
-          setEdges((es) => {
-            const withoutOld = es.filter((e) => e.id !== targetEdge.id);
-            const withFirstHalf = addEdge(
-              { source: targetEdge.source, sourceHandle: targetEdge.sourceHandle ?? null, target: id, targetHandle: "in" },
-              withoutOld,
-            );
-            return addEdge(
-              { source: id, sourceHandle: insertOutPort, target: targetEdge.target, targetHandle: targetEdge.targetHandle ?? null },
-              withFirstHalf,
-            );
-          });
-        }
+        if (targetEdge) spliceIntoEdge(targetEdge, id, insertOutPort);
         setSelectedId(id);
       });
     },
-    [commit, screenToFlowPosition, setNodes, setEdges, findEdgeUnderPoint],
+    [commit, screenToFlowPosition, setNodes, findEdgeUnderPoint, spliceIntoEdge],
+  );
+
+  /* Même insertion que onDrop, mais pour un bloc DÉJÀ présent sur le
+   * canevas qu'on fait glisser sur une liaison (anomalie signalée le
+   * 2026-09-17 : onDrop ne se déclenche que pour un glisser-déposer HTML5
+   * depuis la palette, jamais pour le déplacement interne de React Flow).
+   * Ne s'applique qu'à un bloc encore "libre" (aucune connexion) pour ne
+   * pas perturber un bloc déjà câblé ailleurs dans le graphe. */
+  const onNodeDragStop = useCallback(
+    (_event: MouseEvent | TouchEvent, node: BlockNodeType) => {
+      const descriptor = BLOCK_BY_TYPE[node.data.blockType];
+      if (!descriptor || descriptor.ins === 0 || descriptor.outs === 0) return;
+
+      const alreadyWired = edgesRef.current.some((e) => e.source === node.id || e.target === node.id);
+      if (alreadyWired) return;
+
+      const w = node.measured?.width ?? NODE_FALLBACK_WIDTH;
+      const h = node.measured?.height ?? NODE_FALLBACK_HEIGHT;
+      const center = { x: node.position.x + w / 2, y: node.position.y + h / 2 };
+      const targetEdge = findEdgeUnderPoint(center);
+      if (!targetEdge) return;
+
+      const insertOutPort = descriptor.outPorts?.[0] ?? "out";
+      commit(() => spliceIntoEdge(targetEdge, node.id, insertOutPort));
+    },
+    [commit, findEdgeUnderPoint, spliceIntoEdge],
   );
 
   /* Suppression d'un bloc -- demande utilisateur du 2026-09-16 : si le
@@ -409,6 +442,7 @@ function Editor() {
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             onNodeContextMenu={onNodeContextMenu}
+            onNodeDragStop={onNodeDragStop}
             onPaneClick={() => setContextMenu(null)}
             onSelectionChange={({ nodes: sel }) => setSelectedId(sel[0]?.id ?? null)}
             multiSelectionKeyCode={["Shift", "Control", "Meta"]}
