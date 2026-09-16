@@ -11,16 +11,20 @@ import {
   type Connection,
   type Edge,
   type NodeTypes,
+  type EdgeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import "./editor.css";
 
 import { BlockNode } from "./components/BlockNode";
+import { BlockEdge } from "./components/BlockEdge";
+import { ContextMenu } from "./components/ContextMenu";
 import { Palette } from "./components/Palette";
 import { PropertiesPanel } from "./components/PropertiesPanel";
 import { BLOCK_BY_TYPE } from "./model/blocks";
 import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
 import { validateGraph } from "./model/validate";
+import { distanceToSegment } from "./model/geometry";
 import {
   programToFlow,
   flowToProgram,
@@ -31,14 +35,20 @@ import {
 import { t } from "./i18n";
 
 const nodeTypes: NodeTypes = { block: BlockNode };
+const edgeTypes: EdgeTypes = { block: BlockEdge };
+const EDGE_INSERT_THRESHOLD = 30;
+const NODE_FALLBACK_WIDTH = 170;
+const NODE_FALLBACK_HEIGHT = 80;
 
 type Snapshot = { nodes: BlockNodeType[]; edges: Edge[] };
+type ContextMenuState = { nodeId: string; x: number; y: number };
 
 function Editor() {
   const initial = useMemo(() => programToFlow(TWO_VALVE_EXAMPLE), []);
   const [nodes, setNodes, onNodesChange] = useNodesState<BlockNodeType>(initial.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initial.edges);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [programName, setProgramName] = useState(TWO_VALVE_EXAMPLE.name);
   const { screenToFlowPosition } = useReactFlow();
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -119,35 +129,145 @@ function Editor() {
     [commit, setEdges],
   );
 
+  /* Trouve la liaison existante la plus proche du point de dépose, pour
+   * pouvoir "couper la liaison et insérer le bloc posé" (demande
+   * utilisateur du 2026-09-16). Seuls les blocs à un seul port d'entrée et
+   * un seul port de sortie générique (pas de ports nommés type IF/COMPARE)
+   * peuvent s'insérer ainsi -- pour les autres, le dépôt se comporte
+   * normalement (nœud libre, sans connexion). */
+  const findEdgeUnderPoint = useCallback((point: { x: number; y: number }): Edge | null => {
+    let best: Edge | null = null;
+    let bestDist = EDGE_INSERT_THRESHOLD;
+    for (const e of edgesRef.current) {
+      const source = nodesRef.current.find((n) => n.id === e.source);
+      const target = nodesRef.current.find((n) => n.id === e.target);
+      if (!source || !target) continue;
+      const sw = source.measured?.width ?? NODE_FALLBACK_WIDTH;
+      const sh = source.measured?.height ?? NODE_FALLBACK_HEIGHT;
+      const tw = target.measured?.width ?? NODE_FALLBACK_WIDTH;
+      const a = { x: source.position.x + sw / 2, y: source.position.y + sh };
+      const b = { x: target.position.x + tw / 2, y: target.position.y };
+      const dist = distanceToSegment(point, a, b);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = e;
+      }
+    }
+    return best;
+  }, []);
+
   const onDrop = useCallback(
     (event: React.DragEvent) => {
       event.preventDefault();
       const blockType = event.dataTransfer.getData("application/tf-block-type");
-      if (!blockType || !BLOCK_BY_TYPE[blockType]) return;
+      const descriptor = BLOCK_BY_TYPE[blockType];
+      if (!descriptor) return;
       const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+
+      const canInsertInline = descriptor.ins > 0 && descriptor.outs > 0 && !descriptor.outPorts;
+      const targetEdge = canInsertInline ? findEdgeUnderPoint(position) : null;
+
       commit(() => {
         const id = String(nextNodeId(nodesRef.current));
         const newNode: BlockNodeType = {
           id,
           type: "block",
-          position,
+          position: { x: position.x - NODE_FALLBACK_WIDTH / 2, y: position.y - NODE_FALLBACK_HEIGHT / 2 },
           data: { blockType, params: defaultParamsFor(blockType) },
         };
         setNodes((ns) => [...ns, newNode]);
+
+        if (targetEdge) {
+          // Coupe la liaison existante, insère le nouveau bloc entre les deux.
+          setEdges((es) => {
+            const withoutOld = es.filter((e) => e.id !== targetEdge.id);
+            const withFirstHalf = addEdge(
+              { source: targetEdge.source, sourceHandle: targetEdge.sourceHandle ?? null, target: id, targetHandle: "in" },
+              withoutOld,
+            );
+            return addEdge(
+              { source: id, sourceHandle: "out", target: targetEdge.target, targetHandle: targetEdge.targetHandle ?? null },
+              withFirstHalf,
+            );
+          });
+        }
         setSelectedId(id);
       });
     },
-    [commit, screenToFlowPosition, setNodes],
+    [commit, screenToFlowPosition, setNodes, setEdges, findEdgeUnderPoint],
+  );
+
+  /* Suppression d'un bloc -- demande utilisateur du 2026-09-16 : si le
+   * bloc supprimé n'a qu'un seul prédécesseur et qu'un seul successeur (un
+   * simple maillon de chaîne, pas un point de fan-out/jonction), on
+   * reconnecte directement le bloc du dessus au bloc du dessous plutôt que
+   * de laisser un trou. Dans le cas ambigu (plusieurs entrées/sorties), on
+   * ne reconnecte rien automatiquement -- la sémantique ne serait pas
+   * évidente pour l'utilisateur. */
+  const deleteNode = useCallback(
+    (id: string) => {
+      commit(() => {
+        const incoming = edgesRef.current.filter((e) => e.target === id);
+        const outgoing = edgesRef.current.filter((e) => e.source === id);
+        setNodes((ns) => ns.filter((n) => n.id !== id));
+        setEdges((es) => {
+          let next = es.filter((e) => e.source !== id && e.target !== id);
+          if (incoming.length === 1 && outgoing.length === 1) {
+            const above = incoming[0];
+            const below = outgoing[0];
+            next = addEdge(
+              {
+                source: above.source,
+                sourceHandle: above.sourceHandle ?? null,
+                target: below.target,
+                targetHandle: below.targetHandle ?? null,
+              },
+              next,
+            );
+          }
+          return next;
+        });
+        setSelectedId((sel) => (sel === id ? null : sel));
+      });
+    },
+    [commit, setNodes, setEdges],
+  );
+
+  const deleteEdge = useCallback(
+    (id: string) => {
+      commit(() => setEdges((es) => es.filter((e) => e.id !== id)));
+    },
+    [commit, setEdges],
+  );
+
+  const duplicateNode = useCallback(
+    (id: string) => {
+      commit(() => {
+        const src = nodesRef.current.find((n) => n.id === id);
+        if (!src) return;
+        const newId = String(nextNodeId(nodesRef.current));
+        const dup: BlockNodeType = {
+          id: newId,
+          type: "block",
+          position: { x: src.position.x + 40, y: src.position.y + 40 },
+          data: { blockType: src.data.blockType, params: { ...src.data.params } },
+        };
+        setNodes((ns) => [...ns, dup]);
+        setSelectedId(newId);
+      });
+    },
+    [commit, setNodes],
   );
 
   const deleteSelected = useCallback(() => {
-    if (!selectedId) return;
-    commit(() => {
-      setNodes((ns) => ns.filter((n) => n.id !== selectedId));
-      setEdges((es) => es.filter((e) => e.source !== selectedId && e.target !== selectedId));
-      setSelectedId(null);
-    });
-  }, [selectedId, commit, setNodes, setEdges]);
+    if (selectedId) deleteNode(selectedId);
+  }, [selectedId, deleteNode]);
+
+  const onNodeContextMenu = useCallback((event: React.MouseEvent, node: BlockNodeType) => {
+    event.preventDefault();
+    setSelectedId(node.id);
+    setContextMenu({ nodeId: node.id, x: event.clientX, y: event.clientY });
+  }, []);
 
   const onParamChange = useCallback(
     (nodeId: string, key: string, value: string | number) => {
@@ -213,7 +333,14 @@ function Editor() {
     [nodes, incomingCounts, handleAddBranch, validation],
   );
 
+  const displayEdges = useMemo(
+    () => edges.map((e) => ({ ...e, type: "block" as const, data: { onDelete: deleteEdge } })),
+    [edges, deleteEdge],
+  );
+
   const selectedNode = nodes.find((n) => n.id === selectedId) ?? null;
+  const contextMenuNode = contextMenu ? nodes.find((n) => n.id === contextMenu.nodeId) ?? null : null;
+  const contextMenuDescriptor = contextMenuNode ? BLOCK_BY_TYPE[contextMenuNode.data.blockType] : null;
 
   return (
     <div className="app-shell">
@@ -255,12 +382,15 @@ function Editor() {
         <div className="canvas-wrap" ref={wrapperRef} onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
           <ReactFlow
             nodes={displayNodes}
-            edges={edges}
+            edges={displayEdges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             isValidConnection={isValidConnection}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onNodeContextMenu={onNodeContextMenu}
+            onPaneClick={() => setContextMenu(null)}
             onSelectionChange={({ nodes: sel }) => setSelectedId(sel[0]?.id ?? null)}
             fitView
             proOptions={{ hideAttribution: true }}
@@ -274,6 +404,21 @@ function Editor() {
           <PropertiesPanel node={selectedNode} onChange={onParamChange} />
         </div>
       </div>
+
+      {contextMenu && contextMenuNode && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onDuplicate={() => duplicateNode(contextMenu.nodeId)}
+          onAddBranch={
+            contextMenuDescriptor && contextMenuDescriptor.outs > 0
+              ? () => handleAddBranch(contextMenu.nodeId, contextMenuDescriptor.outPorts?.[0] ?? "out")
+              : undefined
+          }
+          onDelete={() => deleteNode(contextMenu.nodeId)}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </div>
   );
 }

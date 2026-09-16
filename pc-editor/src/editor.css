@@ -203,6 +203,52 @@
 }
 .add-branch-btn:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
+/* edge delete button */
+.edge-delete-btn {
+  position: absolute;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  opacity: .4;
+  pointer-events: all;
+}
+.edge-delete-btn:hover { opacity: 1; background: var(--cat-output); color: #fff; border-color: var(--cat-output); }
+
+/* context menu */
+.context-menu-overlay { position: fixed; inset: 0; z-index: 40; background: transparent; }
+.context-menu {
+  position: fixed;
+  z-index: 41;
+  min-width: 170px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.context-menu button {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 12.5px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.context-menu button:hover { background: var(--surface-2); }
+.context-menu button.danger { color: var(--cat-output); }
+.context-menu button.danger:hover { background: color-mix(in srgb, var(--cat-output) 15%, transparent); }
+.context-menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
+
 @media (max-width: 860px) {
   .main-row { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
   .palette { max-height: 160px; }
