@@ -495,6 +495,13 @@ function Editor() {
       }
       setDeviceState("connected");
     } catch (err) {
+      /* Release the port on ANY failure here (requestPort, open,
+       * CONNECT/GET_INFO timeout...), not just the version-mismatch
+       * branch above -- otherwise the next "Connecter" click reuses a
+       * transport whose port is still open and fails immediately with
+       * "The port is already open.", which looks like the button no
+       * longer does anything at all. */
+      await transportRef.current?.disconnect().catch(() => {});
       setDeviceState("disconnected");
       setDeviceMessage(t("error.connect_failed", { message: err instanceof Error ? err.message : String(err) }));
     }
