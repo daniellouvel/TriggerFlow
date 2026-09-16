@@ -24,7 +24,7 @@ npm run dev
 - **Sélection multiple** : shift/ctrl/cmd-clic pour ajouter à la sélection, `Backspace`/`Delete` supprime tout ce qui est sélectionné.
 - **i18n** : tout texte affiché passe par `t()` (`src/i18n/`), une seule table `fr.ts` pour l'instant ([docs/10-internationalisation.md](../docs/10-internationalisation.md)).
 - **Export/Import** : bouton "Exporter le programme" télécharge un `.tfprog` (JSON conforme au schéma) ; "Importer un programme" recharge un fichier.
-- **"Ranger"** : recalcule automatiquement la position de tous les blocs (algorithme de placement en couches [`@dagrejs/dagre`](https://github.com/dagrejs/dagre), `src/model/autoLayout.ts`) -- toujours haut → bas, branches parallèles en colonnes. Utile après un import, ou pour nettoyer un canevas devenu désordonné à force d'éditions manuelles ; ne change rien au graphe lui-même, seulement les positions.
+- **"Ranger"** : recalcule automatiquement la position de tous les blocs (algorithme de placement en couches [`@dagrejs/dagre`](https://github.com/dagrejs/dagre), `src/model/autoLayout.ts`) -- toujours haut → bas, branches parallèles en colonnes. Une passe supplémentaire (`alignPortOrder`) réordonne les sous-arbres d'un nœud à ports nommés (continue/done, true/false) pour qu'ils restent dans le même ordre gauche→droite que les ports eux-mêmes -- dagre minimise les croisements globalement mais ignore l'ordre fixe des ports de `BlockNode`, ce qui pouvait sinon en recréer un (signalé par l'utilisateur le 2026-09-17). Utile après un import, ou pour nettoyer un canevas devenu désordonné à force d'éditions manuelles ; ne change rien au graphe lui-même, seulement les positions.
 
 ## Protocole (Phase 4)
 
