@@ -28,5 +28,7 @@ npm run dev
 - Pas de connexion au protocole PC↔ESP32 ([docs/04](../docs/04-protocole-communication.md)) : upload/start/stop/monitoring sont hors scope de cette étape.
 - Moniteur d'E/S en direct (présent dans la maquette statique) pas encore reporté dans l'app réelle — dépend de la Phase 4.
 - Undo/redo est fonctionnel mais basique (une pile de snapshots, pas d'agrégation des frappes clavier consécutives dans un champ numérique).
+- Sélection multiple (shift-clic) : pas encore fiable -- vérifié rapidement, ne sélectionne qu'un nœud à la fois pour l'instant. À reprendre (configuration React Flow `multiSelectionKeyCode`/box-select).
+- Les blocs à ports nommés (IF, COMPARER, COMPTEUR) ne supportent pas encore l'insertion dans une liaison existante (§ ci-dessus) -- la sémantique de "quel port continue la chaîne" n'est pas définie.
 - Validation de graphe (nœuds inaccessibles depuis START, cycles non voulus — [docs/05](../docs/05-format-programme.md) §5.4) pas encore implémentée à l'édition.
 - Pas encore packagé en application de bureau (Tauri) — tourne pour l'instant comme app web via `npm run dev`. Le choix de Tauri reste celui recommandé dans docs/06 §6.1 ; le portage attend l'installation d'un toolchain Rust dans l'environnement de dev.
