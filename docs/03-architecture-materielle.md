@@ -150,6 +150,8 @@ Raisons de ce découpage :
 
 Connecteur mère↔fille : header/socket empilable 2,54 mm (type shield) pour une fille montée directement sur/près de la mère ; connecteur à détrompage et verrouillage + nappe pour une fille déportée dans le boîtier (ex. photogate positionné loin du bloc principal, avec juste son connecteur de sortie). Choix définitif du connecteur reporté à la Phase 11 (PCB) — non bloquant pour la conception actuelle, qui reste au stade réflexion/doc.
 
+**Révision du 2026-09-17** : après revue des besoins réels (§3.2, recherche StopShot/dropController), photogate, trigger externe, flash/caméra et vannes/MOSFET sont reclassés d'**"étage spécialisé futur en fille"** à **"fonction incontournable de la mère"** — voir §3.6. Raison : ce sont des fonctions quasi-certaines pour le cas d'usage de validation du projet (goutte d'eau + flash + caméra, §1.3), avec un circuit d'isolation déjà connu et fixe, contrairement à un vrai besoin encore indéterminé. Le principe de découpage mère/fille ci-dessus reste valide pour tout ce qui est *réellement* incertain (rien n'est encore défini derrière le pool fille natif et la réserve I2C, §3.6) — seule la limite entre "incontournable" et "à définir plus tard" a bougé.
+
 ## 3.6 Allocation GPIO de la carte mère (config de référence)
 
 Décidé le 2026-09-16, sur la base du module réellement commandé : **ESP32-S3-DevKitC-1** (WROOM-1-N16R8, 16 Mo flash + 8 Mo PSRAM octal). La mère est un carrier qui reçoit ce devkit via header femelle 1×22 ×2 ; 3V3/5V sont piqués directement sur ses pins déjà régulés (pas de LDO séparé sur la mère).
@@ -158,14 +160,18 @@ Sur les 45 GPIO du chip, seuls **19 sont utilisables sans contrepartie** sur ce 
 
 | Pool | GPIO | Usage |
 |---|---|---|
-| Analogique dédié (ADC1) | GPIO1, 2, 4, 5 | 4 entrées analogiques génériques (§3.2) |
+| Analogique générique (ADC1) | GPIO1, 2, 4 | 3 entrées analogiques génériques, sans usage prédéfini |
+| Analogique micro/son dédié (ADC1) | GPIO5 | entrée analogique avec préampli + gain réglable (type StopShot), pas juste un filtre RC — un trigger son est indispensable, pas assez servi par un canal générique brut |
+| Photogate laser | GPIO6, 7 | 2 entrées, comparateur rapide sur photodiode — incontournable (§3.5, révision 2026-09-17) |
+| Trigger externe isolé | GPIO8, 9 | 2 entrées opto-isolées — incontournable |
+| Flash + caméra | GPIO10, 11, 12, 13, 14 | 4 sorties flash + 1 sortie caméra, isolées, RMT/MCPWM pour largeur d'impulsion précise — incontournable |
+| Vannes/MOSFET | GPIO15, 16, 17, 18, 21, 47 | 6 sorties — incontournable. Reste en GPIO natif (RMT/MCPWM), **pas** de shift register SPI : la précision relative entre vannes compte pour les montages multi-gouttes en collision (c'est la raison même des 6 canaux), un shift register piloté logiciel ajouterait un jitter de pilotage non mesuré pile sur ce chemin — rejeté le 2026-09-17. |
 | Moteur pas-à-pas (STEP/DIR) | GPIO41, 42 | natif pour rester réactif — pas d'I2C, la précision du mouvement en dépend |
 | Bus I2C | GPIO39 (SDA), 40 (SCL) | E/S numériques génériques (8 in + 8 out, via 2× MCP23017), ENABLE moteur, et toute extension future (plus d'expandeurs sur le même bus = plus de canaux, sans consommer de GPIO natif supplémentaire) |
-| **Pool "fille" natif/réactif** | GPIO6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 47 (15 broches) | voir ci-dessous |
 
-Aucune fille n'est encore définie (photogate, MOSFET, flash/caméra, trigger externe, etc. restent à concevoir phase par phase — §3.5). Pour ne pas figer par avance combien de broches ira à quelle fille, le pool "fille" natif n'est **pas** découpé en connecteurs de taille fixe : il sort en une **barrette continue** (broches étiquetées individuellement + rails 3V3/GND logique/alim charge brute/GND puissance répétés à intervalles réguliers le long de la barrette). Une future fille se raccorde à autant de broches contiguës qu'elle a réellement besoin, décidé au moment de sa conception — chaque broche reste utilisée par une seule fille à la fois (jamais deux connecteurs reliés en parallèle sur le même GPIO, pour éviter tout conflit électrique si les deux étaient peuplés simultanément).
+**Budget final : 23/23 broches natives utilisées, zéro marge.** Stratégie de repli actée le 2026-09-17 si un besoin manque plus tard : récupérer une E/S numérique générique (I2C, U2) ou un des 3 canaux analogiques génériques restants, avec une petite adaptation côté capteur, plutôt que respin immédiat. Une vraie marge native (5 broches, GPIO33-37) existe si besoin — voir §3.8, réservée à la carte Phase 11.
 
-Le pool I2C suit la même logique côté "générique/non temps-critique" : pas de connecteur de secours pré-dimensionné, juste la possibilité d'ajouter un expandeur de plus sur le bus existant le jour où un besoin réel apparaît. Rappel : rien de temps-critique (photogate, sorties à impulsion précise, moteur) ne doit transiter par ce bus — seules les fonctions qui peuvent tolérer sa latence (E/S généraliste pilotées/lues sans contrainte de jitter documentée) en héritent.
+Le pool I2C reste la seule extension possible pour de nouveaux besoins non temps-critiques : pas de connecteur de secours pré-dimensionné, juste la possibilité d'ajouter un expandeur de plus sur le bus existant le jour où un besoin réel apparaît. Rappel : rien de temps-critique (photogate, sorties à impulsion précise, moteur) ne doit transiter par ce bus — seules les fonctions qui peuvent tolérer sa latence en héritent.
 
 ## 3.7 Nomenclature de référence — carte mère
 
@@ -175,21 +181,34 @@ Consignée le 2026-09-16 pour saisie manuelle dans EasyEDA Pro (le pont MCP-Easy
 
 | Réf. | Composant | Rôle |
 |---|---|---|
-| U1 | ESP32-S3-DevKitC-1 (déjà commandé) | MCU, enfiché via 2× header femelle 1×22, 2,54mm |
+| U1 | ESP32-S3-DevKitC-1 (déjà commandé) | MCU, enfiché via 2× header femelle 1×22, 2,54mm — voir §3.8 pour la bascule Phase 11 |
 | U2, U3 | MCP23017 (expandeur I2C) | 8 entrées + 8 sorties génériques (U2), ENABLE moteur + réserve (U3) |
 | U4 (support) | Driver pas-à-pas externe (A4988/DRV8825/TMC2209) | Pilotage moteur pas-à-pas |
+| U5-U8 | Comparateur rapide + conditionnement photodiode | 2× entrées photogate laser (incontournable) |
+| U9, U10 | Opto-coupleur | 2× entrées trigger externe isolées (incontournable) |
+| U11-U15 | Opto-coupleur / relais statique | 4× sorties flash + 1× sortie caméra, isolées (incontournable) |
+| Q1-Q6 + D27-D32 (roue libre) | Driver + MOSFET puissance | 6× sorties vannes/solénoïdes, alim charge séparée, isolation §3.4 (incontournable) |
+| U16 | Préampli micro, gain réglable | Entrée son/trigger dédiée (GPIO5) |
 | J1 | Bornier à vis 2 points | Alim charge 12/24V |
 | F1 / D1 / D2 | Fusible PTC / diode Schottky / TVS | Protection alim charge |
 | J2-J9, J10-J17 | Bornier à vis 2 points ×8 chacun | Entrées / sorties numériques génériques |
-| J18-J21 | Bornier à vis 2 points ×4 | Entrées analogiques |
+| J18-J21 | Bornier à vis 2 points ×4 | Entrées analogiques (dont J21 = micro) |
 | R1-R8, R9-R16, D3-D18 | Résistances série + pull-down + clamp | Protection entrées/sorties numériques |
-| R17-R20, C1-C4, D19-D26 | Filtre RC + clamp | Protection entrées analogiques |
+| R17-R19, C1-C3, D19-D24 | Filtre RC + clamp | Protection des 3 entrées analogiques génériques |
 | SW1, LED1 | Bouton reset externe, LED status | Divers |
-| Barrette A / B | Headers longs | Pool fille natif / pool I2C générique (§3.6) |
+| Barrette A / B | Headers longs | Pool I2C générique, seule extension restante (§3.6) |
 
-**Table GPIO** (voir §3.6 pour le détail) : analogique GPIO1/2/4/5, STEP/DIR GPIO41/42, I2C SDA/SCL GPIO39/40, pool fille GPIO6-18/21/47 en barrette continue non pré-découpée.
+**Table GPIO** (voir §3.6 pour le détail) : analogique générique GPIO1/2/4, micro GPIO5, photogate GPIO6/7, trigger externe GPIO8/9, flash+caméra GPIO10-14, vannes GPIO15-18/21/47, STEP/DIR GPIO41/42, I2C SDA/SCL GPIO39/40. Budget natif plein (23/23) — plus de pool fille en barrette, tout est affecté (§3.6).
 
 **U2 (adresse I2C 0x20)** : GPA0-7 → 8 entrées génériques (via protection R/clamp), GPB0-7 → 8 sorties génériques.
-**U3 (adresse I2C 0x21)** : GPA0 → ENABLE moteur, reste libre (réserve extensible).
+**U3 (adresse I2C 0x21)** : GPA0 → ENABLE moteur, reste libre (réserve extensible, seule marge restante).
 
-Rails à répéter le long des barrettes A et B : 3V3, GND logique, alim charge brute (post-F1/D1/D2), GND puissance (jonction unique avec GND logique, §3.4).
+Rails à répéter le long de la barrette I2C (B) : 3V3, GND logique. La barrette "fille" native (A) n'existe plus dans cette révision — tout le pool natif est affecté à une fonction incontournable (§3.6).
+
+## 3.8 Bascule DevKitC-1 → module nu (Phase 11)
+
+Décidé le 2026-09-17 : le DevKitC-1 reste la base de développement (Phases actuelles → 10). À la Phase 11 (carte PCB dédiée, qui par construction **remplace** le montage de développement — docs/01 §1.4), bascule prévue vers un module nu **ESP32-S3-WROOM-1 N8** (sans PSRAM) pour récupérer GPIO33-37 (5 broches, libérées par l'absence de PSRAM octal — GPIO26-32 restent réservés au bus flash quad dans les deux cas). Objectif : 5 broches de marge native réelle sur la carte finale, sans toucher à la précision d'aucune fonction existante.
+
+Ce qui change à la transition (zone MCU seulement, cf. schéma de référence Espressif) : régulateur 5V→3V3 (LDO/buck), découplage du module, EN (reset, pull-up 10k + bouton + anti-rebond), IO0 (boot, pull-up 10k + bouton), USB-C natif câblé sur D+/D- avec résistances CC1/CC2 5,1k, empreinte SMD du module au lieu du footprint header 2×22. Tout le reste du schéma (protections E/S, I2C, analogique, moteur, vannes/flash/caméra/photogate/trigger, alim charge) est indépendant du choix de module et ne change pas.
+
+Raison de reporter ce choix plutôt que de le faire maintenant : ce n'est pas de la procrastination — le faire à la Phase 11 signifie le faire une seule fois, une fois que tous les besoins réels sont validés par les tests des phases précédentes, plutôt que de risquer de le refaire une deuxième fois si un besoin change encore d'ici là.
