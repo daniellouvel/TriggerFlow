@@ -32,7 +32,7 @@ Aucun CMake/ESP-IDF nécessaire pour cette étape — un simple `gcc` hôte suff
 firmware/tests/run.sh
 ```
 
-(142 vérifications actuellement, sur 9 fichiers de test — moteur, tokenizer JSON, trames binaires, compilateur programme, dispatch de commandes, blocs conditionnels/boucle, état sûr au STOP, PAUSE/RESUME.)
+(166 vérifications actuellement, sur 10 fichiers de test — moteur, tokenizer JSON, trames binaires, compilateur programme, dispatch de commandes, blocs conditionnels/boucle, état sûr au STOP, PAUSE/RESUME, GET_INPUTS/SET_OUTPUT/DOWNLOAD_PROGRAM/GET_LOG.)
 
 ## Ce qui est couvert
 
@@ -42,6 +42,9 @@ firmware/tests/run.sh
 - `tests/test_linear_sequence.c` et `test_parallel_branches.c` : rejouent les deux exemples gouttes d'eau de la spec à la main (IR construite en C).
 - `tests/test_program_compiler.c` et `test_commands.c` : rejouent les **mêmes exemples**, mais compilés depuis du vrai JSON — prouve que le compilateur produit un comportement équivalent à l'IR écrite à la main.
 - `tests/test_conditionals.c` : IF/COMPARE/AND/OR/NOT (les deux branches, testées séparément) et LOOP/COUNTER (une vraie boucle à 3 itérations avec back-edge dans le graphe compilé, vérifiée par le nombre d'impulsions émises).
+- `engine/tf_event_log.c` : ring buffer d'événements non bloquant (docs/02 §2.3) — écritures de sortie, impulsions, arrivées d'entrée, horodatées, poussées depuis `block_registry.c`/`scheduler.c` indépendamment du backend HAL. Vidé par `GET_LOG`.
+- `protocol/tf_commands.c` : en plus des commandes déjà listées, **GET_INPUTS** (état de chaque canal marqué "entrée" par le programme chargé, par nom), **SET_OUTPUT** (mode manuel, refusé pendant une séquence active), **DOWNLOAD_PROGRAM** (JSON exact conservé depuis l'upload), **GET_LOG** (vidage du ring buffer ci-dessus) — décidé et implémenté le 2026-09-17.
+- `tests/test_io_and_log.c` : les quatre commandes ci-dessus, y compris la comparaison octet-pour-octet du DOWNLOAD_PROGRAM avec l'upload d'origine et la vérification qu'un second GET_LOG revient vide (vidage réel, pas une relecture).
 
 ## Ce qui n'est délibérément pas couvert
 
@@ -49,4 +52,5 @@ firmware/tests/run.sh
 - **PWM** — nécessiterait une nouvelle primitive HAL (MCPWM) non ajoutée pour l'instant, rien ne la consomme encore.
 - Le portage `hal/esp32s3/` (GPTimer, RMT, MCPWM, GPIO) — Phase 6 de la méthode.
 - Tout chiffre de timing réel — ce moteur n'a encore tourné que sur un mock hôte à ticks logiques ; aucune mesure d'oscilloscope n'existe avant la Phase 7 ([docs/09-strategie-test-timing.md](../docs/09-strategie-test-timing.md)).
-- `GET_INPUTS`/`SET_OUTPUT` (besoin d'une vraie HAL), `PAUSE` (sémantique ouverte, [docs/06](../docs/06-moteur-de-blocs.md) §6.5), `DOWNLOAD_PROGRAM`, `GET_LOG` — détails dans [protocol/README.md](protocol/README.md).
+- **GET_INPUTS/SET_OUTPUT n'ont pas de registre de canaux indépendant d'un programme** : tester une E/S avant tout envoi de programme n'est pas encore possible — voir [protocol/README.md](protocol/README.md).
+- Le protocole n'a toujours aucun transport réel branché ni côté firmware ni côté éditeur — pas de matériel avant la Phase 6 (voir la question posée et tranchée le 2026-09-17 : pas de simulation en attendant).

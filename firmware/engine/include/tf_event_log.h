@@ -1,0 +1,48 @@
+#ifndef TF_EVENT_LOG_H
+#define TF_EVENT_LOG_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+/*
+ * Debug/monitoring event ring buffer (docs/02-architecture-logicielle.md
+ * §2.3, docs' §12 "mode debug"): the engine pushes timestamped hardware
+ * actions here as they happen; GET_LOG (tf_commands.c) drains it. Never
+ * blocks the engine -- if the buffer is full, the oldest entry is
+ * overwritten, exactly like docs/02 §2.3 describes for the real
+ * ring-buffer-to-USB path.
+ *
+ * Scope note: only output writes, pulses, and input arrivals are logged
+ * (the concrete actions from the docs/06-moteur-de-blocs.md §12 example:
+ * "VALVE1 ON", "PHOTOGATE1", "FLASH ON"/"FLASH OFF") -- not every
+ * control-flow step (IF/LOOP/etc). Pushed from block_registry.c's
+ * executors and scheduler.c's input dispatch, so it works the same way
+ * regardless of which HAL backend (mock today, real hardware later) is
+ * behind hal_digital_write/hal_pulse_output.
+ */
+
+#define TF_LOG_CAPACITY 64
+
+typedef enum {
+    TF_LOG_START,
+    TF_LOG_OUTPUT_WRITE,
+    TF_LOG_PULSE,
+    TF_LOG_INPUT_EVENT
+} tf_log_kind_t;
+
+typedef struct {
+    uint32_t tick;
+    tf_log_kind_t kind;
+    uint16_t channel;   /* meaningless for TF_LOG_START */
+    uint32_t value;     /* level (0/1) for OUTPUT_WRITE/INPUT_EVENT; width_ticks for PULSE */
+} tf_log_event_t;
+
+void tf_log_reset(void);
+void tf_log_push(tf_log_kind_t kind, uint32_t tick, uint16_t channel, uint32_t value);
+
+/* Copies up to `max` oldest-first entries into `out` and clears the
+ * buffer (this is a drain, not a peek -- matches GET_LOG's one-shot
+ * semantics; nothing here supports re-reading the same window twice). */
+size_t tf_log_drain(tf_log_event_t *out, size_t max);
+
+#endif /* TF_EVENT_LOG_H */

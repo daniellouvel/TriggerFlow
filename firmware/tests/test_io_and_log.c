@@ -1,0 +1,154 @@
+#include "tf_commands.h"
+#include "tf_json.h"
+#include "hal.h"
+#include "hal_mock.h"
+#include "test_util.h"
+#include <stdio.h>
+#include <string.h>
+
+/*
+ * GET_INPUTS / SET_OUTPUT / DOWNLOAD_PROGRAM / GET_LOG (added
+ * 2026-09-17, docs/04-protocole-communication.md §4.4).
+ */
+
+static bool response_ok(const char *json) {
+    /* Big enough for DOWNLOAD_PROGRAM's response, which embeds the whole
+     * uploaded program -- not just a small {"ok":true}-shaped reply. */
+    tf_json_token_t toks[512];
+    int n = tf_json_parse(json, strlen(json), toks, 512);
+    if (n < 0) return false;
+    int ok_idx = tf_json_object_get(json, toks, 0, "ok");
+    return ok_idx >= 0 && strncmp(json + toks[ok_idx].start, "true", 4) == 0;
+}
+
+static const char *PROGRAM_JSON =
+    "{\"version\":1,\"nodes\":["
+    "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+    "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+    "{\"id\":3,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
+    "{\"id\":4,\"type\":\"COMPARE\",\"params\":{\"channel\":\"AIN 1\",\"operator\":\"gt\",\"threshold\":100}},"
+    "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"off\"}},"
+    "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+    "],\"connections\":["
+    "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+    "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+    "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+    "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+    "{\"from\":{\"node\":4,\"port\":\"false\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
+    "]}";
+/* Channels intern in node/param order: OUT 1 -> 0, PHOTOGATE 1 -> 1,
+ * AIN 1 -> 2, OUT 2 -> 3. */
+
+void test_io_and_log(TestResult *r) {
+    printf("test_io_and_log\n");
+
+    tf_device_t dev;
+    tf_device_init(&dev);
+    char resp[1024];
+    char upload_cmd[1024];
+    snprintf(upload_cmd, sizeof(upload_cmd), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", PROGRAM_JSON);
+
+    mock_hal_reset();
+    size_t n = tf_dispatch_command(&dev, upload_cmd, strlen(upload_cmd), resp, sizeof(resp));
+    TF_CHECK(r, n > 0 && response_ok(resp));
+
+    /* --- GET_INPUTS --- */
+    hal_digital_write(1, true);       /* PHOTOGATE 1 simulated HIGH */
+    mock_hal_set_analog(2, 250);      /* AIN 1 */
+    {
+        const char *cmd = "{\"cmd\":\"GET_INPUTS\"}";
+        n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && response_ok(resp));
+
+        tf_json_token_t toks[32];
+        int nt = tf_json_parse(resp, n, toks, 32);
+        TF_CHECK(r, nt > 0);
+        int inputs_idx = tf_json_object_get(resp, toks, 0, "inputs");
+        TF_CHECK(r, inputs_idx >= 0);
+        int pg_idx = tf_json_object_get(resp, toks, inputs_idx, "PHOTOGATE 1");
+        TF_CHECK(r, pg_idx >= 0 && strncmp(resp + toks[pg_idx].start, "true", 4) == 0);
+        int ain_idx = tf_json_object_get(resp, toks, inputs_idx, "AIN 1");
+        TF_CHECK(r, ain_idx >= 0 && tf_json_number(resp, &toks[ain_idx]) == 250.0);
+        /* OUT 1/OUT 2 are outputs, not inputs -- must not appear. */
+        TF_CHECK(r, tf_json_object_get(resp, toks, inputs_idx, "OUT 1") < 0);
+    }
+
+    /* --- SET_OUTPUT: allowed while IDLE --- */
+    {
+        const char *cmd = "{\"cmd\":\"SET_OUTPUT\",\"channel\":\"OUT 2\",\"state\":\"on\"}";
+        n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && response_ok(resp));
+        TF_CHECK(r, mock_hal_get_output(3) == true); /* OUT 2 -> channel 3 */
+    }
+    {
+        const char *cmd = "{\"cmd\":\"SET_OUTPUT\",\"channel\":\"NOPE\",\"state\":\"on\"}";
+        n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && !response_ok(resp)); /* unknown channel name */
+    }
+
+    /* --- SET_OUTPUT: refused once a sequence is running --- */
+    {
+        const char *cmd = "{\"cmd\":\"START\"}";
+        n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && response_ok(resp));
+    }
+    {
+        const char *cmd = "{\"cmd\":\"SET_OUTPUT\",\"channel\":\"OUT 2\",\"state\":\"off\"}";
+        n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && !response_ok(resp));
+    }
+    {
+        const char *cmd = "{\"cmd\":\"STOP\"}";
+        tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+    }
+
+    /* --- DOWNLOAD_PROGRAM returns exactly what was uploaded --- */
+    {
+        const char *cmd = "{\"cmd\":\"DOWNLOAD_PROGRAM\"}";
+        n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && response_ok(resp));
+
+        tf_json_token_t toks[512];
+        int nt = tf_json_parse(resp, n, toks, 512);
+        TF_CHECK(r, nt > 0);
+        int program_idx = tf_json_object_get(resp, toks, 0, "program");
+        TF_CHECK(r, program_idx >= 0);
+        int prog_len = toks[program_idx].end - toks[program_idx].start;
+        TF_CHECK(r, (size_t)prog_len == strlen(PROGRAM_JSON));
+        TF_CHECK(r, memcmp(resp + toks[program_idx].start, PROGRAM_JSON, (size_t)prog_len) == 0);
+    }
+
+    /* --- GET_LOG: run the sequence for real and check the trail --- */
+    {
+        mock_hal_reset();
+        const char *start_cmd = "{\"cmd\":\"START\"}";
+        n = tf_dispatch_command(&dev, start_cmd, strlen(start_cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && response_ok(resp));
+        /* COMPARE reads AIN 1 (channel 2), still 250 from mock_hal_set_analog
+         * above -- mock_hal_reset() only clears outputs/pulses, not analog,
+         * so it's still > 100 -> "true" branch -> OUT 1 OFF (already off)
+         * then nothing else fires synchronously (no DELAY in this graph). */
+
+        const char *log_cmd = "{\"cmd\":\"GET_LOG\"}";
+        n = tf_dispatch_command(&dev, log_cmd, strlen(log_cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && response_ok(resp));
+
+        tf_json_token_t toks[64];
+        int nt = tf_json_parse(resp, n, toks, 64);
+        TF_CHECK(r, nt > 0);
+        int events_idx = tf_json_object_get(resp, toks, 0, "events");
+        TF_CHECK(r, events_idx >= 0 && toks[events_idx].type == TF_JSON_ARRAY);
+        TF_CHECK(r, toks[events_idx].size >= 2); /* at least START + one OUTPUT_WRITE */
+
+        int first = tf_json_array_get(toks, events_idx, 0);
+        int kind_idx = tf_json_object_get(resp, toks, first, "kind");
+        TF_CHECK(r, kind_idx >= 0 && strncmp(resp + toks[kind_idx].start, "start", 5) == 0);
+
+        /* A second GET_LOG right after must come back empty -- it's a
+         * drain, not a peek. */
+        n = tf_dispatch_command(&dev, log_cmd, strlen(log_cmd), resp, sizeof(resp));
+        int nt2 = tf_json_parse(resp, n, toks, 64);
+        int events_idx2 = tf_json_object_get(resp, toks, 0, "events");
+        TF_CHECK(r, nt2 > 0 && events_idx2 >= 0 && toks[events_idx2].size == 0);
+    }
+}

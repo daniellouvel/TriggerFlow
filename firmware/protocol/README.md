@@ -27,9 +27,12 @@ firmware/protocol/
 | `START` | Oui | Échoue proprement si aucun programme n'est chargé |
 | `STOP`, `RESET` | Oui | Libère tous les contextes d'exécution **et** force chaque canal de sortie à état persistant vers son état sûr configuré (décidé le 2026-09-16, [docs/04](../../docs/04-protocole-communication.md) §4.4 mise à jour) |
 | `PAUSE`, `RESUME` | Oui | Suspend/reprend en préservant exactement le temps restant de chaque délai en cours (`scheduler_pause`/`scheduler_resume`) ; un événement d'entrée survenant pendant la pause est manqué, pas mis en file — limite documentée. `RESUME` n'était pas dans le tableau initial de [docs/04](../../docs/04-protocole-communication.md) §4.4, ajoutée le 2026-09-16 pour que PAUSE ait un chemin de retour |
-| `GET_INPUTS`, `SET_OUTPUT` | Non | Nécessitent une vraie HAL avec de vrais canaux câblés (Phase 6) |
-| `DOWNLOAD_PROGRAM` | Non | Nécessite de conserver le JSON d'origine, pas seulement l'IR compilée |
-| `GET_LOG` | Non | Nécessite le ring buffer d'événements de [docs/02](../../docs/02-architecture-logicielle.md) §2.3 |
+| `GET_INPUTS` | Oui | Renvoie l'état courant de chaque canal marqué "entrée" par le programme chargé, par nom (`{"inputs":{"PHOTOGATE 1":true,"AIN 1":250}}`) -- **limite** : uniquement les canaux déjà connus du programme actuellement chargé, pas de registre de canaux indépendant d'un programme (voir note ci-dessous) |
+| `SET_OUTPUT` | Oui | Mode manuel : refusé tant qu'une séquence est active (`RUNNING` ou `PAUSED`), sinon écrit directement le canal nommé |
+| `DOWNLOAD_PROGRAM` | Oui | Renvoie le JSON exact qui a été téléversé (conservé tel quel, pas reconstruit depuis l'IR compilée) |
+| `GET_LOG` | Oui | Vide le ring buffer d'événements ([docs/02](../../docs/02-architecture-logicielle.md) §2.3, `firmware/engine/src/tf_event_log.c`) — écritures de sortie, impulsions, arrivées d'entrée, horodatées ; une lecture consomme (pas de relecture de la même fenêtre) |
+
+**Limite connue (GET_INPUTS/SET_OUTPUT)** : les canaux n'existent que comme sous-produit de la compilation d'un programme précis (`intern_channel`) — il n'y a pas de registre de canaux indépendant d'un programme. Tester une E/S avant tout envoi de programme n'est donc pas encore possible ; ça demanderait un vrai registre de canaux HAL, qui a plus de sens une fois le mappage GPIO réel (Phase 6) en place.
 
 Une commande non implémentée reçoit `{"ok":false,"error":"unknown or unsupported command"}` — jamais une réponse qui prétend avoir fonctionné.
 
@@ -39,10 +42,12 @@ Une commande non implémentée reçoit `{"ok":false,"error":"unknown or unsuppor
 
 ## Tests
 
-`firmware/tests/run.sh` compile et exécute tout (142 vérifications au total pour l'ensemble du firmware) :
+`firmware/tests/run.sh` compile et exécute tout (166 vérifications au total pour l'ensemble du firmware) :
 - `test_json.c` — tokenizer JSON
 - `test_framing.c` — trame binaire, y compris le vecteur CRC16 connu et les cas de resynchronisation
 - `test_program_compiler.c` — compile les deux exemples gouttes d'eau exacts de la spec et rejoue les mêmes assertions que `test_linear_sequence.c`/`test_parallel_branches.c`, plus les cas de rejet (version invalide, type inconnu, jonction illégale, référence inconnue)
 - `test_commands.c` — séquence complète de commandes (upload → start → stop) plus un aller-retour complet à travers la trame binaire
+- `test_conditionals.c` — IF/COMPARE/AND/OR/NOT et LOOP/COUNTER
 - `test_safe_state.c` — STOP force chaque canal vers son état sûr configuré, laisse les canaux sans état sûr déclaré intacts
 - `test_pause_resume.c` — un délai en cours pausé puis repris retombe exactement sur le temps qu'il lui restait, pas sur une durée décalée par le temps écoulé pendant la pause
+- `test_io_and_log.c` — GET_INPUTS par nom, SET_OUTPUT (autorisé/refusé selon l'état), DOWNLOAD_PROGRAM (octet pour octet), GET_LOG (séquence d'événements, vidage réel du buffer)

@@ -1,6 +1,7 @@
 #include "block.h"
 #include "scheduler.h"
 #include "hal.h"
+#include "tf_event_log.h"
 #include <string.h>
 
 /*
@@ -28,6 +29,7 @@
 
 static exec_result_t exec_start(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s; (void)ctx; (void)node;
+    tf_log_push(TF_LOG_START, hal_now_ticks(), 0, 0);
     return EXEC_CONTINUE;
 }
 
@@ -53,6 +55,7 @@ static exec_result_t exec_delay(Scheduler *s, ExecContext *ctx, const NodeIR *no
 static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s; (void)ctx;
     hal_digital_write(node->channel, node->out_state != 0);
+    tf_log_push(TF_LOG_OUTPUT_WRITE, hal_now_ticks(), node->channel, node->out_state != 0);
     return EXEC_CONTINUE;
 }
 
@@ -72,6 +75,7 @@ static exec_result_t exec_wait_input(Scheduler *s, ExecContext *ctx, const NodeI
 static exec_result_t exec_pulse_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s; (void)ctx;
     hal_pulse_output(node->channel, node->duration_ticks);
+    tf_log_push(TF_LOG_PULSE, hal_now_ticks(), node->channel, node->duration_ticks);
     return EXEC_CONTINUE;
 }
 

@@ -1,5 +1,6 @@
 #include "scheduler.h"
 #include "hal.h"
+#include "tf_event_log.h"
 #include <string.h>
 
 static ExecContext *alloc_context(Scheduler *s) {
@@ -124,9 +125,16 @@ void scheduler_on_input_event(Scheduler *s, uint16_t channel) {
     if (s->paused) {
         return;
     }
+    bool logged = false;
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         ExecContext *ctx = &s->contexts[i];
         if (ctx->state == CTX_WAITING_INPUT && ctx->waiting_channel == channel) {
+            if (!logged) {
+                /* Once per call, not once per matching context -- several
+                 * branches can legitimately wait on the same channel. */
+                tf_log_push(TF_LOG_INPUT_EVENT, hal_now_ticks(), channel, 1);
+                logged = true;
+            }
             scheduler_advance(s, ctx);
         }
     }

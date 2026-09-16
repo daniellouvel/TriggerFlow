@@ -51,16 +51,16 @@ Chaque trame est délimitée ainsi, pour permettre la resynchronisation après u
 | `CONNECT` | PC→MCU | — | ACK + identifiant de session |
 | `GET_INFO` | PC→MCU | — | Version firmware, version protocole, capacités matérielles (nb E/S déclarées, voir [03](03-architecture-materielle.md)) |
 | `GET_STATUS` | PC→MCU | — | État moteur (IDLE / RUNNING / PAUSED / ERROR), programme chargé (id + version), horodatage interne |
-| `GET_INPUTS` | PC→MCU | — | État instantané de toutes les entrées (snapshot, best-effort, non temps-réel garanti) |
-| `SET_OUTPUT` | PC→MCU | canal, état | ACK — **mode manuel uniquement**, refusé si une séquence est `RUNNING` |
+| `GET_INPUTS` | PC→MCU | — | État instantané de chaque canal marqué "entrée" par le programme chargé, par nom (snapshot, best-effort, non temps-réel garanti) |
+| `SET_OUTPUT` | PC→MCU | canal, état | ACK — **mode manuel uniquement**, refusé si une séquence est `RUNNING` **ou** `PAUSED` |
 | `UPLOAD_PROGRAM` | PC→MCU | JSON programme (potentiellement multi-trames si > MTU) | ACK + résultat de validation/compilation, ou NACK + erreur (nœud/connexion invalide) |
-| `DOWNLOAD_PROGRAM` | PC→MCU | — | JSON du programme actuellement stocké |
+| `DOWNLOAD_PROGRAM` | PC→MCU | — | JSON exact du programme téléversé (conservé tel quel, pas reconstruit depuis l'IR compilée) |
 | `START` | PC→MCU | — | ACK, puis le moteur démarre indépendamment du lien |
 | `STOP` | PC→MCU | — | ACK, arrêt immédiat, toutes sorties dans un état de repos sûr défini par le programme |
 | `PAUSE` | PC→MCU | — | ACK — suspend l'exécution en mémorisant le temps restant de chaque délai en cours, pour une reprise exacte (tranché le 2026-09-16, voir ci-dessous) |
 | `RESUME` | PC→MCU | — | **Ajoutée le 2026-09-16, absente du tableau initial** : reprend une séquence en `PAUSE`, chaque délai en cours repart avec exactement le temps qu'il lui restait |
 | `RESET` | PC→MCU | — | Réinitialise l'état d'exécution, ne touche pas au programme stocké |
-| `GET_LOG` | PC→MCU | filtre optionnel | Flux d'événements horodatés (trame binaire, §4.3), voir [12](#) mode debug |
+| `GET_LOG` | PC→MCU | — | Vide le ring buffer d'événements horodatés et le renvoie **en JSON** (pas en trame binaire comme envisagé en §4.3 — simplification du 2026-09-17, voir ci-dessous), voir [12](#) mode debug |
 
 Chaque commande de contrôle reçoit un ACK/NACK explicite avec code d'erreur — jamais de timeout silencieux côté GUI.
 
@@ -68,6 +68,12 @@ Chaque commande de contrôle reçoit un ACK/NACK explicite avec code d'erreur �
 
 - **État sûr au STOP** : configurable par bloc de sortie à état persistant (VANNE/LASER/SOLÉNOÏDE/SORTIE NUMÉRIQUE — pas les impulsions, qui reviennent seules au repos), via un paramètre `safeState` (défaut `off`, dé-énergisé — convention de sécurité électrique de [03](03-architecture-materielle.md) §3.4). Implémenté dans `firmware/protocol/src/tf_program_compiler.c` (table canal→état sûr construite à la compilation) et `firmware/engine/src/scheduler.c` (`scheduler_stop_all` l'applique). Si deux blocs déclarent un état sûr différent pour le même canal, le dernier traité dans l'ordre du tableau `nodes` du programme l'emporte — limite documentée, pas un cas géré finement.
 - **PAUSE/RESUME** : "suspendre et reprendre pile où ça s'était arrêté" pour un délai en cours (le temps restant est préservé exactement, voir `scheduler_pause`/`scheduler_resume`). Un événement d'entrée (photogate, etc.) survenant pendant une pause est **manqué, pas mis en file** — plus simple à implémenter, documenté comme limite distincte du cas des délais.
+
+### Décisions du 2026-09-17
+
+- **GET_INPUTS/SET_OUTPUT/DOWNLOAD_PROGRAM/GET_LOG implémentés**, testés comme le reste sans matériel (`firmware/tests/test_io_and_log.c`). **Limite acceptée** : GET_INPUTS/SET_OUTPUT ne connaissent que les canaux déjà interned par le programme actuellement chargé — il n'existe pas de registre de canaux indépendant d'un programme, donc pas de test d'E/S possible avant tout envoi de programme. Un vrai registre de canaux HAL aura plus de sens une fois le mappage GPIO réel en place (Phase 6) ; ce n'est pas traité comme un oubli mais comme un report délibéré.
+- **GET_LOG renvoie du JSON, pas la trame binaire d'événement envisagée en §4.3.** Simplification délibérée pour cette étape (pas de format binaire de log à maintenir en plus du JSON) ; à revoir si le volume d'événements devient un problème de bande passante réel, mesuré en pratique plutôt que supposé.
+- **Pas de simulation logicielle du contrôleur pour combler l'absence de matériel.** Question posée explicitement : soit attendre un vrai ESP32-S3 (Phase 6), soit dupliquer le moteur en TypeScript pour l'éditeur, soit compiler le firmware C en WebAssembly. Réponse retenue : **attendre le vrai matériel** — pas de duplication de logique à maintenir, le bouton "Envoyer" de l'éditeur reste non câblé jusque-là.
 
 ## 4.5 Versionnement et négociation
 

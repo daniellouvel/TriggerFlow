@@ -163,6 +163,23 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 out_graph->channel_safe_state[node.channel] = safe_on;
             }
 
+            /* GET_INPUTS/SET_OUTPUT/GET_LOG bookkeeping (decided
+             * 2026-09-17): which channels are read, and whether digitally
+             * or as an analog level. */
+            bool is_digital_reader = strcmp(type_buf, "WAIT") == 0 || strcmp(type_buf, "PHOTOGATE") == 0 ||
+                                      strcmp(type_buf, "DIGITAL_INPUT") == 0 || strcmp(type_buf, "INPUT_EDGE") == 0 ||
+                                      strcmp(type_buf, "TRIGGER") == 0 || strcmp(type_buf, "SENSOR") == 0 ||
+                                      strcmp(type_buf, "PIEZO") == 0 || strcmp(type_buf, "IF") == 0 ||
+                                      strcmp(type_buf, "AND") == 0 || strcmp(type_buf, "OR") == 0 ||
+                                      strcmp(type_buf, "NOT") == 0;
+            bool is_analog_reader = strcmp(type_buf, "COMPARE") == 0;
+            if ((is_digital_reader || is_analog_reader) && channel_idx >= 0) {
+                out_graph->channel_is_input[node.channel] = true;
+                if (is_analog_reader) {
+                    out_graph->channel_is_analog[node.channel] = true;
+                }
+            }
+
             /* AND/OR's second operand channel. */
             int channel_b_idx = tf_json_object_get(js, toks, params_idx, "channelB");
             if (channel_b_idx >= 0) {
@@ -171,6 +188,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 int ch = intern_channel(channels, &channel_count, TF_COMPILE_MAX_CHANNELS, chan_buf);
                 if (ch < 0) return error_result(TF_COMPILE_TOO_MANY_CHANNELS, i, "too many distinct channels in this program");
                 node.channel_b = (uint16_t)ch;
+                out_graph->channel_is_input[node.channel_b] = true; /* AND/OR only */
             }
 
             /* COMPARE's operator + threshold. Canonical operator tokens
@@ -292,5 +310,9 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
 
     out_graph->nodes = out_nodes;
     out_graph->node_count = (uint16_t)node_count;
+    out_graph->channel_count = (uint16_t)channel_count;
+    for (int c = 0; c < channel_count; c++) {
+        strncpy(out_graph->channel_names[c], channels[c].name, sizeof(out_graph->channel_names[c]) - 1);
+    }
     return ok_result();
 }

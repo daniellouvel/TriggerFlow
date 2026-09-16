@@ -9,6 +9,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     -I ../engine/include -I ../hal/mock -I ../protocol/include -I . \
     ../engine/src/scheduler.c \
     ../engine/src/block_registry.c \
+    ../engine/src/tf_event_log.c \
     ../hal/mock/hal_mock.c \
     ../protocol/src/tf_json.c \
     ../protocol/src/tf_framing.c \
@@ -23,6 +24,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_conditionals.c \
     test_safe_state.c \
     test_pause_resume.c \
+    test_io_and_log.c \
     main.c \
     -o "$OUT"
 

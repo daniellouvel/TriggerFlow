@@ -65,11 +65,25 @@ typedef struct NodeIR {
  * whole Graph before populating it, so a hand-built Graph (as in
  * test_linear_sequence.c) must do the same if it will ever be passed to
  * scheduler_stop_all(). */
+/* channel_names/channel_is_input/channel_is_analog (decided 2026-09-17,
+ * for GET_INPUTS/SET_OUTPUT/GET_LOG): the compiler already interns every
+ * channel name it sees into a small index -- these tables just keep the
+ * name (for human-readable responses/logs) and how the channel is used,
+ * indexed the same way. channel_is_input is set for any channel read by
+ * a WAIT/PHOTOGATE/DIGITAL_INPUT/TRIGGER/SENSOR/PIEZO/INPUT_EDGE/IF/AND/
+ * OR/NOT block; channel_is_analog additionally for COMPARE. A channel
+ * can be both (nothing stops a program from misusing one), in which case
+ * these tables just reflect whatever the program actually did -- no
+ * extra validation here. */
 typedef struct {
     const NodeIR *nodes;
     uint16_t node_count;
     bool channel_has_safe_state[TF_MAX_CHANNELS];
     bool channel_safe_state[TF_MAX_CHANNELS];
+    char channel_names[TF_MAX_CHANNELS][24];
+    bool channel_is_input[TF_MAX_CHANNELS];
+    bool channel_is_analog[TF_MAX_CHANNELS];
+    uint16_t channel_count;
 } Graph;
 
 typedef enum { CTX_FREE, CTX_RUNNING, CTX_WAITING_TIMER, CTX_WAITING_INPUT } ctx_state_t;

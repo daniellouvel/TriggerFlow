@@ -11,16 +11,18 @@
  * decoded JSON command object (already unwrapped from its tf_framing
  * frame by the caller) and returns a JSON response.
  *
- * Covers CONNECT, GET_INFO, GET_STATUS, UPLOAD_PROGRAM, START, STOP,
- * RESET, PAUSE, and RESUME (added 2026-09-16 -- not in the original
- * docs/04 §4.4 table, needed so PAUSE has a way back; see scheduler.h's
- * scheduler_pause/scheduler_resume for the "suspendre et reprendre pile
- * où ça s'était arrêté" semantics decided that day). GET_INPUTS/SET_OUTPUT
- * (need a real HAL with real channels wired up, Phase 6), DOWNLOAD_PROGRAM
- * (needs the original JSON kept around, not just the compiled IR) and
- * GET_LOG (needs the event ring buffer from docs/02 §2.3) are not
- * implemented -- they get the generic "unknown or unsupported command"
- * response, not a guess.
+ * Covers CONNECT, GET_INFO, GET_STATUS, UPLOAD_PROGRAM, DOWNLOAD_PROGRAM,
+ * START, STOP, RESET, PAUSE, RESUME (added 2026-09-16 -- not in the
+ * original docs/04 §4.4 table, needed so PAUSE has a way back),
+ * GET_INPUTS, SET_OUTPUT, GET_LOG.
+ *
+ * GET_INPUTS/SET_OUTPUT/GET_LOG (added 2026-09-17) only know about
+ * channels the currently-loaded program actually interned at compile
+ * time (Graph.channel_names) -- there is no channel registry
+ * independent of a program, so manual I/O testing before any upload
+ * isn't possible yet. That's a real gap, not an oversight: it needs a
+ * HAL channel registry this project doesn't have before Phase 6 (real
+ * GPIO pin mapping) exists anyway.
  */
 
 typedef enum {
@@ -30,6 +32,8 @@ typedef enum {
     TF_ENGINE_ERROR
 } tf_engine_state_t;
 
+#define TF_RAW_PROGRAM_MAX_LEN 8192
+
 typedef struct {
     Scheduler scheduler;
     Graph graph;
@@ -37,6 +41,12 @@ typedef struct {
     uint16_t start_node;
     bool program_loaded;
     tf_engine_state_t state;
+
+    /* DOWNLOAD_PROGRAM needs the original JSON verbatim, not just the
+     * compiled IR (docs/04 §4.4) -- kept as-uploaded, not re-serialized
+     * from the IR (which has already lost node positions, names, etc). */
+    char raw_program_json[TF_RAW_PROGRAM_MAX_LEN];
+    size_t raw_program_len;
 } tf_device_t;
 
 void tf_device_init(tf_device_t *dev);
