@@ -27,7 +27,7 @@ When more of the roadmap lands, keep this section current rather than letting it
 
 A programmable, block-based, real-time event automaton on ESP32-S3, aimed first at high-speed/water-drop photography triggering but architected to be generic. A PC app is used only to design a sequence as a node graph and upload it; the ESP32-S3 then runs it **fully autonomously** — the PC is never in the real-time execution loop and is not required after upload.
 
-Full design docs live in `docs/01-*` through `docs/10-*` (see `README.md` for the index). Read the relevant doc before making architectural decisions — this file only summarizes the constraints that cut across the whole project.
+Full design docs live in `docs/01-*` through `docs/10-*` (see `README.md` for the index). Read the relevant doc before making architectural decisions — this file only summarizes the constraints that cut across the whole project. `docs/11-reference-blocs.md` (added 2026-09-17, post-implementation, verified against `block_registry.c`'s actual `REGISTRY[]`) is the block-by-block reference — read it before assuming a block does something its name implies: several blocks that look distinct in the palette share one executor with zero behavioral difference (LOOP/COUNTER; the whole DIGITAL_OUTPUT/VALVE/LASER/SOLENOID family; the whole PULSE_OUTPUT/FLASH_TRIGGER/CAMERA_TRIGGER/STROBE family; the whole WAIT/PHOTOGATE/DIGITAL_INPUT/INPUT_EDGE/TRIGGER/SENSOR/PIEZO family), a STOP *block* in the graph does not force safe states (only the STOP *command* does — `EXEC_HALT` just frees that one context), and two UI fields (DELAY's Mode, INPUT_EDGE/PHOTOGATE's Front) are currently read by nothing on the firmware side.
 
 ## Non-negotiable architectural constraints
 

@@ -27,6 +27,10 @@ Principe : on programme un graphe de blocs sur PC (type éditeur de flux), on le
 | 9 | [docs/09-strategie-test-timing.md](docs/09-strategie-test-timing.md) | Protocole de mesure du timing réel (oscilloscope / analyseur logique) |
 | 10 | [docs/10-internationalisation.md](docs/10-internationalisation.md) | Stratégie i18n : français prioritaire aujourd'hui, code prêt pour le multilangue |
 
+## Référence (post-implémentation)
+
+- [docs/11-reference-blocs.md](docs/11-reference-blocs.md) — ce que fait réellement chaque bloc du catalogue (pas seulement ce que son nom suggère), écrit et vérifié contre le code le 2026-09-17 : familles de blocs strictement identiques, distinction entre le bloc STOP et la commande STOP, champs actuellement sans effet (Mode, Front), limites réelles (canaux/nœuds/branches).
+
 ## Maquette de l'éditeur (aperçu visuel)
 
 [docs/mockups/block-editor-preview.html](docs/mockups/block-editor-preview.html) — maquette statique/interactive de ce à quoi pourrait ressembler l'éditeur de blocs PC (canevas de graphe, panneau de propriétés, moniteur E/S, journal d'exécution), câblée sur l'exemple deux-vannes de [03-architecture-materielle.md](docs/03-architecture-materielle.md). Non connectée à un vrai contrôleur — sert à discuter la mise en page avant la Phase 2. À vérifier à chaque itération : l'ajout de branches parallèles doit rester une action visible et facile dans l'éditeur (pas seulement une capacité du format JSON, voir [05-format-programme.md](docs/05-format-programme.md#52-le-graphe-est-un-graphe-orienté-pas-une-séquence)).
