@@ -43,10 +43,12 @@ Le nombre exact de canaux est **configurable** — la liste ci-dessous est la co
 | Entrée piézo | 1 | ADC (seuil logiciel) ou comparateur externe → GPIO | [07](07-timing-esp32s3.md) §7.6 |
 | Entrées trigger externes | ≥2 | GPIO isolé (opto) | [07](07-timing-esp32s3.md) §7.5 |
 | Sorties numériques génériques | 8 | GPIO | [07](07-timing-esp32s3.md) §7.5 |
-| Sorties MOSFET (vannes/solénoïdes) | ≥4 | GPIO → driver → MOSFET (§3.4 ci-dessous) | — |
+| Sorties MOSFET (vannes/solénoïdes) | 6 | GPIO → driver → MOSFET (§3.4 ci-dessous) | — |
 | Sortie caméra | 1 | GPIO isolé, ou RMT pour impulsion calibrée | [07](07-timing-esp32s3.md) §7.4 |
-| Sortie flash | 1 | GPIO isolé, ou RMT/MCPWM pour largeur d'impulsion précise | [07](07-timing-esp32s3.md) §7.3/§7.4 |
+| Sortie flash | 4 | GPIO isolé, ou RMT/MCPWM pour largeur d'impulsion précise | [07](07-timing-esp32s3.md) §7.3/§7.4 |
 | Sorties auxiliaires | configurable | GPIO | — |
+
+Quantités de sorties MOSFET (6) et flash (4) révisées le 2026-09-16 d'après une revue des besoins réels en photographie de gouttes/haute vitesse (StopShot, dropController) : montages multi-vannes (collision à 2-3 gouttes, jusqu'à 6 vannes chez dropController) et éclairage multi-flash (2-3 flashes indépendants typiques, arrondi à 4 pour marge). Comme indiqué en 3.1, ceci reste la config de référence pour le développement, pas une limite architecturale.
 
 Ces "photogate", "flash", "caméra", "vanne" sont des **noms de blocs logiciels** (§3.3) — électriquement, tout est soit une entrée numérique/analogique générique, soit une sortie numérique/MOSFET générique.
 
