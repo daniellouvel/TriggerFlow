@@ -112,4 +112,17 @@ export const fr: Record<string, string> = {
   "error.web_serial_unsupported": "Web Serial n'est pas supporté par ce navigateur (essayez Chrome ou Edge).",
   "error.connect_failed": "Connexion échouée : {message}",
   "error.send_failed": "Échec de la communication : {message}",
+
+  "io.manual_mode": "Mode manuel (test E/S hors séquence)",
+  "io.manual_mode_required": "Activez le mode manuel pour piloter une sortie.",
+  "io.tab.inputs": "Entrées",
+  "io.tab.outputs": "Sorties",
+  "io.no_channels": "Aucun canal de ce type dans le programme actuel.",
+  "io.unknown": "?",
+  "io.high": "HIGH",
+  "io.low": "LOW",
+
+  "log.title": "Journal d'exécution",
+  "log.refresh": "Rafraîchir",
+  "log.empty": "Aucun événement (vide après lecture, ou aucune séquence exécutée encore).",
 };

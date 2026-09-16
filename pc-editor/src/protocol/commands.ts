@@ -42,6 +42,20 @@ export function resetFrame(): Uint8Array {
   return jsonFrame({ cmd: "RESET" });
 }
 
+export function getInputsFrame(): Uint8Array {
+  return jsonFrame({ cmd: "GET_INPUTS" });
+}
+
+/** Manual mode only -- refused by the device while a sequence is active
+ * (docs/04-protocole-communication.md §4.4). */
+export function setOutputFrame(channel: string, state: "on" | "off"): Uint8Array {
+  return jsonFrame({ cmd: "SET_OUTPUT", channel, state });
+}
+
+export function getLogFrame(): Uint8Array {
+  return jsonFrame({ cmd: "GET_LOG" });
+}
+
 /** Decodes one response frame's JSON payload. Throws if the frame isn't a
  * complete, valid TF_FRAME_JSON/ACK frame -- callers on a real transport
  * should buffer bytes until decodeFrame() stops returning "incomplete"

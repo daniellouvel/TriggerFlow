@@ -21,6 +21,8 @@ import { BlockEdge } from "./components/BlockEdge";
 import { ContextMenu } from "./components/ContextMenu";
 import { Palette } from "./components/Palette";
 import { PropertiesPanel } from "./components/PropertiesPanel";
+import { IoMonitorPanel } from "./components/IoMonitorPanel";
+import { LogPanel } from "./components/LogPanel";
 import { BLOCK_BY_TYPE } from "./model/blocks";
 import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
 import { validateGraph } from "./model/validate";
@@ -434,6 +436,11 @@ function Editor() {
     }
   }, []);
 
+  const sendFrameToDevice = useCallback((frame: Uint8Array) => {
+    if (!transportRef.current) return Promise.reject(new Error("Non connecté."));
+    return transportRef.current.sendFrame(frame);
+  }, []);
+
   const incomingCounts = useMemo(() => {
     const m: Record<string, number> = {};
     edges.forEach((e) => { m[e.target] = (m[e.target] ?? 0) + 1; });
@@ -572,8 +579,11 @@ function Editor() {
 
         <div className="props-col">
           <PropertiesPanel node={selectedNode} onChange={onParamChange} />
+          <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
         </div>
       </div>
+
+      <LogPanel connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
 
       {contextMenu && contextMenuNode && (
         <ContextMenu

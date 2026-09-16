@@ -33,9 +33,10 @@ npm run dev
 
 **Transport Web Serial réel câblé le 2026-09-17** (`src/protocol/serialTransport.ts`) : `SerialTransport` ouvre un vrai port série (`navigator.serial.requestPort`), encadre/décode les trames en continu (resynchronisation en supprimant un octet à la fois sur trame invalide, docs/04 §4.3), et fait correspondre chaque réponse à sa requête via une file FIFO (un seul échange en vol à la fois -- vrai pour toutes les commandes synchrones du protocole). Boutons "Connecter"/"Déconnecter"/"Envoyer au contrôleur"/▶/■ dans la barre d'outils (`App.tsx`), avec une pastille d'état (non connecté/connexion/connecté/communication). **Jamais testé contre un vrai ESP32-S3** -- pas de carte de référence disponible encore ; le code de connexion/trame lui-même est réel, il n'y a simplement personne en face pour répondre. `webSerial.d.ts` fournit les déclarations TypeScript ambiantes minimales (Web Serial n'est pas dans le lib DOM par défaut).
 
+**Moniteur d'E/S en direct et journal d'exécution portés depuis la maquette statique, même jour** (`IoMonitorPanel.tsx`/`LogPanel.tsx`) : bascule "Mode manuel", onglets Entrées/Sorties, `GET_INPUTS` sondé toutes les 700 ms tant que le mode manuel est actif, `SET_OUTPUT` sur bascule (refusé par le firmware pendant une séquence active), `GET_LOG` sur clic "Rafraîchir" (pas de flux, juste une lecture à la demande -- cohérent avec la simplification du 2026-09-17 dans docs/04 §4.4). La liste des canaux vient du graphe chargé dans l'éditeur (`src/model/channels.ts`, qui reproduit à la main les mêmes règles de classification que `tf_program_compiler.c`) plutôt que du contrôleur, car il n'existe pas de commande GET_CHANNELS sur le fil.
+
 ## Ce qui n'est pas encore fait
 
-- Vérification du transport Web Serial contre un vrai ESP32-S3 (voir ci-dessus).
-- Moniteur d'E/S en direct (présent dans la maquette statique) pas encore reporté dans l'app réelle.
+- Vérification du transport Web Serial, du moniteur d'E/S et du journal contre un vrai ESP32-S3 (voir ci-dessus).
 - Undo/redo est fonctionnel mais basique (une pile de snapshots, pas d'agrégation des frappes clavier consécutives dans un champ numérique).
 - Pas encore packagé en application de bureau (Tauri) — tourne pour l'instant comme app web via `npm run dev`. Le choix de Tauri reste celui recommandé dans docs/06 §6.1 ; le portage attend l'installation d'un toolchain Rust dans l'environnement de dev.
