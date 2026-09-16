@@ -34,7 +34,12 @@ bool hal_digital_read(uint16_t channel);
  * 12-bit SAR converters). Used directly by COMPARE (decided
  * 2026-09-16: conditions read hardware directly rather than through a
  * value-carrying wire model) -- there is no separate ANALOG_INPUT block
- * executor yet, since nothing else consumes its reading. */
+ * executor, since nothing else consumes its reading. The editor's
+ * ANALOG_INPUT block descriptor was removed 2026-09-17 for the same
+ * reason VARIABLE never existed here: no defined semantics under this
+ * decision, so don't add one back without deciding what it would do
+ * first (see GET_INPUTS's channel_is_analog handling, which already
+ * covers "read this analog channel by name" without needing a block). */
 uint16_t hal_analog_read(uint16_t channel);
 
 /* Fire-and-forget calibrated pulse, handed to an autonomous peripheral

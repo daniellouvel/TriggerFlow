@@ -123,7 +123,6 @@ export const BLOCKS: BlockDescriptor[] = [
 
   // ---- Entrée ----
   { typeName: "DIGITAL_INPUT", category: "input", labelKey: "block.DIGITAL_INPUT", ins: 1, outs: 1, defaultParams: { channel: "IN 1" }, fields: [channel()] },
-  { typeName: "ANALOG_INPUT", category: "input", labelKey: "block.ANALOG_INPUT", ins: 1, outs: 1, defaultParams: { channel: "IN 2" }, fields: [channel()] },
   { typeName: "INPUT_EDGE", category: "input", labelKey: "block.INPUT_EDGE", ins: 1, outs: 1, defaultParams: { channel: "IN 1", edge: "rising" }, fields: [channel(), { key: "edge", labelKey: "field.edge", kind: "select", options: [{ value: "rising", labelKey: "field.edge.rising" }, { value: "falling", labelKey: "field.edge.falling" }] }] },
   { typeName: "PHOTOGATE", category: "input", labelKey: "block.PHOTOGATE", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "PHOTOGATE 1", edge: "rising" }, fields: [channel(), { key: "edge", labelKey: "field.edge", kind: "select", options: [{ value: "rising", labelKey: "field.edge.rising" }, { value: "falling", labelKey: "field.edge.falling" }] }] },
   { typeName: "PIEZO", category: "input", labelKey: "block.PIEZO", ins: 1, outs: 1, defaultParams: { channel: "PIEZO 1" }, fields: [channel()] },

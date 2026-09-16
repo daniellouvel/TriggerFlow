@@ -31,7 +31,6 @@ export const fr: Record<string, string> = {
   "block.TIMEOUT": "Délai d'expiration",
 
   "block.DIGITAL_INPUT": "Entrée numérique",
-  "block.ANALOG_INPUT": "Entrée analogique",
   "block.INPUT_EDGE": "Front d'entrée",
   "block.PHOTOGATE": "Cellule photoélectrique",
   "block.PIEZO": "Capteur piézo",
