@@ -109,3 +109,41 @@ Ces sorties pilotent souvent un appareil externe dont la référence de masse et
 - il existe un risque de boucle de masse avec un flash de studio (souvent alimenté secteur).
 
 Ce point sera validé électriquement en Phase 10, avec mesure de la latence introduite par l'isolation (voir [09](09-strategie-test-timing.md)).
+
+## 3.5 Architecture modulaire mère/filles
+
+Décidé le 2026-09-16 : le matériel se découpe en une **carte mère** (ESP32-S3, alimentations logique/charge séparées §3.4, et les E/S numériques génériques de la config de référence §3.2 — peu coûteuses, sans étage d'isolation spécifique) et des **cartes filles** portant chacune un étage électrique spécialisé : entrée rapide/photogate (Phase 8), sortie MOSFET vannes/solénoïdes (Phase 9), sortie flash/caméra isolée (Phase 10), entrée analogique si un filtrage dédié s'avère nécessaire.
+
+```mermaid
+flowchart TB
+    subgraph MERE["Carte mère"]
+        MCU["ESP32-S3"]
+        PSU_L["Alim logique 3.3V/5V"]
+        PSU_C["Alim charges 12/24V (séparée)"]
+        IO_GEN["E/S numériques génériques (§3.2)"]
+    end
+    subgraph F1["Fille — photogate / entrée rapide"]
+        direction TB
+        F1C["Étage capture + protection"]
+    end
+    subgraph F2["Fille — sortie MOSFET"]
+        direction TB
+        F2C["Driver → MOSFET → roue libre (§3.4)"]
+    end
+    subgraph F3["Fille — flash/caméra isolé"]
+        direction TB
+        F3C["Opto-coupleur / relais statique"]
+    end
+    MCU --- F1C
+    MCU --- F2C
+    PSU_C --- F2C
+    MCU --- F3C
+```
+
+Raisons de ce découpage :
+
+- Les E/S numériques génériques ne varient pas selon l'usage et ne nécessitent pas d'isolation particulière : les garder sur la mère évite de payer un connecteur + PCB fille pour un circuit quasi trivial.
+- Les étages spécialisés varient selon l'usage (quelle charge, quel capteur, quel appareil externe) et portent chacun leur propre chaîne d'isolation (§3.4) — jamais la mère. Ce découpage correspond directement aux phases 8/9/10 de la roadmap : chaque fille peut être conçue et validée phase par phase, sans reprendre la mère.
+- C'est la traduction matérielle du principe déjà acté en §3.1 (nombre de canaux configurable, pas une limite architecturale) et en §3.3 (blocs spécialisés = abstraction logicielle sur E/S génériques) : une fille de plus n'implique aucune modification de la HAL, seulement un nouveau descripteur de canaux exposé via `GET_INFO`.
+
+Connecteur mère↔fille : header/socket empilable 2,54 mm (type shield) pour une fille montée directement sur/près de la mère ; connecteur à détrompage et verrouillage + nappe pour une fille déportée dans le boîtier (ex. photogate positionné loin du bloc principal, avec juste son connecteur de sortie). Choix définitif du connecteur reporté à la Phase 11 (PCB) — non bloquant pour la conception actuelle, qui reste au stade réflexion/doc.
