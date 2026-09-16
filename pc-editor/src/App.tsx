@@ -334,33 +334,45 @@ function Editor() {
    * de laisser un trou. Dans le cas ambigu (plusieurs entrées/sorties), on
    * ne reconnecte rien automatiquement -- la sémantique ne serait pas
    * évidente pour l'utilisateur. */
+  /* Pure -- pas de ref/setState ici -- pour pouvoir être repliée dans une
+   * boucle (suppression multiple) sans lire un état React périmé entre
+   * deux itérations, ce qui arriverait si chaque itération appelait
+   * setNodes/setEdges séparément (nodesRef/edgesRef ne se resynchronisent
+   * qu'après le rendu suivant, pas entre deux appels synchrones). */
+  const removeNodeWithReconnect = useCallback(
+    (currentNodes: BlockNodeType[], currentEdges: Edge[], id: string): { nodes: BlockNodeType[]; edges: Edge[] } => {
+      const incoming = currentEdges.filter((e) => e.target === id);
+      const outgoing = currentEdges.filter((e) => e.source === id);
+      const nextNodes = currentNodes.filter((n) => n.id !== id);
+      let nextEdges = currentEdges.filter((e) => e.source !== id && e.target !== id);
+      if (incoming.length === 1 && outgoing.length === 1) {
+        const above = incoming[0];
+        const below = outgoing[0];
+        nextEdges = addEdge(
+          {
+            source: above.source,
+            sourceHandle: above.sourceHandle ?? null,
+            target: below.target,
+            targetHandle: below.targetHandle ?? null,
+          },
+          nextEdges,
+        );
+      }
+      return { nodes: nextNodes, edges: nextEdges };
+    },
+    [],
+  );
+
   const deleteNode = useCallback(
     (id: string) => {
       commit(() => {
-        const incoming = edgesRef.current.filter((e) => e.target === id);
-        const outgoing = edgesRef.current.filter((e) => e.source === id);
-        setNodes((ns) => ns.filter((n) => n.id !== id));
-        setEdges((es) => {
-          let next = es.filter((e) => e.source !== id && e.target !== id);
-          if (incoming.length === 1 && outgoing.length === 1) {
-            const above = incoming[0];
-            const below = outgoing[0];
-            next = addEdge(
-              {
-                source: above.source,
-                sourceHandle: above.sourceHandle ?? null,
-                target: below.target,
-                targetHandle: below.targetHandle ?? null,
-              },
-              next,
-            );
-          }
-          return next;
-        });
+        const { nodes: n, edges: e } = removeNodeWithReconnect(nodesRef.current, edgesRef.current, id);
+        setNodes(n);
+        setEdges(e);
         setSelectedId((sel) => (sel === id ? null : sel));
       });
     },
-    [commit, setNodes, setEdges],
+    [commit, setNodes, setEdges, removeNodeWithReconnect],
   );
 
   const deleteEdge = useCallback(
@@ -389,9 +401,60 @@ function Editor() {
     [commit, setNodes],
   );
 
+  /* Supprime tous les nœuds sélectionnés (multi-sélection shift/ctrl-clic
+   * comprise), pas seulement le premier -- corrigé le 2026-09-17 :
+   * `selectedId` (un seul id, pour le panneau de propriétés) ne reflétait
+   * jamais qu'un sélectionné parmi plusieurs, ni le bouton "✕" ni un
+   * raccourci clavier (qui n'existait pas du tout) ne géraient la
+   * suppression multiple malgré ce que ce README annonçait. Un seul
+   * commit() pour tout le lot, pas un par nœud supprimé. */
   const deleteSelected = useCallback(() => {
-    if (selectedId) deleteNode(selectedId);
-  }, [selectedId, deleteNode]);
+    const ids = nodesRef.current.filter((n) => n.selected).map((n) => n.id);
+    if (ids.length === 0) return;
+    commit(() => {
+      let working = { nodes: nodesRef.current, edges: edgesRef.current };
+      for (const id of ids) {
+        working = removeNodeWithReconnect(working.nodes, working.edges, id);
+      }
+      setNodes(working.nodes);
+      setEdges(working.edges);
+      setSelectedId((sel) => (sel && ids.includes(sel) ? null : sel));
+    });
+  }, [commit, setNodes, setEdges, removeNodeWithReconnect]);
+
+  /* Raccourcis clavier globaux -- aucun n'existait avant (seuls les
+   * boutons de la barre d'outils fonctionnaient) : Suppr/Retour arrière
+   * pour la sélection (React Flow's own deleteKeyCode is explicitly
+   * disabled below, `deleteKeyCode={null}`, so this listener is the only
+   * thing that responds, always through deleteSelected's reconnect +
+   * single-commit logic), Ctrl/Cmd+Z pour annuler, Ctrl/Cmd+Shift+Z ou
+   * Ctrl/Cmd+Y pour rétablir. Ignorés si le focus est dans un champ de
+   * saisie (propriétés, recherche palette, nom du fichier...) -- sinon un
+   * champ perdrait son propre annuler/effacer natif du navigateur. */
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        deleteSelected();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === "z" && !e.shiftKey) {
+          e.preventDefault();
+          undo();
+        } else if (e.key === "y" || (e.key === "z" && e.shiftKey)) {
+          e.preventDefault();
+          redo();
+        }
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [deleteSelected, undo, redo]);
 
   const handleAutoLayout = useCallback(() => {
     commit(() => {
@@ -542,7 +605,7 @@ function Editor() {
         commit(() => {
           setNodes(n);
           setEdges(e);
-          setProgramName(program.name);
+          setProgramName(program.name ?? "programme");
           setSelectedId(null);
         });
         setDeviceMessage(t("device.download_ok"));
@@ -794,6 +857,7 @@ function Editor() {
             onSelectionChange={({ nodes: sel }) => setSelectedId(sel[0]?.id ?? null)}
             multiSelectionKeyCode={["Shift", "Control", "Meta"]}
             selectionKeyCode={["Shift", "Control", "Meta"]}
+            deleteKeyCode={null}
             fitView
             proOptions={{ hideAttribution: true }}
           >
