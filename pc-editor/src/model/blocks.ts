@@ -60,25 +60,35 @@ const duration = (key: string, labelKey: string): ParamField => ({
   labelKey,
   kind: "duration",
 });
-const channel = (key = "channel"): ParamField => ({
+const channel = (key = "channel", labelKey = "field.channel"): ParamField => ({
   key,
-  labelKey: "field.channel",
+  labelKey,
   kind: "channel",
 });
+
+/** Jetons canoniques (docs 2026-09-16) : miroir exact de
+ * firmware/protocol/src/tf_program_compiler.c's operator mapping. */
+const COMPARE_OPERATORS = [
+  { value: "eq", labelKey: "field.operator.eq" },
+  { value: "ne", labelKey: "field.operator.ne" },
+  { value: "lt", labelKey: "field.operator.lt" },
+  { value: "gt", labelKey: "field.operator.gt" },
+  { value: "le", labelKey: "field.operator.le" },
+  { value: "ge", labelKey: "field.operator.ge" },
+];
 
 export const BLOCKS: BlockDescriptor[] = [
   // ---- Contrôle ----
   { typeName: "START", category: "control", labelKey: "block.START", ins: 0, outs: 1, defaultParams: {}, fields: [] },
   { typeName: "STOP", category: "control", labelKey: "block.STOP", ins: 1, outs: 0, defaultParams: {}, fields: [] },
   { typeName: "END", category: "control", labelKey: "block.END", ins: 1, outs: 0, defaultParams: {}, fields: [] },
-  { typeName: "LOOP", category: "control", labelKey: "block.LOOP", ins: 1, outs: 1, defaultParams: { count: 1 }, fields: [{ key: "count", labelKey: "field.count", kind: "text" }] },
-  { typeName: "COUNTER", category: "control", labelKey: "block.COUNTER", ins: 1, outs: 2, outPorts: ["continue", "done"], defaultParams: { target: 1 }, fields: [{ key: "target", labelKey: "field.target", kind: "text" }] },
-  { typeName: "VARIABLE", category: "control", labelKey: "block.VARIABLE", ins: 1, outs: 1, defaultParams: { name: "x", value: 0 }, fields: [{ key: "name", labelKey: "field.name", kind: "text" }] },
-  { typeName: "IF", category: "control", labelKey: "block.IF", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: {}, fields: [] },
-  { typeName: "COMPARE", category: "control", labelKey: "block.COMPARE", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: {}, fields: [] },
-  { typeName: "AND", category: "control", labelKey: "block.AND", ins: 2, outs: 1, joinCapable: true, defaultParams: {}, fields: [] },
-  { typeName: "OR", category: "control", labelKey: "block.OR", ins: 2, outs: 1, joinCapable: true, defaultParams: {}, fields: [] },
-  { typeName: "NOT", category: "control", labelKey: "block.NOT", ins: 1, outs: 1, defaultParams: {}, fields: [] },
+  { typeName: "LOOP", category: "control", labelKey: "block.LOOP", ins: 1, outs: 2, outPorts: ["continue", "done"], joinCapable: true, defaultParams: { count: 3 }, fields: [{ key: "count", labelKey: "field.count", kind: "text" }] },
+  { typeName: "COUNTER", category: "control", labelKey: "block.COUNTER", ins: 1, outs: 2, outPorts: ["continue", "done"], joinCapable: true, defaultParams: { count: 3 }, fields: [{ key: "count", labelKey: "field.count", kind: "text" }] },
+  { typeName: "IF", category: "control", labelKey: "block.IF", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "IN 1" }, fields: [channel()] },
+  { typeName: "COMPARE", category: "control", labelKey: "block.COMPARE", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "AIN 1", operator: "gt", threshold: 500 }, fields: [channel(), { key: "operator", labelKey: "field.operator", kind: "select", options: COMPARE_OPERATORS }, { key: "threshold", labelKey: "field.threshold", kind: "text" }] },
+  { typeName: "AND", category: "control", labelKey: "block.AND", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "IN 1", channelB: "IN 2" }, fields: [channel(), channel("channelB", "field.channel_b")] },
+  { typeName: "OR", category: "control", labelKey: "block.OR", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "IN 1", channelB: "IN 2" }, fields: [channel(), channel("channelB", "field.channel_b")] },
+  { typeName: "NOT", category: "control", labelKey: "block.NOT", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "IN 1" }, fields: [channel()] },
 
   // ---- Temporel ----
   { typeName: "DELAY", category: "time", labelKey: "block.DELAY", ins: 1, outs: 1, defaultParams: { duration: 20, unit: "ms", mode: "relative" }, fields: [duration("duration", "field.duration"), { key: "mode", labelKey: "field.mode", kind: "radio", options: [{ value: "relative", labelKey: "field.mode.relative" }, { value: "absolute", labelKey: "field.mode.absolute" }] }] },

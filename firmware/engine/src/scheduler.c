@@ -28,9 +28,12 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
     for (;;) {
         const NodeIR *node = &s->graph->nodes[ctx->node_index];
 
-        if (node->in_edge_count > 1) {
+        if (node->in_edge_count > 1 && !node->descriptor->counting_gate) {
             /* Explicit join point (docs/08-synchronisation.md §8.3): park
-             * every arrival except the last one, which carries on. */
+             * every arrival except the last one, which carries on. LOOP/
+             * COUNTER also have in_edge_count > 1 (upstream + back-edge)
+             * but are excluded here -- they run exec() on every arrival
+             * instead of waiting for all of them (see counting_gate). */
             uint8_t *arrivals = &s->join_arrivals[ctx->node_index];
             (*arrivals)++;
             if (*arrivals < node->in_edge_count) {
@@ -76,6 +79,19 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
         case EXEC_HALT:
             free_context(ctx);
             return;
+
+        case EXEC_BRANCH: {
+            /* Exclusive conditional branch (IF/COMPARE/AND/OR/NOT/LOOP/
+             * COUNTER): take exactly the chosen port, never fan out to the
+             * others (docs decision 2026-09-16). */
+            uint16_t target = node->out_edges[ctx->chosen_port];
+            if (target == TF_NO_EDGE) {
+                free_context(ctx);
+                return;
+            }
+            ctx->node_index = target;
+            continue;
+        }
         }
     }
 }
@@ -124,4 +140,9 @@ void scheduler_stop_all(Scheduler *s) {
         s->contexts[i].state = CTX_FREE;
     }
     memset(s->join_arrivals, 0, sizeof(s->join_arrivals));
+    memset(s->loop_counters, 0, sizeof(s->loop_counters));
+}
+
+uint16_t scheduler_bump_counter(Scheduler *s, uint16_t node_index) {
+    return ++s->loop_counters[node_index];
 }

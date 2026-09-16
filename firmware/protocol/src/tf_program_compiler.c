@@ -96,6 +96,9 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         NodeIR node;
         memset(&node, 0, sizeof(node));
         node.descriptor = desc;
+        for (int k = 0; k < TF_MAX_OUT_EDGES; k++) {
+            node.out_edges[k] = TF_NO_EDGE; /* "port left unwired", not "edge to node 0" */
+        }
 
         int params_idx = tf_json_object_get(js, toks, node_obj, "params");
         if (params_idx >= 0 && toks[params_idx].type == TF_JSON_OBJECT) {
@@ -134,6 +137,41 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 char state_buf[8];
                 tf_json_string(js, &toks[state_idx], state_buf, sizeof(state_buf));
                 node.out_state = (strcmp(state_buf, "on") == 0) ? 1 : 0;
+            }
+
+            /* AND/OR's second operand channel. */
+            int channel_b_idx = tf_json_object_get(js, toks, params_idx, "channelB");
+            if (channel_b_idx >= 0) {
+                char chan_buf[24];
+                tf_json_string(js, &toks[channel_b_idx], chan_buf, sizeof(chan_buf));
+                int ch = intern_channel(channels, &channel_count, TF_COMPILE_MAX_CHANNELS, chan_buf);
+                if (ch < 0) return error_result(TF_COMPILE_TOO_MANY_CHANNELS, i, "too many distinct channels in this program");
+                node.channel_b = (uint16_t)ch;
+            }
+
+            /* COMPARE's operator + threshold. Canonical operator tokens
+             * match pc-editor/src/model/blocks.ts's COMPARE field options. */
+            int operator_idx = tf_json_object_get(js, toks, params_idx, "operator");
+            if (operator_idx >= 0) {
+                char op_buf[4];
+                tf_json_string(js, &toks[operator_idx], op_buf, sizeof(op_buf));
+                if (strcmp(op_buf, "eq") == 0) node.compare_op = 0;
+                else if (strcmp(op_buf, "ne") == 0) node.compare_op = 1;
+                else if (strcmp(op_buf, "lt") == 0) node.compare_op = 2;
+                else if (strcmp(op_buf, "gt") == 0) node.compare_op = 3;
+                else if (strcmp(op_buf, "le") == 0) node.compare_op = 4;
+                else if (strcmp(op_buf, "ge") == 0) node.compare_op = 5;
+                else return error_result(TF_COMPILE_BAD_JSON, i, "unknown COMPARE operator");
+            }
+            int threshold_idx = tf_json_object_get(js, toks, params_idx, "threshold");
+            if (threshold_idx >= 0) {
+                node.compare_value = (int32_t)tf_json_number(js, &toks[threshold_idx]);
+            }
+
+            /* LOOP/COUNTER's target iteration count. */
+            int count_idx = tf_json_object_get(js, toks, params_idx, "count");
+            if (count_idx >= 0) {
+                node.repeat_count = (uint16_t)tf_json_number(js, &toks[count_idx]);
             }
         }
 
@@ -176,27 +214,37 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         tf_json_string(js, &toks[from_port_field], from_port, sizeof(from_port));
 
         const BlockDescriptor *from_desc = out_nodes[from_node].descriptor;
-        bool port_known = false;
+        int port_slot = -1;
         for (int p = 0; p < from_desc->outs; p++) {
             if (from_desc->out_ports[p] && strcmp(from_desc->out_ports[p], from_port) == 0) {
-                port_known = true;
+                port_slot = p;
                 break;
             }
         }
-        if (!port_known) {
+        if (port_slot < 0) {
             return error_result(TF_COMPILE_UNKNOWN_PORT, from_node, "unknown output port name for this block type");
         }
 
-        /* Positional append, not a port-indexed slot: every block type
-         * this compiler currently accepts has exactly one output port
-         * ("out"), so "which slot" and "which port" never conflict here.
-         * A block with several DISTINCT named ports (IF's true/false)
-         * would need out_edges[] indexed by port, not by arrival order --
-         * revisit this the day such a block gets a real executor. */
-        if (out_nodes[from_node].out_edge_count >= TF_MAX_OUT_EDGES) {
-            return error_result(TF_COMPILE_TOO_MANY_OUT_EDGES, from_node, "too many outgoing connections from one node");
+        if (from_desc->outs > 1) {
+            /* Exclusive named ports (IF/COMPARE/AND/OR/NOT/LOOP/COUNTER):
+             * each port is its own out_edges slot, chosen at runtime by
+             * exec() via EXEC_BRANCH -- never fan-out. A second wire on
+             * the same port would be ambiguous (which one fires?), so
+             * it's rejected rather than silently overwriting the first. */
+            if (out_nodes[from_node].out_edges[port_slot] != TF_NO_EDGE) {
+                return error_result(TF_COMPILE_TOO_MANY_OUT_EDGES, from_node,
+                                     "this output port already has a connection");
+            }
+            out_nodes[from_node].out_edges[port_slot] = (uint16_t)to_node;
+        } else {
+            /* Single generic "out" port: positional append, since any
+             * number of wires from it are all taken every time
+             * (true fan-out, docs/08 §8.3), not a choice between them. */
+            if (out_nodes[from_node].out_edge_count >= TF_MAX_OUT_EDGES) {
+                return error_result(TF_COMPILE_TOO_MANY_OUT_EDGES, from_node, "too many outgoing connections from one node");
+            }
+            out_nodes[from_node].out_edges[out_nodes[from_node].out_edge_count++] = (uint16_t)to_node;
         }
-        out_nodes[from_node].out_edges[out_nodes[from_node].out_edge_count++] = (uint16_t)to_node;
         out_nodes[to_node].in_edge_count++;
     }
 

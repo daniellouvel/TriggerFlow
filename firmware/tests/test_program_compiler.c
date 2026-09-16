@@ -77,7 +77,7 @@ void test_program_compiler(TestResult *r) {
 
     {
         const char *unknown_type =
-            "{\"version\":1,\"nodes\":[{\"id\":1,\"type\":\"IF\",\"params\":{}}],\"connections\":[]}";
+            "{\"version\":1,\"nodes\":[{\"id\":1,\"type\":\"VARIABLE\",\"params\":{}}],\"connections\":[]}";
         tf_compile_result_t res = tf_compile_program(unknown_type, strlen(unknown_type), nodes, 16, &g, &start);
         TF_CHECK(r, res.status == TF_COMPILE_UNKNOWN_BLOCK_TYPE);
         TF_CHECK(r, res.node_index == 0);

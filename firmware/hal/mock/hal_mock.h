@@ -30,6 +30,10 @@ void mock_hal_reset(void);
 void mock_hal_advance_time(uint32_t delta_ticks);
 
 bool mock_hal_get_output(uint16_t channel);
+
+/* Sets the value hal_analog_read() returns for `channel` until changed
+ * again -- unset channels read 0. */
+void mock_hal_set_analog(uint16_t channel, uint16_t value);
 int mock_hal_pulse_count(void);
 const MockPulseEvent *mock_hal_pulse(int index);
 

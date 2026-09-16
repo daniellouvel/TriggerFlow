@@ -35,7 +35,16 @@ typedef enum {
 
     /* END/STOP: this branch of the sequence terminates, its context is
      * freed back to the pool. */
-    EXEC_HALT
+    EXEC_HALT,
+
+    /* Exclusive conditional branch (IF/COMPARE/AND/OR/NOT/LOOP/COUNTER,
+     * decided 2026-09-16): exec() has set ctx->chosen_port to the index of
+     * the ONE output port to take. Unlike EXEC_CONTINUE, this never fans
+     * out to the other ports -- a condition's untaken branch is simply not
+     * followed, not run in parallel. If out_edges[chosen_port] is
+     * TF_NO_EDGE (that port was left unwired), the context is freed, same
+     * as reaching a dead end. */
+    EXEC_BRANCH
 } exec_result_t;
 
 typedef exec_result_t (*block_exec_fn)(Scheduler *s, ExecContext *ctx, const NodeIR *node);
@@ -70,6 +79,14 @@ typedef struct {
      * non-join-capable block multiple incoming edges, rather than
      * trusting the client to have enforced this already. */
     bool join_capable;
+
+    /* LOOP/COUNTER only (decided 2026-09-16): this node may have >1
+     * incoming edge (upstream entry + the loop body's back-edge) WITHOUT
+     * behaving as a barrier join -- every arrival runs exec() and bumps a
+     * per-node iteration counter (scheduler_bump_counter), instead of
+     * waiting for all incoming edges before proceeding. See
+     * scheduler.c's join-check for exactly where this matters. */
+    bool counting_gate;
 } BlockDescriptor;
 
 /* Linear lookup is fine here: it only runs once per node, at graph-load

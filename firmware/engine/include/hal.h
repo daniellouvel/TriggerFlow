@@ -30,6 +30,13 @@ uint32_t hal_now_ticks(void);
 void hal_digital_write(uint16_t channel, bool level);
 bool hal_digital_read(uint16_t channel);
 
+/* Generic analog input (docs/07-timing-esp32s3.md §7.6: the ADC1/ADC2
+ * 12-bit SAR converters). Used directly by COMPARE (decided
+ * 2026-09-16: conditions read hardware directly rather than through a
+ * value-carrying wire model) -- there is no separate ANALOG_INPUT block
+ * executor yet, since nothing else consumes its reading. */
+uint16_t hal_analog_read(uint16_t channel);
+
 /* Fire-and-forget calibrated pulse, handed to an autonomous peripheral
  * (RMT on ESP32-S3, docs/07-timing-esp32s3.md §7.3) that completes the
  * pulse without further CPU involvement -- the "arm and let hardware do

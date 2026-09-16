@@ -20,6 +20,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_framing.c \
     test_program_compiler.c \
     test_commands.c \
+    test_conditionals.c \
     main.c \
     -o "$OUT"
 
