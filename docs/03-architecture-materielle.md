@@ -149,3 +149,20 @@ Raisons de ce découpage :
 - C'est la traduction matérielle du principe déjà acté en §3.1 (nombre de canaux configurable, pas une limite architecturale) et en §3.3 (blocs spécialisés = abstraction logicielle sur E/S génériques) : une fille de plus n'implique aucune modification de la HAL, seulement un nouveau descripteur de canaux exposé via `GET_INFO`.
 
 Connecteur mère↔fille : header/socket empilable 2,54 mm (type shield) pour une fille montée directement sur/près de la mère ; connecteur à détrompage et verrouillage + nappe pour une fille déportée dans le boîtier (ex. photogate positionné loin du bloc principal, avec juste son connecteur de sortie). Choix définitif du connecteur reporté à la Phase 11 (PCB) — non bloquant pour la conception actuelle, qui reste au stade réflexion/doc.
+
+## 3.6 Allocation GPIO de la carte mère (config de référence)
+
+Décidé le 2026-09-16, sur la base du module réellement commandé : **ESP32-S3-DevKitC-1** (WROOM-1-N16R8, 16 Mo flash + 8 Mo PSRAM octal). La mère est un carrier qui reçoit ce devkit via header femelle 1×22 ×2 ; 3V3/5V sont piqués directement sur ses pins déjà régulés (pas de LDO séparé sur la mère).
+
+Sur les 45 GPIO du chip, seuls **19 sont utilisables sans contrepartie** sur ce devkit (GPIO1,2,4-18,21,47) — le reste est pris par le strapping boot (0,3,45,46), l'USB natif (19,20 — utilisé par `usb_transport.c`), la console UART0 (43,44), le bus PSRAM octal interne (26-32,35-37) ou la LED RGB embarquée (38/48 selon révision). Le groupe JTAG (39-42) est récupéré en renonçant au JTAG matériel sur la carte finale (debug via USB/log série uniquement).
+
+| Pool | GPIO | Usage |
+|---|---|---|
+| Analogique dédié (ADC1) | GPIO1, 2, 4, 5 | 4 entrées analogiques génériques (§3.2) |
+| Moteur pas-à-pas (STEP/DIR) | GPIO41, 42 | natif pour rester réactif — pas d'I2C, la précision du mouvement en dépend |
+| Bus I2C | GPIO39 (SDA), 40 (SCL) | E/S numériques génériques (8 in + 8 out, via 2× MCP23017), ENABLE moteur, et toute extension future (plus d'expandeurs sur le même bus = plus de canaux, sans consommer de GPIO natif supplémentaire) |
+| **Pool "fille" natif/réactif** | GPIO6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 47 (15 broches) | voir ci-dessous |
+
+Aucune fille n'est encore définie (photogate, MOSFET, flash/caméra, trigger externe, etc. restent à concevoir phase par phase — §3.5). Pour ne pas figer par avance combien de broches ira à quelle fille, le pool "fille" natif n'est **pas** découpé en connecteurs de taille fixe : il sort en une **barrette continue** (broches étiquetées individuellement + rails 3V3/GND logique/alim charge brute/GND puissance répétés à intervalles réguliers le long de la barrette). Une future fille se raccorde à autant de broches contiguës qu'elle a réellement besoin, décidé au moment de sa conception — chaque broche reste utilisée par une seule fille à la fois (jamais deux connecteurs reliés en parallèle sur le même GPIO, pour éviter tout conflit électrique si les deux étaient peuplés simultanément).
+
+Le pool I2C suit la même logique côté "générique/non temps-critique" : pas de connecteur de secours pré-dimensionné, juste la possibilité d'ajouter un expandeur de plus sur le bus existant le jour où un besoin réel apparaît. Rappel : rien de temps-critique (photogate, sorties à impulsion précise, moteur) ne doit transiter par ce bus — seules les fonctions qui peuvent tolérer sa latence (E/S généraliste pilotées/lues sans contrainte de jitter documentée) en héritent.
