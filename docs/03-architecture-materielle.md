@@ -166,3 +166,30 @@ Sur les 45 GPIO du chip, seuls **19 sont utilisables sans contrepartie** sur ce 
 Aucune fille n'est encore définie (photogate, MOSFET, flash/caméra, trigger externe, etc. restent à concevoir phase par phase — §3.5). Pour ne pas figer par avance combien de broches ira à quelle fille, le pool "fille" natif n'est **pas** découpé en connecteurs de taille fixe : il sort en une **barrette continue** (broches étiquetées individuellement + rails 3V3/GND logique/alim charge brute/GND puissance répétés à intervalles réguliers le long de la barrette). Une future fille se raccorde à autant de broches contiguës qu'elle a réellement besoin, décidé au moment de sa conception — chaque broche reste utilisée par une seule fille à la fois (jamais deux connecteurs reliés en parallèle sur le même GPIO, pour éviter tout conflit électrique si les deux étaient peuplés simultanément).
 
 Le pool I2C suit la même logique côté "générique/non temps-critique" : pas de connecteur de secours pré-dimensionné, juste la possibilité d'ajouter un expandeur de plus sur le bus existant le jour où un besoin réel apparaît. Rappel : rien de temps-critique (photogate, sorties à impulsion précise, moteur) ne doit transiter par ce bus — seules les fonctions qui peuvent tolérer sa latence (E/S généraliste pilotées/lues sans contrainte de jitter documentée) en héritent.
+
+## 3.7 Nomenclature de référence — carte mère
+
+Consignée le 2026-09-16 pour saisie manuelle dans EasyEDA Pro (le pont MCP-EasyEDA n'est pas fonctionnel — cf. incompatibilité de protocole entre `easyeda-mcp-pro` et l'extension "Run API Gateway", celle-ci étant conçue pour le Bridge Server du Skill `easyeda-api` d'OpenCode, pas pour ce serveur MCP).
+
+**Composants principaux**
+
+| Réf. | Composant | Rôle |
+|---|---|---|
+| U1 | ESP32-S3-DevKitC-1 (déjà commandé) | MCU, enfiché via 2× header femelle 1×22, 2,54mm |
+| U2, U3 | MCP23017 (expandeur I2C) | 8 entrées + 8 sorties génériques (U2), ENABLE moteur + réserve (U3) |
+| U4 (support) | Driver pas-à-pas externe (A4988/DRV8825/TMC2209) | Pilotage moteur pas-à-pas |
+| J1 | Bornier à vis 2 points | Alim charge 12/24V |
+| F1 / D1 / D2 | Fusible PTC / diode Schottky / TVS | Protection alim charge |
+| J2-J9, J10-J17 | Bornier à vis 2 points ×8 chacun | Entrées / sorties numériques génériques |
+| J18-J21 | Bornier à vis 2 points ×4 | Entrées analogiques |
+| R1-R8, R9-R16, D3-D18 | Résistances série + pull-down + clamp | Protection entrées/sorties numériques |
+| R17-R20, C1-C4, D19-D26 | Filtre RC + clamp | Protection entrées analogiques |
+| SW1, LED1 | Bouton reset externe, LED status | Divers |
+| Barrette A / B | Headers longs | Pool fille natif / pool I2C générique (§3.6) |
+
+**Table GPIO** (voir §3.6 pour le détail) : analogique GPIO1/2/4/5, STEP/DIR GPIO41/42, I2C SDA/SCL GPIO39/40, pool fille GPIO6-18/21/47 en barrette continue non pré-découpée.
+
+**U2 (adresse I2C 0x20)** : GPA0-7 → 8 entrées génériques (via protection R/clamp), GPB0-7 → 8 sorties génériques.
+**U3 (adresse I2C 0x21)** : GPA0 → ENABLE moteur, reste libre (réserve extensible).
+
+Rails à répéter le long des barrettes A et B : 3V3, GND logique, alim charge brute (post-F1/D1/D2), GND puissance (jonction unique avec GND logique, §3.4).
