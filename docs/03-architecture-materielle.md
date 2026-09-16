@@ -173,6 +173,8 @@ Sur les 45 GPIO du chip, seuls **19 sont utilisables sans contrepartie** sur ce 
 
 Le pool I2C reste la seule extension possible pour de nouveaux besoins non temps-critiques : pas de connecteur de secours pré-dimensionné, juste la possibilité d'ajouter un expandeur de plus sur le bus existant le jour où un besoin réel apparaît. Rappel : rien de temps-critique (photogate, sorties à impulsion précise, moteur) ne doit transiter par ce bus — seules les fonctions qui peuvent tolérer sa latence en héritent.
 
+Diagramme de blocs, budget GPIO visuel et schémas électroniques par circuit (symboles, valeurs de composants) : [docs/hardware/carte-mere-schema.html](hardware/carte-mere-schema.html) — à ouvrir dans un navigateur, sert de référence pour la saisie manuelle dans EasyEDA Pro tant que le pont MCP-EasyEDA n'est pas fonctionnel (§3.7).
+
 ## 3.7 Nomenclature de référence — carte mère
 
 Consignée le 2026-09-16 pour saisie manuelle dans EasyEDA Pro (le pont MCP-EasyEDA n'est pas fonctionnel — cf. incompatibilité de protocole entre `easyeda-mcp-pro` et l'extension "Run API Gateway", celle-ci étant conçue pour le Bridge Server du Skill `easyeda-api` d'OpenCode, pas pour ce serveur MCP).
