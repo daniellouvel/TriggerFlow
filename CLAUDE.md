@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Phases 1-4 have working, tested implementations — see `README.md` for the per-phase status table. Nothing beyond that exists yet: no real ESP32-S3 HAL port (Phase 6, gated behind Phase 5), no PCB, no real transport connecting the PC editor to a device (there is no hardware to connect to yet).
+Phases 1-4 have working, tested implementations — see `README.md` for the per-phase status table. There is still no PCB and no ESP32-S3 board on hand, so nothing has run on real target silicon. Two pieces of board-independent groundwork got done anyway while waiting for a board to arrive (2026-09-17), both **compiled/wired but never exercised against real hardware**: `firmware/hal/esp32s3/` compiles cleanly against real ESP-IDF v6.0 (Phase 6 HAL code, verified by `idf.py build` only), and `pc-editor/src/protocol/serialTransport.ts` wires the editor's Connecter/Envoyer/Démarrer/Arrêter buttons and its I/O monitor/log panels to a real Web Serial connection. See the constraints list below for what each of those does and doesn't prove.
 
 **PC editor** (`pc-editor/`, Vite + React + TypeScript + `@xyflow/react`):
 ```

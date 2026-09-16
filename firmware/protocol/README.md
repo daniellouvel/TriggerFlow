@@ -38,7 +38,7 @@ Une commande non implémentée reçoit `{"ok":false,"error":"unknown or unsuppor
 
 ## Miroir côté PC
 
-[pc-editor/src/protocol/framing.ts](../../pc-editor/src/protocol/framing.ts) et [commands.ts](../../pc-editor/src/protocol/commands.ts) réimplémentent le même format binaire (même CRC16, vérifié par le même vecteur de test connu). Aucun transport réel n'est branché dessus encore (Web Serial suppose un vrai ESP32-S3 en face, qui n'existe pas avant la Phase 6) — mais l'encodage/décodage est prêt à être branché sur un transport dès qu'il y en aura un.
+[pc-editor/src/protocol/framing.ts](../../pc-editor/src/protocol/framing.ts) et [commands.ts](../../pc-editor/src/protocol/commands.ts) réimplémentent le même format binaire (même CRC16, vérifié par le même vecteur de test connu). Un vrai transport Web Serial est câblé dessus depuis le 2026-09-17 ([serialTransport.ts](../../pc-editor/src/protocol/serialTransport.ts)) mais jamais testé contre un vrai ESP32-S3, faute de carte disponible — rien ne répond en face pour l'instant.
 
 ## Tests
 
