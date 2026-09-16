@@ -164,8 +164,13 @@ function Editor() {
       if (!descriptor) return;
       const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
 
-      const canInsertInline = descriptor.ins > 0 && descriptor.outs > 0 && !descriptor.outPorts;
+      // Les blocs à ports nommés (IF/COMPARER/COMPTEUR) peuvent aussi
+      // s'insérer dans une liaison : le premier port de sortie déclaré
+      // prend la place de la chaîne principale, les autres restent à
+      // câbler manuellement -- convention documentée dans pc-editor/README.md.
+      const canInsertInline = descriptor.ins > 0 && descriptor.outs > 0;
       const targetEdge = canInsertInline ? findEdgeUnderPoint(position) : null;
+      const insertOutPort = descriptor.outPorts?.[0] ?? "out";
 
       commit(() => {
         const id = String(nextNodeId(nodesRef.current));
@@ -186,7 +191,7 @@ function Editor() {
               withoutOld,
             );
             return addEdge(
-              { source: id, sourceHandle: "out", target: targetEdge.target, targetHandle: targetEdge.targetHandle ?? null },
+              { source: id, sourceHandle: insertOutPort, target: targetEdge.target, targetHandle: targetEdge.targetHandle ?? null },
               withFirstHalf,
             );
           });
@@ -328,6 +333,7 @@ function Editor() {
           incomingCount: incomingCounts[n.id] ?? 0,
           onAddBranch: handleAddBranch,
           unreachable: validation.unreachable.has(n.id),
+          illegalCycle: validation.illegalCycle.has(n.id),
         },
       })),
     [nodes, incomingCounts, handleAddBranch, validation],
@@ -364,6 +370,11 @@ function Editor() {
             ⚠ {t("validation.unreachable", { count: validation.unreachable.size })}
           </div>
         )}
+        {validation.illegalCycle.size > 0 && (
+          <div className="warning-pill danger" title={t("validation.illegal_cycle", { count: validation.illegalCycle.size })}>
+            ⚠ {t("validation.illegal_cycle", { count: validation.illegalCycle.size })}
+          </div>
+        )}
         <button className="tool-btn" onClick={handleExport}>{t("action.export")}</button>
         <label className="tool-btn file-label">
           {t("action.import")}
@@ -392,6 +403,8 @@ function Editor() {
             onNodeContextMenu={onNodeContextMenu}
             onPaneClick={() => setContextMenu(null)}
             onSelectionChange={({ nodes: sel }) => setSelectedId(sel[0]?.id ?? null)}
+            multiSelectionKeyCode={["Shift", "Control", "Meta"]}
+            selectionKeyCode={["Shift", "Control", "Meta"]}
             fitView
             proOptions={{ hideAttribution: true }}
           >

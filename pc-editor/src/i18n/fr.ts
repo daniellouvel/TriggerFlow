@@ -85,4 +85,5 @@ export const fr: Record<string, string> = {
 
   "error.import_failed": "Fichier de programme invalide.",
   "validation.unreachable": "{count} bloc(s) inaccessible(s) depuis Départ",
+  "validation.illegal_cycle": "{count} bloc(s) dans une boucle non explicite",
 };
