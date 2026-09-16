@@ -33,6 +33,7 @@ import { useHiddenBlocks } from "./model/blockVisibility";
 import { SerialTransport, isWebSerialSupported } from "./protocol/serialTransport";
 import {
   uploadProgramFrame,
+  downloadProgramFrame,
   startFrame,
   stopFrame,
   pauseFrame,
@@ -521,6 +522,33 @@ function Editor() {
     }
   }, [programName]);
 
+  const handleDownloadProgram = useCallback(async () => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return;
+    setDeviceState("busy");
+    setDeviceMessage(null);
+    try {
+      const reply = await transport.sendFrame(downloadProgramFrame());
+      if (reply.ok && isValidProgramFile(reply.program)) {
+        const program = reply.program;
+        const { nodes: n, edges: e } = programToFlow(program);
+        commit(() => {
+          setNodes(n);
+          setEdges(e);
+          setProgramName(program.name);
+          setSelectedId(null);
+        });
+        setDeviceMessage(t("device.download_ok"));
+      } else {
+        setDeviceMessage(t("error.send_failed", { message: String(reply.error ?? "?") }));
+      }
+    } catch (err) {
+      setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setDeviceState("connected");
+    }
+  }, [commit, setNodes, setEdges]);
+
   const handleStartDevice = useCallback(async () => {
     const transport = transportRef.current;
     if (!transport?.connected) return;
@@ -686,6 +714,14 @@ function Editor() {
             title={t("action.send")}
           >
             ⇪ {t("action.send")}
+          </button>
+          <button
+            className="tool-btn"
+            onClick={handleDownloadProgram}
+            disabled={deviceState !== "connected"}
+            title={t("action.download")}
+          >
+            ⇩ {t("action.download")}
           </button>
           <button
             className="tool-btn"

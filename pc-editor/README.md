@@ -45,6 +45,8 @@ npm run dev
 
 **PAUSE/RESUME et sondage GET_STATUS, ajoutés le 2026-09-17** : `commands.ts` gagne `pauseFrame()`/`resumeFrame()` (le firmware les supportait déjà, `test_pause_resume.c`, mais rien côté éditeur ne les envoyait). Bouton unique dans la barre d'outils qui bascule Pause/Reprendre selon l'état réel du moteur. Cet état vient d'un sondage `GET_STATUS` toutes les secondes pendant que la connexion est active (`App.tsx`, effet dédié) -- avant ça, `getStatusFrame()` existait déjà dans `commands.ts` mais n'était jamais appelé, et la pastille d'état ne reflétait que la connexion, jamais ce que faisait réellement le contrôleur après un START. "Démarrer" est maintenant désactivé tant que l'état moteur n'est pas IDLE, et la pastille prend une couleur distincte pour en cours/en pause/erreur contrôleur.
 
+**DOWNLOAD_PROGRAM exposé, ajouté le 2026-09-17** : bouton "Télécharger depuis le contrôleur" (`handleDownloadProgram` dans `App.tsx`) -- le firmware le supportait déjà et le testait (`test_io_and_log.c`, comparaison octet-pour-octet), mais `commands.ts` n'avait même pas la fonction pour l'envoyer. Récupère le programme réellement chargé sur le contrôleur et le charge dans le canevas (même chemin que "Importer un programme", via `commit()` -- annulable), utile pour vérifier ce qui tourne sur une carte sans redescendre son fichier `.tfprog` local.
+
 ## Ce qui n'est pas encore fait
 
 - Vérification du transport Web Serial, du moniteur d'E/S et du journal contre un vrai ESP32-S3 (voir ci-dessus).

@@ -37,6 +37,13 @@ export function uploadProgramFrame(program: ProgramFile): Uint8Array {
   return jsonFrame({ cmd: "UPLOAD_PROGRAM", program });
 }
 
+/** Returns the exact JSON the device is currently running, as uploaded
+ * (firmware/protocol/src/tf_commands.c keeps the raw bytes, byte-for-byte
+ * -- see test_io_and_log.c's roundtrip check). */
+export function downloadProgramFrame(): Uint8Array {
+  return jsonFrame({ cmd: "DOWNLOAD_PROGRAM" });
+}
+
 export function startFrame(): Uint8Array {
   return jsonFrame({ cmd: "START" });
 }
