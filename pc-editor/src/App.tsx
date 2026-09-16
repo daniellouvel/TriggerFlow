@@ -26,6 +26,8 @@ import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
 import { validateGraph } from "./model/validate";
 import { distanceToSegment } from "./model/geometry";
 import { autoLayout } from "./model/autoLayout";
+import { SerialTransport, isWebSerialSupported } from "./protocol/serialTransport";
+import { uploadProgramFrame, startFrame, stopFrame } from "./protocol/commands";
 import {
   programToFlow,
   flowToProgram,
@@ -43,6 +45,7 @@ const NODE_FALLBACK_HEIGHT = 80;
 
 type Snapshot = { nodes: BlockNodeType[]; edges: Edge[] };
 type ContextMenuState = { nodeId: string; x: number; y: number };
+type DeviceState = "disconnected" | "connecting" | "connected" | "busy";
 
 function Editor() {
   const initial = useMemo(() => programToFlow(TWO_VALVE_EXAMPLE), []);
@@ -54,10 +57,15 @@ function Editor() {
   const { screenToFlowPosition } = useReactFlow();
   const wrapperRef = useRef<HTMLDivElement>(null);
 
+  const transportRef = useRef<SerialTransport | null>(null);
+  const [deviceState, setDeviceState] = useState<DeviceState>("disconnected");
+  const [deviceMessage, setDeviceMessage] = useState<string | null>(null);
+
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   useEffect(() => { nodesRef.current = nodes; }, [nodes]);
   useEffect(() => { edgesRef.current = edges; }, [edges]);
+  useEffect(() => () => { transportRef.current?.disconnect(); }, []);
 
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
@@ -356,6 +364,76 @@ function Editor() {
     [commit, setNodes, setEdges],
   );
 
+  const handleConnect = useCallback(async () => {
+    if (!isWebSerialSupported()) {
+      setDeviceMessage(t("error.web_serial_unsupported"));
+      return;
+    }
+    setDeviceState("connecting");
+    setDeviceMessage(null);
+    try {
+      const transport = transportRef.current ?? new SerialTransport();
+      transportRef.current = transport;
+      await transport.connect();
+      setDeviceState("connected");
+    } catch (err) {
+      setDeviceState("disconnected");
+      setDeviceMessage(t("error.connect_failed", { message: err instanceof Error ? err.message : String(err) }));
+    }
+  }, []);
+
+  const handleDisconnect = useCallback(async () => {
+    await transportRef.current?.disconnect();
+    setDeviceState("disconnected");
+    setDeviceMessage(null);
+  }, []);
+
+  const handleSendProgram = useCallback(async () => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return;
+    setDeviceState("busy");
+    setDeviceMessage(null);
+    try {
+      const program = flowToProgram(programName, nodesRef.current, edgesRef.current);
+      const reply = await transport.sendFrame(uploadProgramFrame(program));
+      setDeviceMessage(reply.ok ? t("device.upload_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
+    } catch (err) {
+      setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setDeviceState("connected");
+    }
+  }, [programName]);
+
+  const handleStartDevice = useCallback(async () => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return;
+    setDeviceState("busy");
+    setDeviceMessage(null);
+    try {
+      const reply = await transport.sendFrame(startFrame());
+      setDeviceMessage(reply.ok ? t("device.start_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
+    } catch (err) {
+      setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setDeviceState("connected");
+    }
+  }, []);
+
+  const handleStopDevice = useCallback(async () => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return;
+    setDeviceState("busy");
+    setDeviceMessage(null);
+    try {
+      const reply = await transport.sendFrame(stopFrame());
+      setDeviceMessage(reply.ok ? t("device.stop_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
+    } catch (err) {
+      setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setDeviceState("connected");
+    }
+  }, []);
+
   const incomingCounts = useMemo(() => {
     const m: Record<string, number> = {};
     edges.forEach((e) => { m[e.target] = (m[e.target] ?? 0) + 1; });
@@ -426,6 +504,43 @@ function Editor() {
             onChange={(e) => e.target.files?.[0] && handleImport(e.target.files[0])}
           />
         </label>
+
+        <div className="tool-group">
+          {deviceState === "disconnected" ? (
+            <button className="tool-btn" onClick={handleConnect}>{t("action.connect")}</button>
+          ) : (
+            <button className="tool-btn" onClick={handleDisconnect} disabled={deviceState === "connecting"}>
+              {t("action.disconnect")}
+            </button>
+          )}
+          <button
+            className="tool-btn"
+            onClick={handleSendProgram}
+            disabled={deviceState !== "connected"}
+            title={t("action.send")}
+          >
+            ⇪ {t("action.send")}
+          </button>
+          <button
+            className="tool-btn"
+            onClick={handleStartDevice}
+            disabled={deviceState !== "connected"}
+            title={t("action.start")}
+          >
+            ▶
+          </button>
+          <button
+            className="tool-btn"
+            onClick={handleStopDevice}
+            disabled={deviceState !== "connected"}
+            title={t("action.stop")}
+          >
+            ■
+          </button>
+          <span className="device-status-pill" data-state={deviceState}>
+            {deviceMessage ?? t(`device.status.${deviceState === "busy" ? "busy" : deviceState}`)}
+          </span>
+        </div>
       </div>
 
       <div className="main-row">

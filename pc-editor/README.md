@@ -29,11 +29,13 @@ npm run dev
 
 ## Protocole (Phase 4)
 
-`src/protocol/framing.ts` et `commands.ts` réimplémentent le même format binaire que le firmware ([firmware/protocol/](../firmware/protocol/)) -- même CRC16 (CRC-16/CCITT-FALSE), vérifié par le même vecteur de test connu que côté C. Le bouton "Envoyer" de la barre d'outils n'est **pas encore câblé** à ces fonctions : il n'y a aucun transport réel disponible (Web Serial suppose un vrai ESP32-S3 en face, qui n'existe pas avant la Phase 6). L'encodage/décodage est prêt à être branché dès qu'un transport existera.
+`src/protocol/framing.ts` et `commands.ts` réimplémentent le même format binaire que le firmware ([firmware/protocol/](../firmware/protocol/)) -- même CRC16 (CRC-16/CCITT-FALSE), vérifié par le même vecteur de test connu que côté C.
+
+**Transport Web Serial réel câblé le 2026-09-17** (`src/protocol/serialTransport.ts`) : `SerialTransport` ouvre un vrai port série (`navigator.serial.requestPort`), encadre/décode les trames en continu (resynchronisation en supprimant un octet à la fois sur trame invalide, docs/04 §4.3), et fait correspondre chaque réponse à sa requête via une file FIFO (un seul échange en vol à la fois -- vrai pour toutes les commandes synchrones du protocole). Boutons "Connecter"/"Déconnecter"/"Envoyer au contrôleur"/▶/■ dans la barre d'outils (`App.tsx`), avec une pastille d'état (non connecté/connexion/connecté/communication). **Jamais testé contre un vrai ESP32-S3** -- pas de carte de référence disponible encore ; le code de connexion/trame lui-même est réel, il n'y a simplement personne en face pour répondre. `webSerial.d.ts` fournit les déclarations TypeScript ambiantes minimales (Web Serial n'est pas dans le lib DOM par défaut).
 
 ## Ce qui n'est pas encore fait
 
-- Le bouton "Envoyer" n'est pas câblé à un transport réel (voir ci-dessus).
+- Vérification du transport Web Serial contre un vrai ESP32-S3 (voir ci-dessus).
 - Moniteur d'E/S en direct (présent dans la maquette statique) pas encore reporté dans l'app réelle.
 - Undo/redo est fonctionnel mais basique (une pile de snapshots, pas d'agrégation des frappes clavier consécutives dans un champ numérique).
 - Pas encore packagé en application de bureau (Tauri) — tourne pour l'instant comme app web via `npm run dev`. Le choix de Tauri reste celui recommandé dans docs/06 §6.1 ; le portage attend l'installation d'un toolchain Rust dans l'environnement de dev.

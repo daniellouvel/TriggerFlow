@@ -1,0 +1,147 @@
+import { decodeFrame } from "./framing";
+
+/**
+ * Real Web Serial transport for the protocol (docs/04-protocole-communication.md).
+ * Not a simulation of a device -- decided 2026-09-17 not to build one.
+ * This is the actual byte-level connection an eventual real ESP32-S3 would
+ * answer on; without a board plugged in there is nothing on the other end
+ * to reply, but the connection/framing code itself is real and worth
+ * having ready.
+ *
+ * One request in flight assumes one response back before the next
+ * request -- true for every command in docs/04 §4.4 (all synchronous
+ * request/response), so a simple FIFO queue of pending promises is
+ * enough; there is no need for request IDs yet.
+ */
+
+type PendingReply = {
+  resolve: (data: { ok: boolean; [key: string]: unknown }) => void;
+  reject: (err: Error) => void;
+};
+
+export function isWebSerialSupported(): boolean {
+  return typeof navigator !== "undefined" && "serial" in navigator && navigator.serial !== undefined;
+}
+
+export class SerialTransport {
+  private port: SerialPort | null = null;
+  private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  private buffer = new Uint8Array(0);
+  private pending: PendingReply[] = [];
+  private readLoopPromise: Promise<void> | null = null;
+
+  get connected(): boolean {
+    return this.port !== null;
+  }
+
+  async connect(): Promise<void> {
+    if (!isWebSerialSupported()) {
+      throw new Error("Web Serial n'est pas supporté par ce navigateur.");
+    }
+    const port = await navigator.serial!.requestPort();
+    await port.open({ baudRate: 115200 });
+    this.port = port;
+    this.writer = port.writable!.getWriter();
+    this.reader = port.readable!.getReader();
+    this.buffer = new Uint8Array(0);
+    this.readLoopPromise = this.readLoop();
+  }
+
+  async disconnect(): Promise<void> {
+    try {
+      await this.reader?.cancel();
+    } catch {
+      /* already closed */
+    }
+    try {
+      await this.readLoopPromise;
+    } catch {
+      /* read loop exits via the cancel above */
+    }
+    try {
+      this.writer?.releaseLock();
+    } catch {
+      /* already released */
+    }
+    try {
+      await this.port?.close();
+    } catch {
+      /* already closed */
+    }
+    this.port = null;
+    this.writer = null;
+    this.reader = null;
+    for (const p of this.pending) {
+      p.reject(new Error("Déconnecté."));
+    }
+    this.pending = [];
+  }
+
+  /** Sends one already-framed command and resolves with the decoded JSON
+   * response payload once the matching reply frame arrives. */
+  sendFrame(frame: Uint8Array): Promise<{ ok: boolean; [key: string]: unknown }> {
+    if (!this.writer) {
+      return Promise.reject(new Error("Non connecté."));
+    }
+    return new Promise((resolve, reject) => {
+      this.pending.push({ resolve, reject });
+      this.writer!.write(frame).catch((err) => {
+        const idx = this.pending.findIndex((p) => p.reject === reject);
+        if (idx >= 0) this.pending.splice(idx, 1);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      });
+    });
+  }
+
+  private async readLoop(): Promise<void> {
+    if (!this.reader) return;
+    try {
+      for (;;) {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        if (value) {
+          this.appendToBuffer(value);
+          this.drainFrames();
+        }
+      }
+    } catch {
+      /* port closed/disconnected mid-read -- nothing more to do */
+    }
+  }
+
+  private appendToBuffer(chunk: Uint8Array): void {
+    const merged = new Uint8Array(this.buffer.length + chunk.length);
+    merged.set(this.buffer, 0);
+    merged.set(chunk, this.buffer.length);
+    this.buffer = merged;
+  }
+
+  private drainFrames(): void {
+    for (;;) {
+      const result = decodeFrame(this.buffer);
+      if (result.ok) {
+        this.buffer = this.buffer.slice(result.consumed);
+        this.handleFrame(result.payload);
+        continue;
+      }
+      if (result.reason === "incomplete") {
+        return; // wait for more bytes
+      }
+      // bad_stx/bad_etx/bad_crc: resync by dropping one byte, matching
+      // docs/04-protocole-communication.md §4.3's recovery strategy.
+      this.buffer = this.buffer.slice(1);
+    }
+  }
+
+  private handleFrame(payload: Uint8Array): void {
+    const pending = this.pending.shift();
+    if (!pending) return;
+    try {
+      const text = new TextDecoder().decode(payload);
+      pending.resolve(JSON.parse(text));
+    } catch (err) {
+      pending.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+  }
+}

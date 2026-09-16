@@ -89,6 +89,11 @@ export const fr: Record<string, string> = {
   "action.import": "Importer un programme",
   "action.undo": "Annuler",
   "action.redo": "Rétablir",
+  "action.connect": "Connecter",
+  "action.disconnect": "Déconnecter",
+  "action.send": "Envoyer au contrôleur",
+  "action.start": "Démarrer",
+  "action.stop": "Arrêter",
 
   "graph.join_hint": "Point de jonction : attend {count} branches",
   "graph.node_count": "{nodes} blocs · {connections} connexions",
@@ -96,4 +101,15 @@ export const fr: Record<string, string> = {
   "error.import_failed": "Fichier de programme invalide.",
   "validation.unreachable": "{count} bloc(s) inaccessible(s) depuis Départ",
   "validation.illegal_cycle": "{count} bloc(s) dans une boucle non explicite",
+
+  "device.status.disconnected": "Non connecté",
+  "device.status.connecting": "Connexion…",
+  "device.status.connected": "Connecté",
+  "device.status.busy": "Communication…",
+  "device.upload_ok": "Programme envoyé au contrôleur.",
+  "device.start_ok": "Séquence démarrée.",
+  "device.stop_ok": "Séquence arrêtée.",
+  "error.web_serial_unsupported": "Web Serial n'est pas supporté par ce navigateur (essayez Chrome ou Edge).",
+  "error.connect_failed": "Connexion échouée : {message}",
+  "error.send_failed": "Échec de la communication : {message}",
 };

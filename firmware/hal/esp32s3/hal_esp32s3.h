@@ -1,0 +1,61 @@
+#ifndef TF_HAL_ESP32S3_H
+#define TF_HAL_ESP32S3_H
+
+#include <stdint.h>
+#include "driver/gptimer.h"
+
+/*
+ * Real ESP32-S3 HAL -- the actual hal/esp32s3/ port referred to throughout
+ * the design docs (docs/07-timing-esp32s3.md, firmware/README.md), not a
+ * disposable substitute like firmware/hal/esp32c3_poc/.
+ *
+ * Status as of 2026-09-17: written and COMPILE-verified against the real
+ * esp32s3 target (idf.py set-target esp32s3 build, see example_app/) using
+ * real Espressif driver APIs (verified by reading the installed ESP-IDF
+ * v6.0 headers, not from memory) -- but never run on the real board,
+ * which had not arrived yet. Every timing number here is therefore
+ * unverified per docs/07's own rule; nothing in this file should be
+ * treated as measured until Phase 7.
+ *
+ * Peripheral choices (docs/07-timing-esp32s3.md):
+ *   - hal_now_ticks() and the alarm-driven wakeup: one dedicated GPTimer
+ *     (§7.2), resolution_hz = 1,000,000 (1 tick = 1us, matching the
+ *     engine's convention exactly -- no scaling).
+ *   - hal_pulse_output(): RMT TX (§7.3), same 1MHz resolution, a single
+ *     symbol per pulse via the copy encoder. rmt_symbol_word_t's
+ *     duration fields are 15 bits each -- this caps a single pulse at
+ *     32767 ticks (~32.7ms). Every pulse-style block in the current
+ *     catalog (FLASH_TRIGGER, STROBE, CAMERA_TRIGGER, PULSE_OUTPUT) is
+ *     documented with example widths well under that; there is no
+ *     runtime check here yet if a program asks for more -- a real gap,
+ *     not a silent truncation (see hal_pulse_output's own comment).
+ *   - hal_digital_write/read(): plain GPIO (§7.5).
+ *   - hal_analog_read(): ADC oneshot (§7.6), raw counts, no calibration
+ *     yet (adc_cali_* exists in ESP-IDF but isn't wired up -- deferred,
+ *     matches docs/07 §7.6's own note that calibration is a later
+ *     implementation detail).
+ *
+ * Known, real simplification carried over from not having hardware to
+ * test against: hal_esp32s3_arm_alarm()'s callback runs in ISR context
+ * (the GPTimer driver's own contract), and the intended caller
+ * (scheduler_on_timer_tick -> scheduler_advance -> block executors ->
+ * hal_digital_write/hal_pulse_output/tf_log_push) all currently run
+ * directly from that ISR rather than being deferred to a task. Every
+ * function called from there needs to stay ISR-safe (no blocking, no
+ * heap) -- true today (all engine code is heap-free and non-blocking by
+ * design, docs/08 §8.6), but this should be re-examined once real
+ * hardware exposes any problem a compile-time check can't catch.
+ */
+
+void hal_esp32s3_init(void);
+
+/* Arms a one-shot alarm for `target_tick` (same tick base as
+ * hal_now_ticks()), replacing any previously armed alarm. `callback`
+ * runs in ISR context per GPTimer's own contract -- see the ISR-safety
+ * note above. This is the "arm and forget" integration point
+ * (docs/06-moteur-de-blocs.md §6.2): the intended caller queries
+ * scheduler_next_wakeup() and re-arms here after every event, instead of
+ * polling scheduler_on_timer_tick() at a fixed period. */
+void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, void *user_ctx);
+
+#endif /* TF_HAL_ESP32S3_H */

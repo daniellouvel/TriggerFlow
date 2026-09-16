@@ -20,7 +20,7 @@ firmware/
   tests/         tous les tests, via mock HAL (aucune dépendance ESP-IDF)
 ```
 
-Il n'y a **pas encore** de portage ESP32-S3 réel (pas de `hal/esp32s3/`) : ce n'est pas encore l'étape de la méthode ([docs/01-architecture-globale.md](../docs/01-architecture-globale.md), Phase 6 seulement, après un test GPIO simple). Le portage viendra remplacer uniquement `hal/mock/` par une implémentation GPTimer/RMT/MCPWM/GPIO — `engine/` et `protocol/` ne devront pas changer, c'est tout le sens de la séparation HAL (voir [docs/07-timing-esp32s3.md](../docs/07-timing-esp32s3.md)).
+**`hal/esp32s3/` existe et compile réellement** (vérifié le 2026-09-17 via `idf.py set-target esp32s3 && idf.py build`, binaire généré : 0x37650 octets, 78% de la partition app libre) — GPTimer (alarme matérielle one-shot pilotée par `scheduler_next_wakeup()`), RMT TX (impulsions "armer et laisser faire", un encodeur copie partagé), ADC oneshot (résolution GPIO→canal via `adc_oneshot_io_to_channel`), GPIO4-11. **Jamais exécuté sur une vraie carte S3** — compilation seulement, en attendant la livraison de la carte de référence ; `engine/` et `protocol/` n'ont eu besoin d'aucune modification pour ce portage, exactement comme prévu par la séparation HAL (voir [docs/07-timing-esp32s3.md](../docs/07-timing-esp32s3.md)). Une seule correction a été nécessaire dans `hal_esp32s3.c` : `rmt_copy_encoder_config_t` est une struct **réellement vide** dans ESP-IDF v6.0 (`driver/rmt_encoder.h`), donc `{ 0 }` déclenchait "excess elements in struct initializer" sous `-Werror` — remplacé par `{ }` (valide en C23, le standard utilisé par ce toolchain).
 
 Note pour la Phase 6 : une installation ESP-IDF **v6.0** existe déjà sur cette machine de dev (`C:\esp\v6.0\esp-idf`, `export.ps1`/`export.bat` présents) — pas besoin de la réinstaller quand ce sera le moment.
 
@@ -38,7 +38,7 @@ Aucun CMake/ESP-IDF nécessaire pour cette étape — un simple `gcc` hôte suff
 firmware/tests/run.sh
 ```
 
-(166 vérifications actuellement, sur 10 fichiers de test — moteur, tokenizer JSON, trames binaires, compilateur programme, dispatch de commandes, blocs conditionnels/boucle, état sûr au STOP, PAUSE/RESUME, GET_INPUTS/SET_OUTPUT/DOWNLOAD_PROGRAM/GET_LOG.)
+(171 vérifications actuellement, sur 10 fichiers de test — moteur, tokenizer JSON, trames binaires, compilateur programme, dispatch de commandes, blocs conditionnels/boucle, état sûr au STOP, PAUSE/RESUME, GET_INPUTS/SET_OUTPUT/DOWNLOAD_PROGRAM/GET_LOG.)
 
 ## Ce qui est couvert
 
@@ -56,7 +56,7 @@ firmware/tests/run.sh
 
 - **VARIABLE** et tout bloc à fils porteurs de valeur — nécessiteraient un système de stockage nommé qui reste hors scope tant qu'aucun bloc n'en a réellement besoin (décision du 2026-09-16). Le compilateur rejette explicitement un programme qui en utilise un (`TF_COMPILE_UNKNOWN_BLOCK_TYPE`) plutôt que de deviner un comportement.
 - **PWM** — nécessiterait une nouvelle primitive HAL (MCPWM) non ajoutée pour l'instant, rien ne la consomme encore.
-- Le portage `hal/esp32s3/` (GPTimer, RMT, MCPWM, GPIO) — Phase 6 de la méthode.
+- Vérification sur silicium S3 réel du portage `hal/esp32s3/` (compilation seule pour l'instant, carte de référence non encore livrée).
 - Tout chiffre de timing réel — ce moteur n'a encore tourné que sur un mock hôte à ticks logiques ; aucune mesure d'oscilloscope n'existe avant la Phase 7 ([docs/09-strategie-test-timing.md](../docs/09-strategie-test-timing.md)).
 - **GET_INPUTS/SET_OUTPUT n'ont pas de registre de canaux indépendant d'un programme** : tester une E/S avant tout envoi de programme n'est pas encore possible — voir [protocol/README.md](protocol/README.md).
 - Le protocole n'a toujours aucun transport réel branché ni côté firmware ni côté éditeur — pas de matériel avant la Phase 6 (voir la question posée et tranchée le 2026-09-17 : pas de simulation en attendant).
