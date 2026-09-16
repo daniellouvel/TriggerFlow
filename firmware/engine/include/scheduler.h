@@ -122,6 +122,16 @@ void scheduler_on_input_event(Scheduler *s, uint16_t channel);
 /* Introspection helpers for tests/debug -- not part of the hot path. */
 int scheduler_active_context_count(const Scheduler *s);
 
+/* Earliest pending timer deadline across every CTX_WAITING_TIMER context,
+ * if any. This is what a real HAL uses to arm exactly one hardware
+ * one-shot alarm for that tick (the "arm and forget" pattern,
+ * docs/06-moteur-de-blocs.md §6.2) instead of polling
+ * scheduler_on_timer_tick() at a fixed period -- a fixed-period poll adds
+ * quantization jitter bounded by the poll interval, which is not the
+ * engine's fault but the integration's. Returns false (and leaves
+ * *out_tick untouched) if nothing is waiting on a timer right now. */
+bool scheduler_next_wakeup(const Scheduler *s, uint32_t *out_tick);
+
 /* LOOP/COUNTER support: increments and returns this node's iteration
  * counter. Called from within exec_loop/exec_counter (block_registry.c),
  * never from the scheduler's own dispatch loop -- the exec function

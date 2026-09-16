@@ -171,6 +171,23 @@ uint16_t scheduler_bump_counter(Scheduler *s, uint16_t node_index) {
     return ++s->loop_counters[node_index];
 }
 
+bool scheduler_next_wakeup(const Scheduler *s, uint32_t *out_tick) {
+    bool found = false;
+    uint32_t earliest = 0;
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        if (s->contexts[i].state == CTX_WAITING_TIMER) {
+            if (!found || s->contexts[i].wait_until_tick < earliest) {
+                earliest = s->contexts[i].wait_until_tick;
+                found = true;
+            }
+        }
+    }
+    if (found) {
+        *out_tick = earliest;
+    }
+    return found;
+}
+
 void scheduler_pause(Scheduler *s, uint32_t now_ticks) {
     s->paused = true;
     s->paused_at_tick = now_ticks;

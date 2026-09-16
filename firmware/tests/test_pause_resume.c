@@ -39,6 +39,12 @@ void test_pause_resume(TestResult *r) {
     scheduler_start(&s, start);
     TF_CHECK(r, scheduler_active_context_count(&s) == 1); /* parked on the 1000-tick DELAY at tick 0 */
 
+    {
+        uint32_t wakeup = 0;
+        TF_CHECK(r, scheduler_next_wakeup(&s, &wakeup) == true);
+        TF_CHECK(r, wakeup == 1000); /* start at tick 0 + 1000us DELAY */
+    }
+
     /* Pause at tick 400 -- 600 ticks of the delay remain. */
     mock_hal_advance_time(400);
     scheduler_pause(&s, hal_now_ticks());
@@ -55,6 +61,15 @@ void test_pause_resume(TestResult *r) {
     mock_hal_advance_time(500); /* now at tick 1500 */
     scheduler_resume(&s, hal_now_ticks());
 
+    {
+        /* scheduler_next_wakeup() reflects the shifted deadline too --
+         * a real HAL re-arming its one-shot alarm after resume must see
+         * the corrected tick, not the stale pre-pause one. */
+        uint32_t wakeup = 0;
+        TF_CHECK(r, scheduler_next_wakeup(&s, &wakeup) == true);
+        TF_CHECK(r, wakeup == 2100);
+    }
+
     /* Resuming alone must not fire it -- the 600 remaining ticks (from
      * pause time) haven't elapsed yet post-resume. */
     scheduler_on_timer_tick(&s, hal_now_ticks());
@@ -66,6 +81,10 @@ void test_pause_resume(TestResult *r) {
     scheduler_on_timer_tick(&s, hal_now_ticks());
     TF_CHECK(r, mock_hal_get_output(0) == true);
     TF_CHECK(r, scheduler_active_context_count(&s) == 0);
+    {
+        uint32_t wakeup = 0;
+        TF_CHECK(r, scheduler_next_wakeup(&s, &wakeup) == false); /* nothing left waiting */
+    }
 
     /* A little short of that (2099) must not have fired -- pins down
      * that the remaining time is exactly preserved, not rounded/padded. */

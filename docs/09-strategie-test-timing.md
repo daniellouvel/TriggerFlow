@@ -38,9 +38,12 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 
 ## 9.4 Gabarit de résultats (à remplir en Phase 7)
 
+**Première ligne réelle (2026-09-17), à titre indicatif seulement** : mesurée sur un **ESP32-C3** (carte de développement disponible en attendant l'ESP32-S3 du projet), pas la cible finale, et via `esp_rom_delay_us` (attente logicielle bornée par `hal_now_ticks()`/`esp_timer`), pas une alarme matérielle GPTimer arrimée à une IRQ. Elle prouve que le moteur `engine/`+`protocol/` (aucune modification) s'exécute correctement sur du vrai silicium et donne un premier ordre de grandeur, mais **ne remplace pas** la vraie campagne de Phase 7 sur ESP32-S3 avec instrument externe (colonne "Instrument" volontairement vide ici : mesuré en interne par le firmware lui-même, pas à l'oscilloscope). Voir [firmware/hal/esp32c3_poc/](../firmware/hal/esp32c3_poc/) pour le code exact.
+
 | Bloc / périphérique testé | Conditions | Instrument | N | Min | Max | Moyenne | Écart-type | Résultat |
 |---|---|---|---|---|---|---|---|---|
-| DELAY (GPTimer, 1 kHz) | Wi-Fi off, USB idle, Core1 pinné | *(à compléter)* | — | — | — | — | — | **TBD** |
+| DELAY 5000µs (ESP32-C3, `esp_timer`+`esp_rom_delay_us`, PoC jetable) | Core unique (pas de Wi-Fi/BLE actif), mesure interne (pas de streaming USB pendant le test) | Aucun (auto-mesuré par le firmware via `hal_now_ticks`) | 200 | 5003.0 µs | 5010.0 µs | 5004.08 µs | 0.83 µs | **Indicatif seulement — pas la cible finale, voir note ci-dessus** |
+| DELAY (GPTimer, ESP32-S3, vraie cible) | Wi-Fi off, USB idle, Core1 pinné | *(à compléter)* | — | — | — | — | — | **TBD** |
 | PULSE FLASH 100 µs (RMT) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | Deux vannes parallèles (déphasage 20 ms vs 35 ms) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
