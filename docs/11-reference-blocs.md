@@ -67,7 +67,7 @@ Ces sept blocs sont **strictement identiques** en comportement : ils attendent u
 
 Seuls Attente et Cellule photoélectrique acceptent plusieurs connexions entrantes (`joinCapable`) -- une jonction où **toutes** les branches convergentes doivent arriver avant de continuer (barrière, [08-synchronisation.md](08-synchronisation.md) §8.3). Les cinq autres refusent une deuxième connexion sur leur port d'entrée.
 
-Le champ **Front** (Montant/Descendant) sur Front d'entrée et Cellule photoélectrique est actuellement **sans effet** : rien dans le compilateur ni le moteur ne distingue front montant de front descendant -- le bloc réagit au premier événement matériel signalé pour ce canal, quel qu'il soit. Voir §11.7.
+**Corrigé le 2026-09-17** : le champ **Front** (Montant/Descendant) sur Front d'entrée et Cellule photoélectrique a maintenant un effet réel. Le compilateur stocke la direction par canal (`Graph.channel_edge_falling`, `tf_program_compiler.c`) ; côté matériel réel, `hal_esp32s3_register_input_callback()` configure l'interruption GPIO sur `GPIO_INTR_POSEDGE` ou `GPIO_INTR_NEGEDGE` en conséquence (`hal_esp32s3.c`) -- le filtrage se fait entièrement dans le matériel, le moteur lui-même n'a toujours aucune notion de direction (`scheduler_on_input_event` reste un simple "cet événement est arrivé", par design). En corrigeant ceci, un manque plus fondamental a été trouvé et corrigé au passage : **rien n'appelait `scheduler_on_input_event()` depuis `hal_esp32s3.c`** -- les blocs d'entrée n'auraient jamais réagi sur du vrai matériel, même sans se soucier de la direction du front, alors que tous les tests HAL simulé passaient. Voir [firmware/README.md](../firmware/README.md).
 
 ## 11.5 Sortie
 
@@ -98,12 +98,11 @@ Vanne, Laser et Solénoïde sont donc, comme Sortie numérique, des sorties à n
 
 ## 11.7 Champs actuellement sans effet (connu, pas un oubli caché)
 
-Deux champs existent dans l'interface mais n'ont, à ce jour, aucune conséquence côté firmware -- ni bug silencieux (contrairement au bug des champs numériques corrigé le 2026-09-17), juste une fonctionnalité pas encore câblée :
+Un champ existe encore dans l'interface sans conséquence côté firmware :
 
-- **Mode (Relatif/Absolu)** sur DÉLAI : le compilateur ne lit jamais ce champ ; le délai est toujours relatif à l'instant où le bloc est atteint.
-- **Front (Montant/Descendant)** sur Front d'entrée et Cellule photoélectrique : aucune distinction de front dans le moteur actuel ; le bloc réagit au premier événement signalé, quel qu'il soit.
+- **Mode (Relatif/Absolu)** sur DÉLAI : le compilateur ne lit jamais ce champ ; le délai est toujours relatif à l'instant où le bloc est atteint. Implémenter "Absolu" demande une vraie décision de conception -- par rapport à quelle référence temporelle (l'instant de démarrage de la branche ? du programme entier ?) -- avant d'écrire du code, pour éviter la dérive entre branches parallèles que ce mode est censé éviter (voir [08-synchronisation.md](08-synchronisation.md)).
 
-Implémenter l'un ou l'autre demande une vraie décision de conception (pour "Absolu", par rapport à quelle référence temporelle ? pour le front, quel périphérique matériel fait la distinction -- `gpio_intr_type` sur ESP32-S3 le permettrait) plutôt qu'un ajout mécanique -- à traiter comme les autres décisions de ce projet, en la posant explicitement avant de coder.
+Le champ **Front (Montant/Descendant)** avait le même statut jusqu'au 2026-09-17 ; il a maintenant un effet réel -- voir §11.4.
 
 ## 11.8 Bloc retiré : ANALOG_INPUT
 

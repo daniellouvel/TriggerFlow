@@ -85,7 +85,25 @@ typedef struct NodeIR {
  * (MCPWM), not a GPIO level -- scheduler_stop_all() needs this to know
  * to call hal_pwm_write(ch, false, 0, 0) instead of hal_digital_write()
  * for that channel's safe state, since forcing a plain GPIO level would
- * leave the MCPWM operator still oscillating underneath it. */
+ * leave the MCPWM operator still oscillating underneath it.
+ *
+ * channel_edge_falling (2026-09-17): which edge a real GPIO interrupt
+ * should be configured for on this input channel -- false (default,
+ * matches the zeroed Graph) means rising, true means falling. The
+ * engine itself has no notion of edge direction at all: scheduler_
+ * on_input_event() is a bare "this channel had an event" signal with no
+ * direction info, by design (docs/06-moteur-de-blocs.md §6.2 -- the
+ * scheduler never sits in the fine-timing/detection loop). Filtering by
+ * edge happens entirely at the ISR that decides *whether* to call
+ * scheduler_on_input_event() in the first place (see
+ * hal_esp32s3_register_input_callback() in hal/esp32s3/) -- this field
+ * only exists so that integration code knows which way to configure
+ * each channel's interrupt. Only INPUT_EDGE and PHOTOGATE ever set this
+ * explicitly (the only two blocks with an "edge" param in the editor);
+ * every other input-reading block type defaults to rising. If two
+ * nodes disagree on direction for the same channel, whichever compiles
+ * last wins -- the same accepted last-writer-wins limitation as
+ * channel_safe_state, not finely arbitrated. */
 typedef struct {
     const NodeIR *nodes;
     uint16_t node_count;
@@ -95,6 +113,7 @@ typedef struct {
     bool channel_is_input[TF_MAX_CHANNELS];
     bool channel_is_analog[TF_MAX_CHANNELS];
     bool channel_is_pwm[TF_MAX_CHANNELS];
+    bool channel_edge_falling[TF_MAX_CHANNELS];
     uint16_t channel_count;
 } Graph;
 

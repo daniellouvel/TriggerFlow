@@ -27,18 +27,35 @@
  * everything else here. The UPLOAD_PROGRAM/START calls below stay
  * hardcoded regardless, purely to demonstrate the GPTimer-driven loop
  * without needing a host connected.
+ *
+ * Also registers a GPIO-ISR input callback for every input channel the
+ * compiled program uses (same day) -- closing a real gap this demo
+ * exposed: nothing in hal_esp32s3.c ever called
+ * scheduler_on_input_event() before, so WAIT/PHOTOGATE/etc. blocks
+ * would never have woken up on real hardware even though every mock-HAL
+ * test passes. TEST_JSON's PHOTOGATE branch exists specifically to give
+ * this something to register.
  */
 
+/* Second, parallel branch (node 5/6) exists purely to give the compiled
+ * graph one input channel, so hal_esp32s3_register_input_callback()
+ * below has something real to register -- otherwise the loop over
+ * dev.graph.channel_is_input would iterate zero times and the new
+ * function would never actually get exercised, even at compile time. */
 static const char *TEST_JSON =
     "{\"version\":1,\"nodes\":["
     "{\"id\":1,\"type\":\"START\",\"params\":{}},"
     "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
     "{\"id\":3,\"type\":\"DELAY\",\"params\":{\"duration\":5,\"unit\":\"ms\"}},"
-    "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"off\"}}"
+    "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"off\"}},"
+    "{\"id\":5,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\",\"edge\":\"falling\"}},"
+    "{\"id\":6,\"type\":\"END\",\"params\":{}}"
     "],\"connections\":["
     "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
     "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-    "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+    "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+    "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+    "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
     "]}";
 
 static tf_device_t dev;
@@ -58,16 +75,34 @@ static bool IRAM_ATTR on_gptimer_alarm(gptimer_handle_t timer, const gptimer_ala
     return false; /* no high-priority task woken directly from here */
 }
 
+/* Runs in ISR context (gpio_isr_handler_add()'s own contract) -- see
+ * hal_esp32s3.h's ISR-safety note. */
+static void IRAM_ATTR on_gpio_input(uint16_t channel, void *user_ctx) {
+    (void)user_ctx;
+    scheduler_on_input_event(&dev.scheduler, channel);
+}
+
 void app_main(void) {
     hal_esp32s3_init();
     tf_device_init(&dev);
     usb_transport_init(&dev);
 
-    char upload_cmd[512];
+    char upload_cmd[768]; /* TEST_JSON grew past 512 bytes once the PHOTOGATE branch was added */
     snprintf(upload_cmd, sizeof(upload_cmd), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", TEST_JSON);
     char resp[512];
     tf_dispatch_command(&dev, upload_cmd, strlen(upload_cmd), resp, sizeof(resp));
     printf("upload: %s\n", resp);
+
+    /* Arms a GPIO ISR for every input channel the compiled program
+     * actually uses, in the edge direction it asked for
+     * (channel_edge_falling) -- the real integration point for
+     * scheduler_on_input_event(), which nothing called on real hardware
+     * before this. */
+    for (uint16_t ch = 0; ch < dev.graph.channel_count; ch++) {
+        if (dev.graph.channel_is_input[ch]) {
+            hal_esp32s3_register_input_callback(ch, dev.graph.channel_edge_falling[ch], on_gpio_input, NULL);
+        }
+    }
 
     const char *start_cmd = "{\"cmd\":\"START\"}";
     tf_dispatch_command(&dev, start_cmd, strlen(start_cmd), resp, sizeof(resp));

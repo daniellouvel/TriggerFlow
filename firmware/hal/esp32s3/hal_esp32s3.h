@@ -2,6 +2,7 @@
 #define TF_HAL_ESP32S3_H
 
 #include <stdint.h>
+#include <stdbool.h>
 #include "driver/gptimer.h"
 
 /*
@@ -40,6 +41,14 @@
  *     channels (2 MCPWM groups x 3 operators each, real hardware limit
  *     per §7.4, not a made-up one); a 7th concurrent channel silently
  *     no-ops, same failure mode as hal_analog_read() on a non-ADC pin.
+ *   - hal_esp32s3_register_input_callback() (added 2026-09-17): GPIO ISR
+ *     (§7.5) configured for exactly one edge direction
+ *     (GPIO_INTR_POSEDGE/NEGEDGE, a real hardware distinction, not a
+ *     software filter) per channel. This closes a real, previously
+ *     silent gap: before this, nothing in hal_esp32s3.c ever called
+ *     scheduler_on_input_event() at all, so WAIT/PHOTOGATE/etc. blocks
+ *     would never have woken up on real hardware even though they
+ *     compiled fine and pass every mock-HAL test.
  *
  * Known, real simplification carried over from not having hardware to
  * test against: hal_esp32s3_arm_alarm()'s callback runs in ISR context
@@ -63,5 +72,19 @@ void hal_esp32s3_init(void);
  * scheduler_next_wakeup() and re-arms here after every event, instead of
  * polling scheduler_on_timer_tick() at a fixed period. */
 void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, void *user_ctx);
+
+/* Fires `callback(channel, user_ctx)` from a GPIO ISR every time
+ * `channel` transitions on the edge selected by `falling` (false =
+ * GPIO_INTR_POSEDGE/rising, true = GPIO_INTR_NEGEDGE/falling) -- the
+ * edge filtering happens entirely in hardware, matching
+ * Graph.channel_edge_falling (scheduler.h) so the direction actually
+ * armed matches what the compiled program asked for. Mirrors
+ * hal_esp32s3_arm_alarm()'s pattern: this HAL stays scheduler-agnostic,
+ * the caller supplies a callback that calls into
+ * scheduler_on_input_event() itself. `callback` runs in ISR context --
+ * see the ISR-safety note above. Call once per input channel (typically
+ * right after UPLOAD_PROGRAM, iterating Graph.channel_is_input). */
+typedef void (*hal_input_event_cb_t)(uint16_t channel, void *user_ctx);
+void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_input_event_cb_t callback, void *user_ctx);
 
 #endif /* TF_HAL_ESP32S3_H */

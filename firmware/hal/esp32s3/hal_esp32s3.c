@@ -5,6 +5,7 @@
 #include "driver/mcpwm_prelude.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_check.h"
+#include "esp_attr.h"
 #include <string.h>
 
 /* Logical channel -> GPIO. GPIO4..11: none are strapping (0/3/45/46),
@@ -42,6 +43,10 @@ static mcpwm_cmpr_handle_t s_pwm_cmpr[TF_ESP32S3_MAX_CHANNELS];
 static mcpwm_gen_handle_t s_pwm_gen[TF_ESP32S3_MAX_CHANNELS];
 static int s_pwm_configured_count;
 
+static hal_input_event_cb_t s_input_cb;
+static void *s_input_cb_ctx;
+static bool s_gpio_isr_service_installed;
+
 void hal_esp32s3_init(void) {
     gptimer_config_t timer_cfg = {
         .clk_src = GPTIMER_CLK_SRC_DEFAULT,
@@ -59,6 +64,9 @@ void hal_esp32s3_init(void) {
     s_adc_unit = NULL;
     s_rmt_copy_encoder = NULL;
     s_pwm_configured_count = 0;
+    s_input_cb = NULL;
+    s_input_cb_ctx = NULL;
+    s_gpio_isr_service_installed = false;
 }
 
 void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, void *user_ctx) {
@@ -256,4 +264,31 @@ void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_h
     mcpwm_timer_set_period(s_pwm_timer[channel], period_ticks);
     mcpwm_comparator_set_compare_value(s_pwm_cmpr[channel], (uint32_t)(((uint64_t)period_ticks * clamped_duty) / 100));
     mcpwm_timer_start_stop(s_pwm_timer[channel], MCPWM_TIMER_START_NO_STOP);
+}
+
+/* Runs in ISR context (gpio_isr_handler_add()'s own contract, same as
+ * hal_esp32s3_arm_alarm()'s GPTimer callback) -- `arg` is the channel
+ * index, smuggled through as a pointer-sized integer since GPIO ISR
+ * handlers only get one opaque argument. */
+static void IRAM_ATTR on_gpio_input_isr(void *arg) {
+    uint16_t channel = (uint16_t)(uintptr_t)arg;
+    if (s_input_cb != NULL) {
+        s_input_cb(channel, s_input_cb_ctx);
+    }
+}
+
+void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_input_event_cb_t callback, void *user_ctx) {
+    if (channel >= TF_ESP32S3_MAX_CHANNELS) {
+        return;
+    }
+    ensure_digital_configured(channel);
+    if (!s_gpio_isr_service_installed) {
+        ESP_ERROR_CHECK(gpio_install_isr_service(0));
+        s_gpio_isr_service_installed = true;
+    }
+    s_input_cb = callback;
+    s_input_cb_ctx = user_ctx;
+    ESP_ERROR_CHECK(gpio_set_intr_type(CHANNEL_GPIO[channel], falling ? GPIO_INTR_NEGEDGE : GPIO_INTR_POSEDGE));
+    ESP_ERROR_CHECK(gpio_isr_handler_add(CHANNEL_GPIO[channel], on_gpio_input_isr, (void *)(uintptr_t)channel));
+    ESP_ERROR_CHECK(gpio_intr_enable(CHANNEL_GPIO[channel]));
 }

@@ -119,4 +119,25 @@ void test_program_compiler(TestResult *r) {
         tf_compile_result_t res = tf_compile_program(bad_ref, strlen(bad_ref), nodes, 16, &g, &start);
         TF_CHECK(r, res.status == TF_COMPILE_NODE_ID_NOT_FOUND);
     }
+
+    {
+        /* Edge direction (2026-09-17): "falling" is recorded per channel;
+         * absent (WAIT here, which has no "edge" param in the editor)
+         * defaults to rising -- Graph.channel_edge_falling stays false. */
+        const char *edges =
+            "{\"version\":1,"
+            "\"nodes\":["
+            "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\",\"edge\":\"falling\"}},"
+            "{\"id\":3,\"type\":\"WAIT\",\"params\":{\"channel\":\"IN 1\"}}"
+            "],"
+            "\"connections\":["
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}}"
+            "]}";
+        tf_compile_result_t res = tf_compile_program(edges, strlen(edges), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_OK);
+        TF_CHECK(r, g.channel_edge_falling[0] == true);  /* PHOTOGATE 1 -> channel 0, "falling" */
+        TF_CHECK(r, g.channel_edge_falling[1] == false); /* IN 1 -> channel 1, no "edge" param -> rising */
+    }
 }

@@ -194,6 +194,19 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 }
             }
 
+            /* Edge direction (2026-09-17): only INPUT_EDGE/PHOTOGATE ever
+             * carry this param from the editor; absent means rising
+             * (Graph is memset to 0, and channel_edge_falling's false is
+             * the "rising" state -- see its doc comment in scheduler.h). */
+            if (channel_idx >= 0) {
+                int edge_idx = tf_json_object_get(js, toks, params_idx, "edge");
+                if (edge_idx >= 0) {
+                    char edge_buf[8];
+                    tf_json_string(js, &toks[edge_idx], edge_buf, sizeof(edge_buf));
+                    out_graph->channel_edge_falling[node.channel] = (strcmp(edge_buf, "falling") == 0);
+                }
+            }
+
             /* AND/OR's second operand channel. */
             int channel_b_idx = tf_json_object_get(js, toks, params_idx, "channelB");
             if (channel_b_idx >= 0) {
