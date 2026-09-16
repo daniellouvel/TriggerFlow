@@ -8,9 +8,11 @@ idf_component_register(
         "${TF_ROOT}/engine/src/block_registry.c"
         "${TF_ROOT}/engine/src/tf_event_log.c"
         "${TF_ROOT}/protocol/src/tf_json.c"
+        "${TF_ROOT}/protocol/src/tf_framing.c"
         "${TF_ROOT}/protocol/src/tf_program_compiler.c"
         "${TF_ROOT}/protocol/src/tf_commands.c"
         "${TF_ROOT}/hal/esp32s3/hal_esp32s3.c"
+        "${TF_ROOT}/hal/esp32s3/usb_transport.c"
     INCLUDE_DIRS
         "."
         "${TF_ROOT}/engine/include"
@@ -23,4 +25,5 @@ idf_component_register(
         esp_driver_rmt
         esp_adc
         esp_rom
+        esp_tinyusb
 )

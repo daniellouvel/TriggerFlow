@@ -1,0 +1,3 @@
+# USB CDC transport (docs/04-protocole-communication.md §4.1) needs the
+# TinyUSB CDC class enabled -- off by default in espressif/esp_tinyusb.
+CONFIG_TINYUSB_CDC_ENABLED=y

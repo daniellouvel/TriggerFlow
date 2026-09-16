@@ -5,6 +5,7 @@
 #include "tf_commands.h"
 #include "hal.h"
 #include "hal_esp32s3.h"
+#include "usb_transport.h"
 
 /*
  * Compile-only verification of the real ESP32-S3 HAL (hal_esp32s3.c)
@@ -19,6 +20,13 @@
  * forget" pattern from docs/06-moteur-de-blocs.md §6.2, properly
  * hardware-interrupt-driven this time (unlike firmware/hal/esp32c3_poc/'s
  * busy-wait, which had no ISR plumbing).
+ *
+ * Also installs the real USB CDC transport (usb_transport.c, added
+ * 2026-09-17) so a real PC editor's UPLOAD_PROGRAM/START/etc. could
+ * drive `dev` over USB -- same never-run-on-real-hardware status as
+ * everything else here. The UPLOAD_PROGRAM/START calls below stay
+ * hardcoded regardless, purely to demonstrate the GPTimer-driven loop
+ * without needing a host connected.
  */
 
 static const char *TEST_JSON =
@@ -53,6 +61,7 @@ static bool IRAM_ATTR on_gptimer_alarm(gptimer_handle_t timer, const gptimer_ala
 void app_main(void) {
     hal_esp32s3_init();
     tf_device_init(&dev);
+    usb_transport_init(&dev);
 
     char upload_cmd[512];
     snprintf(upload_cmd, sizeof(upload_cmd), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", TEST_JSON);
@@ -68,9 +77,9 @@ void app_main(void) {
         hal_esp32s3_arm_alarm(next_tick, on_gptimer_alarm, NULL);
     }
 
-    /* The real work happens in on_gptimer_alarm() above; this task just
-     * stays alive. A real product firmware would also poll/dispatch
-     * incoming protocol commands here (docs/04). */
+    /* The real work happens in on_gptimer_alarm() above (the engine) and
+     * in usb_transport.c's RX callback (comms, its own TinyUSB task) --
+     * this task just stays alive. */
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
