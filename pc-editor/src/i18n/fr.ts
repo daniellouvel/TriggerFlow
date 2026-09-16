@@ -77,6 +77,7 @@ export const fr: Record<string, string> = {
   "field.threshold": "Seuil",
 
   "panel.palette.title": "Blocs",
+  "panel.palette.search_placeholder": "Rechercher un bloc…",
   "panel.properties.title": "Propriétés du bloc",
   "panel.properties.empty": "Sélectionnez un bloc sur le canevas pour voir ses propriétés.",
   "panel.properties.node_id": "Nœud",
@@ -94,6 +95,7 @@ export const fr: Record<string, string> = {
   "action.send": "Envoyer au contrôleur",
   "action.start": "Démarrer",
   "action.stop": "Arrêter",
+  "action.settings": "Paramètres",
 
   "graph.join_hint": "Point de jonction : attend {count} branches",
   "graph.node_count": "{nodes} blocs · {connections} connexions",
@@ -112,6 +114,7 @@ export const fr: Record<string, string> = {
   "error.web_serial_unsupported": "Web Serial n'est pas supporté par ce navigateur (essayez Chrome ou Edge).",
   "error.connect_failed": "Connexion échouée : {message}",
   "error.send_failed": "Échec de la communication : {message}",
+  "error.protocol_incompatible": "Version de protocole incompatible (contrôleur : {remote}, attendu : {expected}). Connexion refusée.",
 
   "io.manual_mode": "Mode manuel (test E/S hors séquence)",
   "io.manual_mode_required": "Activez le mode manuel pour piloter une sortie.",
@@ -125,4 +128,8 @@ export const fr: Record<string, string> = {
   "log.title": "Journal d'exécution",
   "log.refresh": "Rafraîchir",
   "log.empty": "Aucun événement (vide après lecture, ou aucune séquence exécutée encore).",
+
+  "settings.title": "Paramètres",
+  "settings.blocks_hint": "Choisissez les blocs affichés dans la palette. Préférence locale à ce navigateur -- n'affecte pas le programme enregistré.",
+  "settings.show_all": "Tout réafficher",
 };

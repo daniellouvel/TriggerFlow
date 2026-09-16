@@ -10,6 +10,13 @@ import { encodeFrame, decodeFrame, FrameType, type DecodeResult } from "./framin
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+/** Must match GET_INFO's protocol_version response from
+ * firmware/protocol/src/tf_commands.c. docs/04-protocole-communication.md
+ * §4.5 requires checking this before any UPLOAD_PROGRAM -- the GUI must
+ * refuse/warn on a major incompatibility rather than send a program the
+ * firmware might not understand. */
+export const EXPECTED_PROTOCOL_VERSION = 1;
+
 function jsonFrame(obj: unknown): Uint8Array {
   return encodeFrame(FrameType.JSON, encoder.encode(JSON.stringify(obj)));
 }

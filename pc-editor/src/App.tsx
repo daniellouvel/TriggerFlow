@@ -23,13 +23,15 @@ import { Palette } from "./components/Palette";
 import { PropertiesPanel } from "./components/PropertiesPanel";
 import { IoMonitorPanel } from "./components/IoMonitorPanel";
 import { LogPanel } from "./components/LogPanel";
+import { SettingsPanel } from "./components/SettingsPanel";
 import { BLOCK_BY_TYPE } from "./model/blocks";
 import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
 import { validateGraph } from "./model/validate";
 import { distanceToSegment } from "./model/geometry";
 import { autoLayout } from "./model/autoLayout";
+import { useHiddenBlocks } from "./model/blockVisibility";
 import { SerialTransport, isWebSerialSupported } from "./protocol/serialTransport";
-import { uploadProgramFrame, startFrame, stopFrame } from "./protocol/commands";
+import { uploadProgramFrame, startFrame, stopFrame, connectFrame, getInfoFrame, EXPECTED_PROTOCOL_VERSION } from "./protocol/commands";
 import {
   programToFlow,
   flowToProgram,
@@ -37,6 +39,8 @@ import {
   defaultParamsFor,
   type BlockNode as BlockNodeType,
 } from "./model/graphAdapter";
+import type { ProgramFile } from "./model/program";
+import { loadJSON, saveJSON } from "./storage";
 import { t } from "./i18n";
 
 const nodeTypes: NodeTypes = { block: BlockNode };
@@ -49,13 +53,27 @@ type Snapshot = { nodes: BlockNodeType[]; edges: Edge[] };
 type ContextMenuState = { nodeId: string; x: number; y: number };
 type DeviceState = "disconnected" | "connecting" | "connected" | "busy";
 
+/** Brouillon auto-sauvegardé (voir plus bas) -- une validation minimale
+ * pour ne pas planter sur un brouillon corrompu ou d'un format antérieur,
+ * auquel cas on retombe silencieusement sur l'exemple par défaut. */
+function isValidProgramFile(value: unknown): value is ProgramFile {
+  const v = value as Partial<ProgramFile> | null;
+  return !!v && Array.isArray(v.nodes) && Array.isArray(v.connections);
+}
+
 function Editor() {
-  const initial = useMemo(() => programToFlow(TWO_VALVE_EXAMPLE), []);
+  const initialProgram = useMemo(() => {
+    const draft = loadJSON<ProgramFile>("draft");
+    return isValidProgramFile(draft) ? draft : TWO_VALVE_EXAMPLE;
+  }, []);
+  const initial = useMemo(() => programToFlow(initialProgram), [initialProgram]);
   const [nodes, setNodes, onNodesChange] = useNodesState<BlockNodeType>(initial.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initial.edges);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const [programName, setProgramName] = useState(TWO_VALVE_EXAMPLE.name);
+  const [programName, setProgramName] = useState(initialProgram.name);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { hidden: hiddenBlocks, toggle: toggleHiddenBlock, showAll: showAllBlocks } = useHiddenBlocks();
   const { screenToFlowPosition } = useReactFlow();
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -68,6 +86,18 @@ function Editor() {
   useEffect(() => { nodesRef.current = nodes; }, [nodes]);
   useEffect(() => { edgesRef.current = edges; }, [edges]);
   useEffect(() => () => { transportRef.current?.disconnect(); }, []);
+
+  /* Brouillon auto-sauvegardé (localStorage, pas le fichier .tfprog) --
+   * pour qu'un rafraîchissement de page accidentel ne perde pas le
+   * travail en cours ; l'export manuel reste le seul moyen de partager
+   * ou d'archiver un programme. Léger anti-rebond pour ne pas réécrire à
+   * chaque frappe. */
+  useEffect(() => {
+    const id = setTimeout(() => {
+      saveJSON("draft", flowToProgram(programName, nodes, edges));
+    }, 500);
+    return () => clearTimeout(id);
+  }, [nodes, edges, programName]);
 
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
@@ -390,6 +420,27 @@ function Editor() {
       const transport = transportRef.current ?? new SerialTransport();
       transportRef.current = transport;
       await transport.connect();
+
+      const connectReply = await transport.sendFrame(connectFrame());
+      if (!connectReply.ok) {
+        throw new Error(String(connectReply.error ?? "CONNECT"));
+      }
+      /* docs/04-protocole-communication.md §4.5: check protocol_version
+       * before anything else -- refuse rather than risk UPLOAD_PROGRAM
+       * against firmware that might not understand this program format. */
+      const infoReply = await transport.sendFrame(getInfoFrame());
+      const remoteVersion = infoReply.ok ? Number(infoReply.protocol_version) : NaN;
+      if (!infoReply.ok || remoteVersion !== EXPECTED_PROTOCOL_VERSION) {
+        await transport.disconnect();
+        setDeviceState("disconnected");
+        setDeviceMessage(
+          t("error.protocol_incompatible", {
+            remote: infoReply.ok ? String(remoteVersion) : "?",
+            expected: String(EXPECTED_PROTOCOL_VERSION),
+          }),
+        );
+        return;
+      }
       setDeviceState("connected");
     } catch (err) {
       setDeviceState("disconnected");
@@ -561,10 +612,11 @@ function Editor() {
             {deviceMessage ?? t(`device.status.${deviceState === "busy" ? "busy" : deviceState}`)}
           </span>
         </div>
+        <button className="tool-btn" onClick={() => setSettingsOpen(true)} title={t("action.settings")}>⚙</button>
       </div>
 
       <div className="main-row">
-        <Palette />
+        <Palette hiddenBlocks={hiddenBlocks} />
 
         <div className="canvas-wrap" ref={wrapperRef} onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
           <ReactFlow
@@ -610,6 +662,15 @@ function Editor() {
           }
           onDelete={() => deleteNode(contextMenu.nodeId)}
           onClose={() => setContextMenu(null)}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsPanel
+          hidden={hiddenBlocks}
+          onToggle={toggleHiddenBlock}
+          onShowAll={showAllBlocks}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
     </div>
