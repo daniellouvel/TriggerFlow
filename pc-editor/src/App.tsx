@@ -31,7 +31,17 @@ import { distanceToSegment } from "./model/geometry";
 import { autoLayout } from "./model/autoLayout";
 import { useHiddenBlocks } from "./model/blockVisibility";
 import { SerialTransport, isWebSerialSupported } from "./protocol/serialTransport";
-import { uploadProgramFrame, startFrame, stopFrame, connectFrame, getInfoFrame, EXPECTED_PROTOCOL_VERSION } from "./protocol/commands";
+import {
+  uploadProgramFrame,
+  startFrame,
+  stopFrame,
+  pauseFrame,
+  resumeFrame,
+  connectFrame,
+  getInfoFrame,
+  getStatusFrame,
+  EXPECTED_PROTOCOL_VERSION,
+} from "./protocol/commands";
 import {
   programToFlow,
   flowToProgram,
@@ -52,6 +62,10 @@ const NODE_FALLBACK_HEIGHT = 80;
 type Snapshot = { nodes: BlockNodeType[]; edges: Edge[] };
 type ContextMenuState = { nodeId: string; x: number; y: number };
 type DeviceState = "disconnected" | "connecting" | "connected" | "busy";
+/** État réel du moteur d'exécution firmware (GET_STATUS), pas la
+ * connexion elle-même -- null tant qu'aucun sondage n'a encore répondu
+ * (juste après connexion, ou déconnecté). */
+type EngineState = "IDLE" | "RUNNING" | "PAUSED" | "ERROR" | null;
 
 /** Brouillon auto-sauvegardé (voir plus bas) -- une validation minimale
  * pour ne pas planter sur un brouillon corrompu ou d'un format antérieur,
@@ -80,12 +94,48 @@ function Editor() {
   const transportRef = useRef<SerialTransport | null>(null);
   const [deviceState, setDeviceState] = useState<DeviceState>("disconnected");
   const [deviceMessage, setDeviceMessage] = useState<string | null>(null);
+  const [engineState, setEngineState] = useState<EngineState>(null);
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   useEffect(() => { nodesRef.current = nodes; }, [nodes]);
   useEffect(() => { edgesRef.current = edges; }, [edges]);
   useEffect(() => () => { transportRef.current?.disconnect(); }, []);
+
+  /* Sondage GET_STATUS pendant que la connexion est active -- sans ça, la
+   * pastille d'état ne reflète que "connecté/déconnecté", jamais ce que
+   * le contrôleur fait réellement (en cours, en pause...), et un bouton
+   * Pause/Reprendre n'aurait aucun moyen de savoir lequel afficher. */
+  useEffect(() => {
+    if (deviceState !== "connected" && deviceState !== "busy") {
+      /* No polling while disconnected. engineState is left stale here on
+       * purpose (clearing it would mean calling setState synchronously
+       * from this effect) -- it's reset explicitly when a new connection
+       * attempt starts (handleConnect), and every button gated on it
+       * already also checks deviceState === "connected" first, so a
+       * stale value here is never actually shown or acted on. */
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      const transport = transportRef.current;
+      if (!transport?.connected) return;
+      try {
+        const reply = await transport.sendFrame(getStatusFrame());
+        if (!cancelled && reply.ok && typeof reply.state === "string") {
+          setEngineState(reply.state as EngineState);
+        }
+      } catch {
+        /* transient read/write error -- the next tick retries */
+      }
+    };
+    poll();
+    const id = setInterval(poll, 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [deviceState]);
 
   /* Brouillon auto-sauvegardé (localStorage, pas le fichier .tfprog) --
    * pour qu'un rafraîchissement de page accidentel ne perde pas le
@@ -416,6 +466,7 @@ function Editor() {
     }
     setDeviceState("connecting");
     setDeviceMessage(null);
+    setEngineState(null); /* clear any stale state left over from a previous connection */
     try {
       const transport = transportRef.current ?? new SerialTransport();
       transportRef.current = transport;
@@ -500,6 +551,36 @@ function Editor() {
     }
   }, []);
 
+  const handlePauseDevice = useCallback(async () => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return;
+    setDeviceState("busy");
+    setDeviceMessage(null);
+    try {
+      const reply = await transport.sendFrame(pauseFrame());
+      setDeviceMessage(reply.ok ? t("device.pause_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
+    } catch (err) {
+      setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setDeviceState("connected");
+    }
+  }, []);
+
+  const handleResumeDevice = useCallback(async () => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return;
+    setDeviceState("busy");
+    setDeviceMessage(null);
+    try {
+      const reply = await transport.sendFrame(resumeFrame());
+      setDeviceMessage(reply.ok ? t("device.resume_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
+    } catch (err) {
+      setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setDeviceState("connected");
+    }
+  }, []);
+
   const sendFrameToDevice = useCallback((frame: Uint8Array) => {
     if (!transportRef.current) return Promise.reject(new Error("Non connecté."));
     return transportRef.current.sendFrame(frame);
@@ -532,6 +613,20 @@ function Editor() {
     () => edges.map((e) => ({ ...e, type: "block" as const, data: { onDelete: deleteEdge } })),
     [edges, deleteEdge],
   );
+
+  /* Couleur/texte de la pastille : reflète l'état moteur réel une fois
+   * connecté (RUNNING/PAUSED/ERROR), pas seulement "connecté" -- sans ça
+   * rien n'indiquait qu'une séquence tournait encore après START. */
+  const pillState =
+    deviceState !== "connected"
+      ? deviceState
+      : engineState === "RUNNING"
+        ? "running"
+        : engineState === "PAUSED"
+          ? "paused"
+          : engineState === "ERROR"
+            ? "error"
+            : "connected";
 
   const selectedNode = nodes.find((n) => n.id === selectedId) ?? null;
   const contextMenuNode = contextMenu ? nodes.find((n) => n.id === contextMenu.nodeId) ?? null : null;
@@ -595,11 +690,30 @@ function Editor() {
           <button
             className="tool-btn"
             onClick={handleStartDevice}
-            disabled={deviceState !== "connected"}
+            disabled={deviceState !== "connected" || engineState !== "IDLE"}
             title={t("action.start")}
           >
             ▶
           </button>
+          {engineState === "PAUSED" ? (
+            <button
+              className="tool-btn"
+              onClick={handleResumeDevice}
+              disabled={deviceState !== "connected"}
+              title={t("action.resume")}
+            >
+              ⏵ {t("action.resume")}
+            </button>
+          ) : (
+            <button
+              className="tool-btn"
+              onClick={handlePauseDevice}
+              disabled={deviceState !== "connected" || engineState !== "RUNNING"}
+              title={t("action.pause")}
+            >
+              ⏸ {t("action.pause")}
+            </button>
+          )}
           <button
             className="tool-btn"
             onClick={handleStopDevice}
@@ -608,8 +722,8 @@ function Editor() {
           >
             ■
           </button>
-          <span className="device-status-pill" data-state={deviceState}>
-            {deviceMessage ?? t(`device.status.${deviceState === "busy" ? "busy" : deviceState}`)}
+          <span className="device-status-pill" data-state={pillState}>
+            {deviceMessage ?? t(`device.status.${pillState}`)}
           </span>
         </div>
         <button className="tool-btn" onClick={() => setSettingsOpen(true)} title={t("action.settings")}>⚙</button>

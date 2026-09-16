@@ -42,6 +42,8 @@ npm run dev
 
 **Sauvegarde automatique locale, ajoutée le 2026-09-17** : le graphe en cours (nœuds, arêtes, nom) est écrit dans `localStorage` avec un anti-rebond de 500 ms (`storage.ts`) et rechargé au démarrage s'il est présent et structurellement valide (`isValidProgramFile` dans `App.tsx`), sinon l'exemple deux-vannes par défaut. Un rafraîchissement de page accidentel ne perd donc plus le travail en cours ; l'export manuel en `.tfprog` reste le seul moyen d'archiver ou de partager un programme.
 
+**PAUSE/RESUME et sondage GET_STATUS, ajoutés le 2026-09-17** : `commands.ts` gagne `pauseFrame()`/`resumeFrame()` (le firmware les supportait déjà, `test_pause_resume.c`, mais rien côté éditeur ne les envoyait). Bouton unique dans la barre d'outils qui bascule Pause/Reprendre selon l'état réel du moteur. Cet état vient d'un sondage `GET_STATUS` toutes les secondes pendant que la connexion est active (`App.tsx`, effet dédié) -- avant ça, `getStatusFrame()` existait déjà dans `commands.ts` mais n'était jamais appelé, et la pastille d'état ne reflétait que la connexion, jamais ce que faisait réellement le contrôleur après un START. "Démarrer" est maintenant désactivé tant que l'état moteur n'est pas IDLE, et la pastille prend une couleur distincte pour en cours/en pause/erreur contrôleur.
+
 ## Ce qui n'est pas encore fait
 
 - Vérification du transport Web Serial, du moniteur d'E/S et du journal contre un vrai ESP32-S3 (voir ci-dessus).

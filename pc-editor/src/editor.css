@@ -124,16 +124,23 @@
   padding: 5px 12px;
   white-space: nowrap;
 }
-.device-status-pill[data-state="connected"] {
+.device-status-pill[data-state="connected"],
+.device-status-pill[data-state="running"] {
   color: var(--cat-input);
   border-color: color-mix(in srgb, var(--cat-input) 40%, transparent);
   background: color-mix(in srgb, var(--cat-input) 15%, transparent);
 }
 .device-status-pill[data-state="connecting"],
-.device-status-pill[data-state="busy"] {
+.device-status-pill[data-state="busy"],
+.device-status-pill[data-state="paused"] {
   color: var(--cat-time);
   border-color: color-mix(in srgb, var(--cat-time) 40%, transparent);
   background: color-mix(in srgb, var(--cat-time) 15%, transparent);
+}
+.device-status-pill[data-state="error"] {
+  color: var(--cat-output);
+  border-color: color-mix(in srgb, var(--cat-output) 40%, transparent);
+  background: color-mix(in srgb, var(--cat-output) 15%, transparent);
 }
 
 /* io monitor */

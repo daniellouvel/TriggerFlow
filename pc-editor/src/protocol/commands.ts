@@ -45,6 +45,18 @@ export function stopFrame(): Uint8Array {
   return jsonFrame({ cmd: "STOP" });
 }
 
+/** Suspend l'exécution en cours, temps restant de chaque délai préservé
+ * exactement (décidé le 2026-09-16, voir firmware/README.md). */
+export function pauseFrame(): Uint8Array {
+  return jsonFrame({ cmd: "PAUSE" });
+}
+
+/** Reprend une séquence en PAUSE -- chaque délai repart avec exactement
+ * le temps qu'il lui restait. */
+export function resumeFrame(): Uint8Array {
+  return jsonFrame({ cmd: "RESUME" });
+}
+
 export function resetFrame(): Uint8Array {
   return jsonFrame({ cmd: "RESET" });
 }
