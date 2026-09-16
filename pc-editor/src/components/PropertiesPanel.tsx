@@ -114,6 +114,20 @@ export function PropertiesPanel({ node, onChange }: Props) {
             </div>
           );
         }
+        if (field.kind === "number") {
+          return (
+            <div className="field" key={field.key}>
+              <label>{t(field.labelKey)}</label>
+              <input
+                className="num-input mono"
+                type="number"
+                step="any"
+                value={String(value ?? "")}
+                onChange={(e) => onChange(node.id, field.key, Number(e.target.value))}
+              />
+            </div>
+          );
+        }
         return (
           <div className="field" key={field.key}>
             <label>{t(field.labelKey)}</label>

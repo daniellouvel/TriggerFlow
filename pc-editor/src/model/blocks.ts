@@ -34,7 +34,7 @@ export const CATEGORY_COLOR_VAR: Record<Category, string> = {
   special: "--cat-special",
 };
 
-export type FieldKind = "duration" | "channel" | "select" | "radio" | "text";
+export type FieldKind = "duration" | "channel" | "select" | "radio" | "number" | "text";
 
 export interface ParamField {
   key: string;
@@ -106,10 +106,10 @@ export const BLOCKS: BlockDescriptor[] = [
   { typeName: "START", category: "control", labelKey: "block.START", ins: 0, outs: 1, defaultParams: {}, fields: [] },
   { typeName: "STOP", category: "control", labelKey: "block.STOP", ins: 1, outs: 0, defaultParams: {}, fields: [] },
   { typeName: "END", category: "control", labelKey: "block.END", ins: 1, outs: 0, defaultParams: {}, fields: [] },
-  { typeName: "LOOP", category: "control", labelKey: "block.LOOP", ins: 1, outs: 2, outPorts: ["continue", "done"], joinCapable: true, defaultParams: { count: 3 }, fields: [{ key: "count", labelKey: "field.count", kind: "text" }] },
-  { typeName: "COUNTER", category: "control", labelKey: "block.COUNTER", ins: 1, outs: 2, outPorts: ["continue", "done"], joinCapable: true, defaultParams: { count: 3 }, fields: [{ key: "count", labelKey: "field.count", kind: "text" }] },
+  { typeName: "LOOP", category: "control", labelKey: "block.LOOP", ins: 1, outs: 2, outPorts: ["continue", "done"], joinCapable: true, defaultParams: { count: 3 }, fields: [{ key: "count", labelKey: "field.count", kind: "number" }] },
+  { typeName: "COUNTER", category: "control", labelKey: "block.COUNTER", ins: 1, outs: 2, outPorts: ["continue", "done"], joinCapable: true, defaultParams: { count: 3 }, fields: [{ key: "count", labelKey: "field.count", kind: "number" }] },
   { typeName: "IF", category: "control", labelKey: "block.IF", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "IN 1" }, fields: [channel()] },
-  { typeName: "COMPARE", category: "control", labelKey: "block.COMPARE", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "AIN 1", operator: "gt", threshold: 500 }, fields: [channel(), { key: "operator", labelKey: "field.operator", kind: "select", options: COMPARE_OPERATORS }, { key: "threshold", labelKey: "field.threshold", kind: "text" }] },
+  { typeName: "COMPARE", category: "control", labelKey: "block.COMPARE", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "AIN 1", operator: "gt", threshold: 500 }, fields: [channel(), { key: "operator", labelKey: "field.operator", kind: "select", options: COMPARE_OPERATORS }, { key: "threshold", labelKey: "field.threshold", kind: "number" }] },
   { typeName: "AND", category: "control", labelKey: "block.AND", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "IN 1", channelB: "IN 2" }, fields: [channel(), channel("channelB", "field.channel_b")] },
   { typeName: "OR", category: "control", labelKey: "block.OR", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "IN 1", channelB: "IN 2" }, fields: [channel(), channel("channelB", "field.channel_b")] },
   { typeName: "NOT", category: "control", labelKey: "block.NOT", ins: 1, outs: 2, outPorts: ["true", "false"], defaultParams: { channel: "IN 1" }, fields: [channel()] },
@@ -133,7 +133,7 @@ export const BLOCKS: BlockDescriptor[] = [
   // ---- Sortie ----
   { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
   { typeName: "PULSE_OUTPUT", category: "output", labelKey: "block.PULSE_OUTPUT", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
-  { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on", duty: 50, freq: 1000, safeState: "off" }, fields: [channel(), stateField(), { key: "duty", labelKey: "field.duty", kind: "text" }, { key: "freq", labelKey: "field.freq", kind: "text" }, safeStateField()] },
+  { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on", duty: 50, freq: 1000, safeState: "off" }, fields: [channel(), stateField(), { key: "duty", labelKey: "field.duty", kind: "number" }, { key: "freq", labelKey: "field.freq", kind: "number" }, safeStateField()] },
 
   // ---- Spécialisé ----
   { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
