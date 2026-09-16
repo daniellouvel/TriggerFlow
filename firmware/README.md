@@ -24,6 +24,10 @@ Il n'y a **pas encore** de portage ESP32-S3 réel (pas de `hal/esp32s3/`) : ce n
 
 Note pour la Phase 6 : une installation ESP-IDF **v6.0** existe déjà sur cette machine de dev (`C:\esp\v6.0\esp-idf`, `export.ps1`/`export.bat` présents) — pas besoin de la réinstaller quand ce sera le moment.
 
+**Chaîne d'outils vérifiée de bout en bout le 2026-09-17** : `idf.py build`/`flash`/moniteur série testés réellement (pas juste "devrait marcher") sur cette machine, avec l'exemple `hello_world` d'ESP-IDF flashé sur une carte de test branchée sur COM14 — build réussi, flash réussi, sortie série confirmée ("Hello world!" + infos puce). Ce test utilisait une carte **ESP32-C3** (détectée via `esptool chip-id`), pas la cible finale du projet ; la carte de référence prévue pour ce projet est une **ESP32-S3 Super Mini** (pas encore branchée sur cette machine au moment du test). Ce test valide uniquement que l'outillage (build/flash/moniteur, `export.ps1` en PowerShell — `export.sh` en Bash échoue à trouver le bon environnement Python sur cette machine) fonctionne réellement ; il ne dit rien sur le vrai portage HAL ESP32-S3 (`hal/esp32s3/`), qui reste à faire une fois la carte S3 disponible.
+
+Pour une carte de prototypage avec assez de broches exposées pour la liste d'E/S de référence ([docs/03](../docs/03-architecture-materielle.md)), une **ESP32-S3-DevKitC-1** (toutes les broches sorties, documentation Espressif officielle) sera probablement plus confortable que la Super Mini pendant les Phases 8-10 ; la Super Mini convient bien pour les Phases 5/6 (peu de broches nécessaires) et pour un boîtier final compact une fois le PCB dédié conçu (Phase 11).
+
 ## Compiler et lancer les tests
 
 Aucun CMake/ESP-IDF nécessaire pour cette étape — un simple `gcc` hôte suffit :
