@@ -4,6 +4,7 @@
 #include "hal_mock.h"
 #include "test_util.h"
 #include <stdio.h>
+#include <string.h>
 
 /*
  * The basic water-drop example (spec §4, first version):
@@ -23,6 +24,7 @@
 static NodeIR nodes[7];
 
 static void build_graph(Graph *g) {
+    memset(g, 0, sizeof(*g)); /* Graph now carries channel safe-state arrays too */
     nodes[0] = (NodeIR){ .descriptor = block_registry_find("START"),
                           .out_edges = {1}, .out_edge_count = 1 };
     nodes[1] = (NodeIR){ .descriptor = block_registry_find("VALVE"),

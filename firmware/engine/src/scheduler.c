@@ -1,4 +1,5 @@
 #include "scheduler.h"
+#include "hal.h"
 #include <string.h>
 
 static ExecContext *alloc_context(Scheduler *s) {
@@ -108,6 +109,9 @@ void scheduler_start(Scheduler *s, uint16_t start_node_index) {
 }
 
 void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
+    if (s->paused) {
+        return; /* a real hardware event arriving while paused is missed, not queued */
+    }
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         ExecContext *ctx = &s->contexts[i];
         if (ctx->state == CTX_WAITING_TIMER && ctx->wait_until_tick <= now_ticks) {
@@ -117,6 +121,9 @@ void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
 }
 
 void scheduler_on_input_event(Scheduler *s, uint16_t channel) {
+    if (s->paused) {
+        return;
+    }
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         ExecContext *ctx = &s->contexts[i];
         if (ctx->state == CTX_WAITING_INPUT && ctx->waiting_channel == channel) {
@@ -141,8 +148,35 @@ void scheduler_stop_all(Scheduler *s) {
     }
     memset(s->join_arrivals, 0, sizeof(s->join_arrivals));
     memset(s->loop_counters, 0, sizeof(s->loop_counters));
+    s->paused = false;
+
+    if (s->graph != NULL) {
+        for (int ch = 0; ch < TF_MAX_CHANNELS; ch++) {
+            if (s->graph->channel_has_safe_state[ch]) {
+                hal_digital_write((uint16_t)ch, s->graph->channel_safe_state[ch]);
+            }
+        }
+    }
 }
 
 uint16_t scheduler_bump_counter(Scheduler *s, uint16_t node_index) {
     return ++s->loop_counters[node_index];
+}
+
+void scheduler_pause(Scheduler *s, uint32_t now_ticks) {
+    s->paused = true;
+    s->paused_at_tick = now_ticks;
+}
+
+void scheduler_resume(Scheduler *s, uint32_t now_ticks) {
+    if (!s->paused) {
+        return;
+    }
+    uint32_t elapsed = now_ticks - s->paused_at_tick;
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        if (s->contexts[i].state == CTX_WAITING_TIMER) {
+            s->contexts[i].wait_until_tick += elapsed;
+        }
+    }
+    s->paused = false;
 }

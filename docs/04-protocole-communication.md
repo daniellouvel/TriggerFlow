@@ -57,11 +57,17 @@ Chaque trame est délimitée ainsi, pour permettre la resynchronisation après u
 | `DOWNLOAD_PROGRAM` | PC→MCU | — | JSON du programme actuellement stocké |
 | `START` | PC→MCU | — | ACK, puis le moteur démarre indépendamment du lien |
 | `STOP` | PC→MCU | — | ACK, arrêt immédiat, toutes sorties dans un état de repos sûr défini par le programme |
-| `PAUSE` | PC→MCU | — | ACK — sémantique documentée par type de bloc (voir [06](06-moteur-de-blocs.md) §6.5) car "pauser" un timer matériel armé n'est pas anodin |
+| `PAUSE` | PC→MCU | — | ACK — suspend l'exécution en mémorisant le temps restant de chaque délai en cours, pour une reprise exacte (tranché le 2026-09-16, voir ci-dessous) |
+| `RESUME` | PC→MCU | — | **Ajoutée le 2026-09-16, absente du tableau initial** : reprend une séquence en `PAUSE`, chaque délai en cours repart avec exactement le temps qu'il lui restait |
 | `RESET` | PC→MCU | — | Réinitialise l'état d'exécution, ne touche pas au programme stocké |
 | `GET_LOG` | PC→MCU | filtre optionnel | Flux d'événements horodatés (trame binaire, §4.3), voir [12](#) mode debug |
 
 Chaque commande de contrôle reçoit un ACK/NACK explicite avec code d'erreur — jamais de timeout silencieux côté GUI.
+
+### Décisions du 2026-09-16 (tranchées, plus ouvertes)
+
+- **État sûr au STOP** : configurable par bloc de sortie à état persistant (VANNE/LASER/SOLÉNOÏDE/SORTIE NUMÉRIQUE — pas les impulsions, qui reviennent seules au repos), via un paramètre `safeState` (défaut `off`, dé-énergisé — convention de sécurité électrique de [03](03-architecture-materielle.md) §3.4). Implémenté dans `firmware/protocol/src/tf_program_compiler.c` (table canal→état sûr construite à la compilation) et `firmware/engine/src/scheduler.c` (`scheduler_stop_all` l'applique). Si deux blocs déclarent un état sûr différent pour le même canal, le dernier traité dans l'ordre du tableau `nodes` du programme l'emporte — limite documentée, pas un cas géré finement.
+- **PAUSE/RESUME** : "suspendre et reprendre pile où ça s'était arrêté" pour un délai en cours (le temps restant est préservé exactement, voir `scheduler_pause`/`scheduler_resume`). Un événement d'entrée (photogate, etc.) survenant pendant une pause est **manqué, pas mis en file** — plus simple à implémenter, documenté comme limite distincte du cas des délais.
 
 ## 4.5 Versionnement et négociation
 

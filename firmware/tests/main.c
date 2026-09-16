@@ -8,6 +8,8 @@ void test_framing(TestResult *r);
 void test_program_compiler(TestResult *r);
 void test_commands(TestResult *r);
 void test_conditionals(TestResult *r);
+void test_safe_state(TestResult *r);
+void test_pause_resume(TestResult *r);
 
 int main(void) {
     TestResult r = {0, 0};
@@ -19,6 +21,8 @@ int main(void) {
     test_program_compiler(&r);
     test_commands(&r);
     test_conditionals(&r);
+    test_safe_state(&r);
+    test_pause_resume(&r);
 
     printf("\n%d passed, %d failed\n", r.passed, r.failed);
     return r.failed == 0 ? 0 : 1;

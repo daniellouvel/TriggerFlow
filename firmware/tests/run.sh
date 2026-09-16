@@ -21,6 +21,8 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_program_compiler.c \
     test_commands.c \
     test_conditionals.c \
+    test_safe_state.c \
+    test_pause_resume.c \
     main.c \
     -o "$OUT"
 

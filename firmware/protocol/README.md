@@ -25,9 +25,9 @@ firmware/protocol/
 | `GET_STATUS` | Oui | État courant + programme chargé ou non |
 | `UPLOAD_PROGRAM` | Oui | Compile via `tf_program_compiler`, rejette avec message d'erreur + index de nœud si invalide |
 | `START` | Oui | Échoue proprement si aucun programme n'est chargé |
-| `STOP`, `RESET` | Oui (partiel) | Libère tous les contextes d'exécution ; **ne force pas** les sorties dans un état de repos sûr — cette partie de la spec ([docs/04](../../docs/04-protocole-communication.md) §4.4) demande un état de repos par sortie qui n'est pas encore défini |
+| `STOP`, `RESET` | Oui | Libère tous les contextes d'exécution **et** force chaque canal de sortie à état persistant vers son état sûr configuré (décidé le 2026-09-16, [docs/04](../../docs/04-protocole-communication.md) §4.4 mise à jour) |
+| `PAUSE`, `RESUME` | Oui | Suspend/reprend en préservant exactement le temps restant de chaque délai en cours (`scheduler_pause`/`scheduler_resume`) ; un événement d'entrée survenant pendant la pause est manqué, pas mis en file — limite documentée. `RESUME` n'était pas dans le tableau initial de [docs/04](../../docs/04-protocole-communication.md) §4.4, ajoutée le 2026-09-16 pour que PAUSE ait un chemin de retour |
 | `GET_INPUTS`, `SET_OUTPUT` | Non | Nécessitent une vraie HAL avec de vrais canaux câblés (Phase 6) |
-| `PAUSE` | Non | Sémantique explicitement laissée ouverte dans [docs/06](../../docs/06-moteur-de-blocs.md) §6.5 |
 | `DOWNLOAD_PROGRAM` | Non | Nécessite de conserver le JSON d'origine, pas seulement l'IR compilée |
 | `GET_LOG` | Non | Nécessite le ring buffer d'événements de [docs/02](../../docs/02-architecture-logicielle.md) §2.3 |
 
@@ -39,8 +39,10 @@ Une commande non implémentée reçoit `{"ok":false,"error":"unknown or unsuppor
 
 ## Tests
 
-`firmware/tests/run.sh` compile et exécute tout (105 vérifications au total pour l'ensemble du firmware, dont ~50 pour le protocole seul) :
+`firmware/tests/run.sh` compile et exécute tout (142 vérifications au total pour l'ensemble du firmware) :
 - `test_json.c` — tokenizer JSON
 - `test_framing.c` — trame binaire, y compris le vecteur CRC16 connu et les cas de resynchronisation
 - `test_program_compiler.c` — compile les deux exemples gouttes d'eau exacts de la spec et rejoue les mêmes assertions que `test_linear_sequence.c`/`test_parallel_branches.c`, plus les cas de rejet (version invalide, type inconnu, jonction illégale, référence inconnue)
 - `test_commands.c` — séquence complète de commandes (upload → start → stop) plus un aller-retour complet à travers la trame binaire
+- `test_safe_state.c` — STOP force chaque canal vers son état sûr configuré, laisse les canaux sans état sûr déclaré intacts
+- `test_pause_resume.c` — un délai en cours pausé puis repris retombe exactement sur le temps qu'il lui restait, pas sur une durée décalée par le temps écoulé pendant la pause

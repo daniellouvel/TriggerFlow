@@ -19,6 +19,7 @@
 #define TF_MAX_CONTEXTS  16
 #define TF_MAX_NODES     32
 #define TF_MAX_OUT_EDGES 4
+#define TF_MAX_CHANNELS  32
 
 /* Sentinel for "this output port was never wired" -- distinguishes an
  * intentionally-unconnected branch (e.g. IF's "false" left unwired) from
@@ -51,9 +52,24 @@ typedef struct NodeIR {
     uint8_t  in_edge_count;
 } NodeIR;
 
+/* channel_has_safe_state/channel_safe_state (decided 2026-09-16): STOP
+ * should leave outputs "in un état de repos sûr défini par le programme"
+ * (docs/04-protocole-communication.md §4.4) rather than wherever they
+ * happened to be. Populated by the compiler (program_compiler.c) from
+ * each output block's optional "safeState" param, indexed by the same
+ * interned channel index as NodeIR.channel -- only channels that are
+ * actually driven by a level-holding output block (VALVE/LASER/SOLENOID/
+ * DIGITAL_OUTPUT) get an entry; a channel only ever read (an input, or a
+ * momentary pulse output that returns to idle on its own) has none, and
+ * scheduler_stop_all() leaves it alone. tf_compile_program() memsets the
+ * whole Graph before populating it, so a hand-built Graph (as in
+ * test_linear_sequence.c) must do the same if it will ever be passed to
+ * scheduler_stop_all(). */
 typedef struct {
     const NodeIR *nodes;
     uint16_t node_count;
+    bool channel_has_safe_state[TF_MAX_CHANNELS];
+    bool channel_safe_state[TF_MAX_CHANNELS];
 } Graph;
 
 typedef enum { CTX_FREE, CTX_RUNNING, CTX_WAITING_TIMER, CTX_WAITING_INPUT } ctx_state_t;
@@ -71,6 +87,8 @@ typedef struct Scheduler {
     ExecContext contexts[TF_MAX_CONTEXTS];
     uint8_t join_arrivals[TF_MAX_NODES];
     uint16_t loop_counters[TF_MAX_NODES]; /* per-node iteration count for counting_gate blocks */
+    bool paused;             /* PAUSE/RESUME, decided 2026-09-16 */
+    uint32_t paused_at_tick;
 } Scheduler;
 
 void scheduler_init(Scheduler *s, const Graph *g);
@@ -97,12 +115,24 @@ int scheduler_active_context_count(const Scheduler *s);
  * node->repeat_count. */
 uint16_t scheduler_bump_counter(Scheduler *s, uint16_t node_index);
 
-/* Immediately frees every execution context (STOP/RESET command,
- * docs/04-protocole-communication.md §4.4). Does NOT force any output to
- * a safe state -- docs/04 says STOP should leave outputs in "un état de
- * repos sûr défini par le programme", which needs a per-program safe-state
- * spec this engine doesn't have yet. Flagged here rather than silently
- * assumed. */
+/* Immediately frees every execution context and clears `paused`
+ * (STOP/RESET command, docs/04-protocole-communication.md §4.4), then
+ * writes graph->channel_safe_state to every channel that has
+ * channel_has_safe_state set (decided 2026-09-16 -- see Graph's doc
+ * comment). A channel with no declared safe state is left exactly as it
+ * was. */
 void scheduler_stop_all(Scheduler *s);
+
+/* PAUSE/RESUME (decided 2026-09-16: "suspendre et reprendre pile où ça
+ * s'était arrêté"). scheduler_pause() just records `now_ticks`; while
+ * paused, scheduler_on_timer_tick()/scheduler_on_input_event() are no-ops
+ * (a real hardware event arriving during a pause is missed, not queued --
+ * a deliberately simpler behavior than the timer case, see block_registry.c
+ * if that turns out not to be good enough). scheduler_resume() shifts
+ * every CTX_WAITING_TIMER context's wait_until_tick forward by the
+ * elapsed pause duration, so the remaining wait is preserved exactly
+ * rather than the timer firing immediately or drifting. */
+void scheduler_pause(Scheduler *s, uint32_t now_ticks);
+void scheduler_resume(Scheduler *s, uint32_t now_ticks);
 
 #endif /* TF_SCHEDULER_H */

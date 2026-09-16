@@ -4,6 +4,7 @@
 #include "hal_mock.h"
 #include "test_util.h"
 #include <stdio.h>
+#include <string.h>
 
 /*
  * The two-valve example (spec §4, second version / docs/08-synchronisation.md
@@ -25,6 +26,7 @@
 static NodeIR nodes[10];
 
 static void build_graph(Graph *g) {
+    memset(g, 0, sizeof(*g)); /* Graph now carries channel safe-state arrays too */
     nodes[0] = (NodeIR){ .descriptor = block_registry_find("START"),
                           .out_edges = {1, 2}, .out_edge_count = 2 };
     nodes[1] = (NodeIR){ .descriptor = block_registry_find("VALVE"),

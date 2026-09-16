@@ -66,6 +66,30 @@ const channel = (key = "channel", labelKey = "field.channel"): ParamField => ({
   kind: "channel",
 });
 
+const stateField = (): ParamField => ({
+  key: "state",
+  labelKey: "field.state",
+  kind: "select",
+  options: [
+    { value: "on", labelKey: "field.state.on" },
+    { value: "off", labelKey: "field.state.off" },
+  ],
+});
+
+/** État forcé au STOP/RESET (docs 2026-09-16, docs/04-protocole-communication.md
+ * §4.4) -- uniquement pour les sorties qui maintiennent un niveau (pas les
+ * impulsions, qui reviennent seules au repos). Défaut "off" (dé-énergisé),
+ * convention de sécurité électrique de docs/03 §3.4. */
+const safeStateField = (): ParamField => ({
+  key: "safeState",
+  labelKey: "field.safe_state",
+  kind: "select",
+  options: [
+    { value: "off", labelKey: "field.safe_state.off" },
+    { value: "on", labelKey: "field.safe_state.on" },
+  ],
+});
+
 /** Jetons canoniques (docs 2026-09-16) : miroir exact de
  * firmware/protocol/src/tf_program_compiler.c's operator mapping. */
 const COMPARE_OPERATORS = [
@@ -107,16 +131,16 @@ export const BLOCKS: BlockDescriptor[] = [
   { typeName: "SENSOR", category: "input", labelKey: "block.SENSOR", ins: 1, outs: 1, defaultParams: { channel: "IN 2" }, fields: [channel()] },
 
   // ---- Sortie ----
-  { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on" }, fields: [channel(), { key: "state", labelKey: "field.state", kind: "select", options: [{ value: "on", labelKey: "field.state.on" }, { value: "off", labelKey: "field.state.off" }] }] },
+  { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
   { typeName: "PULSE_OUTPUT", category: "output", labelKey: "block.PULSE_OUTPUT", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
   { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", duty: 50, freq: 1000 }, fields: [channel(), { key: "duty", labelKey: "field.duty", kind: "text" }, { key: "freq", labelKey: "field.freq", kind: "text" }] },
 
   // ---- Spécialisé ----
-  { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on" }, fields: [channel(), { key: "state", labelKey: "field.state", kind: "select", options: [{ value: "on", labelKey: "field.state.on" }, { value: "off", labelKey: "field.state.off" }] }] },
+  { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
   { typeName: "FLASH_TRIGGER", category: "special", labelKey: "block.FLASH_TRIGGER", ins: 1, outs: 1, defaultParams: { channel: "OUT 5", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
   { typeName: "CAMERA_TRIGGER", category: "special", labelKey: "block.CAMERA_TRIGGER", ins: 1, outs: 1, defaultParams: { channel: "OUT 6", duration: 5, unit: "ms" }, fields: [channel(), duration("duration", "field.duration")] },
-  { typeName: "LASER", category: "special", labelKey: "block.LASER", ins: 1, outs: 1, defaultParams: { channel: "OUT 7", state: "on" }, fields: [channel(), { key: "state", labelKey: "field.state", kind: "select", options: [{ value: "on", labelKey: "field.state.on" }, { value: "off", labelKey: "field.state.off" }] }] },
-  { typeName: "SOLENOID", category: "special", labelKey: "block.SOLENOID", ins: 1, outs: 1, defaultParams: { channel: "OUT 2", state: "on" }, fields: [channel(), { key: "state", labelKey: "field.state", kind: "select", options: [{ value: "on", labelKey: "field.state.on" }, { value: "off", labelKey: "field.state.off" }] }] },
+  { typeName: "LASER", category: "special", labelKey: "block.LASER", ins: 1, outs: 1, defaultParams: { channel: "OUT 7", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
+  { typeName: "SOLENOID", category: "special", labelKey: "block.SOLENOID", ins: 1, outs: 1, defaultParams: { channel: "OUT 2", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
   { typeName: "STROBE", category: "special", labelKey: "block.STROBE", ins: 1, outs: 1, defaultParams: { channel: "OUT 8", duration: 50, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
 ];
 

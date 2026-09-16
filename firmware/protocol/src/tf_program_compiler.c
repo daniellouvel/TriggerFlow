@@ -51,6 +51,10 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
     static tf_channel_entry_t channels[TF_COMPILE_MAX_CHANNELS];
     int channel_count = 0;
 
+    /* Graph carries the channel safe-state tables (decided 2026-09-16);
+     * clear them (and the rest) before populating below. */
+    memset(out_graph, 0, sizeof(*out_graph));
+
     int n = tf_json_parse(js, len, toks, TF_COMPILE_MAX_TOKENS);
     if (n < 0 || toks[0].type != TF_JSON_OBJECT) {
         return error_result(TF_COMPILE_BAD_JSON, -1, "malformed JSON, too many tokens, or root is not an object");
@@ -137,6 +141,26 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 char state_buf[8];
                 tf_json_string(js, &toks[state_idx], state_buf, sizeof(state_buf));
                 node.out_state = (strcmp(state_buf, "on") == 0) ? 1 : 0;
+            }
+
+            /* STOP/RESET safe state (decided 2026-09-16, docs/04 §4.4):
+             * only meaningful for level-holding outputs -- a momentary
+             * pulse (FLASH_TRIGGER etc.) already returns to idle on its
+             * own once the autonomous peripheral finishes. Defaults to
+             * "off" (de-energized) when the param is absent, matching the
+             * electrical-safety convention in docs/03 §3.4. */
+            bool is_level_output = strcmp(type_buf, "VALVE") == 0 || strcmp(type_buf, "LASER") == 0 ||
+                                   strcmp(type_buf, "SOLENOID") == 0 || strcmp(type_buf, "DIGITAL_OUTPUT") == 0;
+            if (is_level_output && channel_idx >= 0) {
+                bool safe_on = false;
+                int safe_idx = tf_json_object_get(js, toks, params_idx, "safeState");
+                if (safe_idx >= 0) {
+                    char safe_buf[8];
+                    tf_json_string(js, &toks[safe_idx], safe_buf, sizeof(safe_buf));
+                    safe_on = strcmp(safe_buf, "on") == 0;
+                }
+                out_graph->channel_has_safe_state[node.channel] = true;
+                out_graph->channel_safe_state[node.channel] = safe_on;
             }
 
             /* AND/OR's second operand channel. */

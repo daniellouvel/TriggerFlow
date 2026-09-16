@@ -1,5 +1,6 @@
 #include "tf_commands.h"
 #include "tf_json.h"
+#include "hal.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -45,8 +46,10 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
     }
 
     if (strcmp(cmd, "GET_STATUS") == 0) {
-        const char *state_name =
-            dev->state == TF_ENGINE_RUNNING ? "RUNNING" : (dev->state == TF_ENGINE_ERROR ? "ERROR" : "IDLE");
+        const char *state_name = "IDLE";
+        if (dev->state == TF_ENGINE_RUNNING) state_name = "RUNNING";
+        else if (dev->state == TF_ENGINE_PAUSED) state_name = "PAUSED";
+        else if (dev->state == TF_ENGINE_ERROR) state_name = "ERROR";
         char buf[128];
         snprintf(buf, sizeof(buf), "{\"ok\":true,\"state\":\"%s\",\"program_loaded\":%s}",
                  state_name, dev->program_loaded ? "true" : "false");
@@ -87,8 +90,26 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
     }
 
     if (strcmp(cmd, "STOP") == 0 || strcmp(cmd, "RESET") == 0) {
-        scheduler_stop_all(&dev->scheduler);
+        scheduler_stop_all(&dev->scheduler); /* also writes each channel's safe state, see scheduler.c */
         dev->state = TF_ENGINE_IDLE;
+        return respond(out_json, out_cap, "{\"ok\":true}");
+    }
+
+    if (strcmp(cmd, "PAUSE") == 0) {
+        if (dev->state != TF_ENGINE_RUNNING) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"not running\"}");
+        }
+        scheduler_pause(&dev->scheduler, hal_now_ticks());
+        dev->state = TF_ENGINE_PAUSED;
+        return respond(out_json, out_cap, "{\"ok\":true}");
+    }
+
+    if (strcmp(cmd, "RESUME") == 0) {
+        if (dev->state != TF_ENGINE_PAUSED) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"not paused\"}");
+        }
+        scheduler_resume(&dev->scheduler, hal_now_ticks());
+        dev->state = TF_ENGINE_RUNNING;
         return respond(out_json, out_cap, "{\"ok\":true}");
     }
 
