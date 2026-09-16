@@ -34,6 +34,12 @@
  *     yet (adc_cali_* exists in ESP-IDF but isn't wired up -- deferred,
  *     matches docs/07 §7.6's own note that calibration is a later
  *     implementation detail).
+ *   - hal_pwm_write() (added 2026-09-17): MCPWM (§7.4) -- one timer +
+ *     operator + comparator + generator per PWM channel, HIGH on
+ *     timer-empty then LOW on compare-match. Capped at 6 concurrent
+ *     channels (2 MCPWM groups x 3 operators each, real hardware limit
+ *     per §7.4, not a made-up one); a 7th concurrent channel silently
+ *     no-ops, same failure mode as hal_analog_read() on a non-ADC pin.
  *
  * Known, real simplification carried over from not having hardware to
  * test against: hal_esp32s3_arm_alarm()'s callback runs in ISR context

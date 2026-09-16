@@ -11,6 +11,7 @@ void test_conditionals(TestResult *r);
 void test_safe_state(TestResult *r);
 void test_pause_resume(TestResult *r);
 void test_io_and_log(TestResult *r);
+void test_pwm(TestResult *r);
 
 int main(void) {
     TestResult r = {0, 0};
@@ -25,6 +26,7 @@ int main(void) {
     test_safe_state(&r);
     test_pause_resume(&r);
     test_io_and_log(&r);
+    test_pwm(&r);
 
     printf("\n%d passed, %d failed\n", r.passed, r.failed);
     return r.failed == 0 ? 0 : 1;

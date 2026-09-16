@@ -149,8 +149,10 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
              * own once the autonomous peripheral finishes. Defaults to
              * "off" (de-energized) when the param is absent, matching the
              * electrical-safety convention in docs/03 §3.4. */
+            bool is_pwm_output = strcmp(type_buf, "PWM") == 0;
             bool is_level_output = strcmp(type_buf, "VALVE") == 0 || strcmp(type_buf, "LASER") == 0 ||
-                                   strcmp(type_buf, "SOLENOID") == 0 || strcmp(type_buf, "DIGITAL_OUTPUT") == 0;
+                                   strcmp(type_buf, "SOLENOID") == 0 || strcmp(type_buf, "DIGITAL_OUTPUT") == 0 ||
+                                   is_pwm_output; /* PWM added 2026-09-17: a continuous carrier, not a one-shot pulse */
             if (is_level_output && channel_idx >= 0) {
                 bool safe_on = false;
                 int safe_idx = tf_json_object_get(js, toks, params_idx, "safeState");
@@ -161,6 +163,18 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 }
                 out_graph->channel_has_safe_state[node.channel] = true;
                 out_graph->channel_safe_state[node.channel] = safe_on;
+            }
+            if (is_pwm_output && channel_idx >= 0) {
+                out_graph->channel_is_pwm[node.channel] = true;
+
+                int duty_idx = tf_json_object_get(js, toks, params_idx, "duty");
+                if (duty_idx >= 0) {
+                    node.pwm_duty_pct = (uint16_t)tf_json_number(js, &toks[duty_idx]);
+                }
+                int freq_idx = tf_json_object_get(js, toks, params_idx, "freq");
+                if (freq_idx >= 0) {
+                    node.pwm_freq_hz = (uint32_t)tf_json_number(js, &toks[freq_idx]);
+                }
             }
 
             /* GET_INPUTS/SET_OUTPUT/GET_LOG bookkeeping (decided

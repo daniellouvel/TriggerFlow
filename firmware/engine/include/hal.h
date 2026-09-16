@@ -45,4 +45,13 @@ uint16_t hal_analog_read(uint16_t channel);
  * scheduler's point of view the action is already done once armed. */
 void hal_pulse_output(uint16_t channel, uint32_t width_ticks);
 
+/* Continuous PWM carrier (MCPWM on ESP32-S3, docs/07-timing-esp32s3.md
+ * §7.4) -- unlike hal_pulse_output(), this is not a one-shot: the signal
+ * keeps oscillating at `freq_hz`/`duty_pct` until called again with
+ * `on = false`. Decided 2026-09-17: PWM behaves like a level-holding
+ * output (DIGITAL_OUTPUT/VALVE), not a momentary pulse, since a PWM
+ * carrier is inherently continuous. `duty_pct` and `freq_hz` are ignored
+ * when `on` is false. */
+void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz);
+
 #endif /* TF_HAL_H */

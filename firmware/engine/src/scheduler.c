@@ -160,7 +160,15 @@ void scheduler_stop_all(Scheduler *s) {
 
     if (s->graph != NULL) {
         for (int ch = 0; ch < TF_MAX_CHANNELS; ch++) {
-            if (s->graph->channel_has_safe_state[ch]) {
+            if (!s->graph->channel_has_safe_state[ch]) continue;
+            if (s->graph->channel_is_pwm[ch]) {
+                /* No duty/freq to recall for a PWM safe state -- fine for
+                 * the recommended/default "off" (duty/freq irrelevant
+                 * when off); a program declaring safeState "on" for a PWM
+                 * channel gets a degenerate on-at-0%/0Hz, an accepted
+                 * limitation rather than a reason to store more state. */
+                hal_pwm_write((uint16_t)ch, s->graph->channel_safe_state[ch], 0, 0);
+            } else {
                 hal_digital_write((uint16_t)ch, s->graph->channel_safe_state[ch]);
             }
         }

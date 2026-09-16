@@ -7,6 +7,9 @@ static bool g_outputs[TF_MOCK_MAX_CHANNELS];
 static uint16_t g_analog[TF_MOCK_MAX_CHANNELS];
 static MockPulseEvent g_pulses[TF_MOCK_MAX_PULSES];
 static int g_pulse_count;
+static bool g_pwm_on[TF_MOCK_MAX_CHANNELS];
+static uint16_t g_pwm_duty[TF_MOCK_MAX_CHANNELS];
+static uint32_t g_pwm_freq[TF_MOCK_MAX_CHANNELS];
 
 void mock_hal_reset(void) {
     g_now_ticks = 0;
@@ -14,6 +17,9 @@ void mock_hal_reset(void) {
     memset(g_analog, 0, sizeof(g_analog));
     memset(g_pulses, 0, sizeof(g_pulses));
     g_pulse_count = 0;
+    memset(g_pwm_on, 0, sizeof(g_pwm_on));
+    memset(g_pwm_duty, 0, sizeof(g_pwm_duty));
+    memset(g_pwm_freq, 0, sizeof(g_pwm_freq));
 }
 
 void mock_hal_set_analog(uint16_t channel, uint16_t value) {
@@ -34,6 +40,18 @@ int mock_hal_pulse_count(void) {
 
 const MockPulseEvent *mock_hal_pulse(int index) {
     return &g_pulses[index];
+}
+
+bool mock_hal_pwm_on(uint16_t channel) {
+    return g_pwm_on[channel];
+}
+
+uint16_t mock_hal_pwm_duty(uint16_t channel) {
+    return g_pwm_duty[channel];
+}
+
+uint32_t mock_hal_pwm_freq(uint16_t channel) {
+    return g_pwm_freq[channel];
 }
 
 /* ---- hal.h implementation backed by the state above ---- */
@@ -60,5 +78,13 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
         g_pulses[g_pulse_count].width_ticks = width_ticks;
         g_pulses[g_pulse_count].issued_at_tick = g_now_ticks;
         g_pulse_count++;
+    }
+}
+
+void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz) {
+    g_pwm_on[channel] = on;
+    if (on) {
+        g_pwm_duty[channel] = duty_pct;
+        g_pwm_freq[channel] = freq_hz;
     }
 }

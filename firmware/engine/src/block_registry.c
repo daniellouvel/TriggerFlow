@@ -59,6 +59,18 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
     return EXEC_CONTINUE;
 }
 
+/* PWM: a continuous carrier, not a one-shot pulse (decided 2026-09-17) --
+ * behaves like exec_digital_output (level-holding, participates in STOP
+ * safe state) rather than exec_pulse_output. out_state selects on/off;
+ * duty/freq are only meaningful when on. */
+static exec_result_t exec_pwm(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
+    (void)s; (void)ctx;
+    bool on = node->out_state != 0;
+    hal_pwm_write(node->channel, on, node->pwm_duty_pct, node->pwm_freq_hz);
+    tf_log_push(TF_LOG_OUTPUT_WRITE, hal_now_ticks(), node->channel, on);
+    return EXEC_CONTINUE;
+}
+
 /* WAIT / DIGITAL_INPUT / INPUT_EDGE / TRIGGER / SENSOR / PIEZO / PHOTOGATE:
  * every "Entrée" block in docs/06-moteur-de-blocs.md §6.3 is documented as
  * "ISR GPIO ou capture matérielle, contexte en WAITING_INPUT" -- they are
@@ -152,6 +164,7 @@ static const BlockDescriptor REGISTRY[] = {
     { "VALVE",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             false, false },
     { "LASER",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             false, false },
     { "SOLENOID",        exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             false, false },
+    { "PWM",             exec_pwm,            1, 1, { "out", NULL, NULL, NULL },             false, false },
 
     { "WAIT",            exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false },
     { "PHOTOGATE",       exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false },

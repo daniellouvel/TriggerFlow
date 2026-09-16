@@ -23,6 +23,7 @@ idf_component_register(
         esp_driver_gpio
         esp_driver_gptimer
         esp_driver_rmt
+        esp_driver_mcpwm
         esp_adc
         esp_rom
         esp_tinyusb

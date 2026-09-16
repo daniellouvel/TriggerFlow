@@ -2,6 +2,7 @@
 #include "hal_esp32s3.h"
 #include "driver/gpio.h"
 #include "driver/rmt_tx.h"
+#include "driver/mcpwm_prelude.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_check.h"
 #include <string.h>
@@ -30,6 +31,17 @@ static adc_channel_t s_adc_channel[TF_ESP32S3_MAX_CHANNELS];
 static rmt_channel_handle_t s_rmt_channel[TF_ESP32S3_MAX_CHANNELS];
 static rmt_encoder_handle_t s_rmt_copy_encoder;
 
+/* 2 MCPWM groups x 3 operators/timers each (docs/07-timing-esp32s3.md
+ * §7.4) -- a real hardware ceiling on concurrent PWM channels, not a
+ * made-up one. */
+#define TF_ESP32S3_PWM_RESOLUTION_HZ 1000000 /* 1 tick = 1us, same convention as everywhere else */
+#define TF_ESP32S3_PWM_MAX_CONCURRENT 6
+static mcpwm_timer_handle_t s_pwm_timer[TF_ESP32S3_MAX_CHANNELS];
+static mcpwm_oper_handle_t s_pwm_oper[TF_ESP32S3_MAX_CHANNELS];
+static mcpwm_cmpr_handle_t s_pwm_cmpr[TF_ESP32S3_MAX_CHANNELS];
+static mcpwm_gen_handle_t s_pwm_gen[TF_ESP32S3_MAX_CHANNELS];
+static int s_pwm_configured_count;
+
 void hal_esp32s3_init(void) {
     gptimer_config_t timer_cfg = {
         .clk_src = GPTIMER_CLK_SRC_DEFAULT,
@@ -43,8 +55,10 @@ void hal_esp32s3_init(void) {
     memset(s_digital_configured, 0, sizeof(s_digital_configured));
     memset(s_adc_configured, 0, sizeof(s_adc_configured));
     memset(s_rmt_channel, 0, sizeof(s_rmt_channel));
+    memset(s_pwm_timer, 0, sizeof(s_pwm_timer));
     s_adc_unit = NULL;
     s_rmt_copy_encoder = NULL;
+    s_pwm_configured_count = 0;
 }
 
 void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, void *user_ctx) {
@@ -171,4 +185,75 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
     };
     rmt_transmit_config_t tx_cfg = { .loop_count = 0 };
     rmt_transmit(s_rmt_channel[channel], s_rmt_copy_encoder, &pulse, sizeof(pulse), &tx_cfg);
+}
+
+static void ensure_pwm_configured(uint16_t channel) {
+    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_pwm_timer[channel] != NULL) {
+        return;
+    }
+    if (s_pwm_configured_count >= TF_ESP32S3_PWM_MAX_CONCURRENT) {
+        /* Hardware only has 6 MCPWM operators total -- a program asking
+         * for a 7th concurrent PWM channel hits a real resource limit.
+         * hal_pwm_write() below silently no-ops for it, the same failure
+         * mode as an ADC read on a non-ADC-capable pin above. */
+        return;
+    }
+    int group_id = s_pwm_configured_count / 3; /* 3 operators per group */
+
+    mcpwm_timer_config_t timer_cfg = {
+        .group_id = group_id,
+        .clk_src = MCPWM_TIMER_CLK_SRC_DEFAULT,
+        .resolution_hz = TF_ESP32S3_PWM_RESOLUTION_HZ,
+        .count_mode = MCPWM_TIMER_COUNT_MODE_UP,
+        .period_ticks = TF_ESP32S3_PWM_RESOLUTION_HZ / 1000, /* placeholder 1kHz; hal_pwm_write() sets the real period before ever starting the timer */
+    };
+    ESP_ERROR_CHECK(mcpwm_new_timer(&timer_cfg, &s_pwm_timer[channel]));
+
+    mcpwm_operator_config_t oper_cfg = { .group_id = group_id };
+    ESP_ERROR_CHECK(mcpwm_new_operator(&oper_cfg, &s_pwm_oper[channel]));
+    ESP_ERROR_CHECK(mcpwm_operator_connect_timer(s_pwm_oper[channel], s_pwm_timer[channel]));
+
+    mcpwm_comparator_config_t cmpr_cfg = { .flags.update_cmp_on_tez = true };
+    ESP_ERROR_CHECK(mcpwm_new_comparator(s_pwm_oper[channel], &cmpr_cfg, &s_pwm_cmpr[channel]));
+
+    mcpwm_generator_config_t gen_cfg = { .gen_gpio_num = CHANNEL_GPIO[channel] };
+    ESP_ERROR_CHECK(mcpwm_new_generator(s_pwm_oper[channel], &gen_cfg, &s_pwm_gen[channel]));
+
+    /* HIGH when the timer crosses zero, LOW when it reaches the compare
+     * value -- the standard up-counting PWM waveform. */
+    ESP_ERROR_CHECK(mcpwm_generator_set_action_on_timer_event(
+        s_pwm_gen[channel],
+        MCPWM_GEN_TIMER_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, MCPWM_TIMER_EVENT_EMPTY, MCPWM_GEN_ACTION_HIGH)));
+    ESP_ERROR_CHECK(mcpwm_generator_set_action_on_compare_event(
+        s_pwm_gen[channel],
+        MCPWM_GEN_COMPARE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, s_pwm_cmpr[channel], MCPWM_GEN_ACTION_LOW)));
+
+    ESP_ERROR_CHECK(mcpwm_timer_enable(s_pwm_timer[channel]));
+    s_pwm_configured_count++;
+}
+
+/* Continuous carrier, not a one-shot pulse (decided 2026-09-17) -- turning
+ * off stops the timer and forces the generator low rather than just
+ * leaving it wherever the waveform happened to be mid-cycle, so "off" is
+ * always a clean, deterministic level. */
+void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz) {
+    ensure_pwm_configured(channel);
+    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_pwm_timer[channel] == NULL) {
+        return;
+    }
+    if (!on) {
+        mcpwm_timer_start_stop(s_pwm_timer[channel], MCPWM_TIMER_STOP_EMPTY);
+        mcpwm_generator_set_force_level(s_pwm_gen[channel], 0, true);
+        return;
+    }
+    uint32_t period_ticks = (freq_hz == 0) ? 0 : TF_ESP32S3_PWM_RESOLUTION_HZ / freq_hz;
+    if (period_ticks == 0) {
+        return; /* freq_hz of 0, or too high to represent at this resolution -- no-op rather than divide by zero */
+    }
+    uint16_t clamped_duty = (duty_pct > 100) ? 100 : duty_pct;
+
+    mcpwm_generator_set_force_level(s_pwm_gen[channel], -1, false); /* release any force-low left by a previous "off" */
+    mcpwm_timer_set_period(s_pwm_timer[channel], period_ticks);
+    mcpwm_comparator_set_compare_value(s_pwm_cmpr[channel], (uint32_t)(((uint64_t)period_ticks * clamped_duty) / 100));
+    mcpwm_timer_start_stop(s_pwm_timer[channel], MCPWM_TIMER_START_NO_STOP);
 }

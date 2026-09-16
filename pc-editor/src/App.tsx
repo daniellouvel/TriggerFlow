@@ -324,13 +324,26 @@ function Editor() {
     setContextMenu({ nodeId: node.id, x: event.clientX, y: event.clientY });
   }, []);
 
+  /* Tracks which (node, champ) is being actively edited so consecutive
+   * keystrokes in the same field collapse into a single undo step
+   * instead of one per keystroke -- only the value *before* the field was
+   * first touched goes on the undo stack. Reset on selection change so
+   * editing the same field again later starts a fresh group. */
+  const activeEditRef = useRef<{ nodeId: string; key: string } | null>(null);
+  useEffect(() => { activeEditRef.current = null; }, [selectedId]);
+
   const onParamChange = useCallback(
     (nodeId: string, key: string, value: string | number) => {
+      const continuingEdit = activeEditRef.current?.nodeId === nodeId && activeEditRef.current?.key === key;
+      if (!continuingEdit) {
+        commit(() => {});
+        activeEditRef.current = { nodeId, key };
+      }
       setNodes((ns) =>
         ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, params: { ...n.data.params, [key]: value } } } : n)),
       );
     },
-    [setNodes],
+    [commit, setNodes],
   );
 
   const handleExport = useCallback(() => {

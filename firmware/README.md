@@ -40,7 +40,7 @@ Aucun CMake/ESP-IDF nécessaire pour cette étape — un simple `gcc` hôte suff
 firmware/tests/run.sh
 ```
 
-(171 vérifications actuellement, sur 10 fichiers de test — moteur, tokenizer JSON, trames binaires, compilateur programme, dispatch de commandes, blocs conditionnels/boucle, état sûr au STOP, PAUSE/RESUME, GET_INPUTS/SET_OUTPUT/DOWNLOAD_PROGRAM/GET_LOG.)
+(182 vérifications actuellement, sur 11 fichiers de test — moteur, tokenizer JSON, trames binaires, compilateur programme, dispatch de commandes, blocs conditionnels/boucle, état sûr au STOP, PAUSE/RESUME, GET_INPUTS/SET_OUTPUT/DOWNLOAD_PROGRAM/GET_LOG, PWM.)
 
 ## Ce qui est couvert
 
@@ -53,11 +53,11 @@ firmware/tests/run.sh
 - `engine/tf_event_log.c` : ring buffer d'événements non bloquant (docs/02 §2.3) — écritures de sortie, impulsions, arrivées d'entrée, horodatées, poussées depuis `block_registry.c`/`scheduler.c` indépendamment du backend HAL. Vidé par `GET_LOG`.
 - `protocol/tf_commands.c` : en plus des commandes déjà listées, **GET_INPUTS** (état de chaque canal marqué "entrée" par le programme chargé, par nom), **SET_OUTPUT** (mode manuel, refusé pendant une séquence active), **DOWNLOAD_PROGRAM** (JSON exact conservé depuis l'upload), **GET_LOG** (vidage du ring buffer ci-dessus) — décidé et implémenté le 2026-09-17.
 - `tests/test_io_and_log.c` : les quatre commandes ci-dessus, y compris la comparaison octet-pour-octet du DOWNLOAD_PROGRAM avec l'upload d'origine et la vérification qu'un second GET_LOG revient vide (vidage réel, pas une relecture).
+- **PWM, ajouté le 2026-09-17** : décidé avec l'utilisateur que c'est une sortie à niveau maintenu (comme VALVE/DIGITAL_OUTPUT, champ `state` on/off, participe à l'état sûr au STOP) plutôt qu'une impulsion unique — un signal PWM oscille en continu jusqu'à extinction, contrairement à FLASH_TRIGGER. `hal_pwm_write(channel, on, duty_pct, freq_hz)` ajouté à `hal.h` ; `scheduler_stop_all` distingue maintenant un canal PWM d'un canal GPIO classique (`Graph.channel_is_pwm`) pour appeler la bonne fonction HAL au lieu de forcer un niveau GPIO qui laisserait l'oscillateur MCPWM tourner en dessous. Implémentation matérielle réelle dans `hal/esp32s3/hal_esp32s3.c` : un timer + opérateur + comparateur + générateur MCPWM par canal (`driver/mcpwm_prelude.h`), plafonné à 6 canaux simultanés (2 groupes MCPWM × 3 opérateurs, limite matérielle réelle documentée dans [docs/07](../docs/07-timing-esp32s3.md) §7.4) ; `idf.py build` réussit (binaire : 0x43300 octets, 74% de flash libre), même statut "jamais exécuté sur silicium" que le reste de `hal/esp32s3/`. `tests/test_pwm.c` couvre le mock HAL (11 vérifications).
 
 ## Ce qui n'est délibérément pas couvert
 
 - **VARIABLE** et tout bloc à fils porteurs de valeur — nécessiteraient un système de stockage nommé qui reste hors scope tant qu'aucun bloc n'en a réellement besoin (décision du 2026-09-16). Le compilateur rejette explicitement un programme qui en utilise un (`TF_COMPILE_UNKNOWN_BLOCK_TYPE`) plutôt que de deviner un comportement.
-- **PWM** — nécessiterait une nouvelle primitive HAL (MCPWM) non ajoutée pour l'instant, rien ne la consomme encore.
 - Vérification sur silicium S3 réel du portage `hal/esp32s3/` (compilation seule pour l'instant, carte de référence non encore livrée).
 - Tout chiffre de timing réel — ce moteur n'a encore tourné que sur un mock hôte à ticks logiques ; aucune mesure d'oscilloscope n'existe avant la Phase 7 ([docs/09-strategie-test-timing.md](../docs/09-strategie-test-timing.md)).
 - **GET_INPUTS/SET_OUTPUT n'ont pas de registre de canaux indépendant d'un programme** : tester une E/S avant tout envoi de programme n'est pas encore possible — voir [protocol/README.md](protocol/README.md).

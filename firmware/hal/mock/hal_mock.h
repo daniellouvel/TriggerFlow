@@ -37,4 +37,11 @@ void mock_hal_set_analog(uint16_t channel, uint16_t value);
 int mock_hal_pulse_count(void);
 const MockPulseEvent *mock_hal_pulse(int index);
 
+/* PWM state as last set by hal_pwm_write() -- duty/freq hold whatever
+ * they were last set to even after being turned off (mirrors what a real
+ * MCPWM operator register would still contain, for testability). */
+bool mock_hal_pwm_on(uint16_t channel);
+uint16_t mock_hal_pwm_duty(uint16_t channel);
+uint32_t mock_hal_pwm_freq(uint16_t channel);
+
 #endif /* TF_HAL_MOCK_H */

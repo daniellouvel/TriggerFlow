@@ -133,7 +133,7 @@ export const BLOCKS: BlockDescriptor[] = [
   // ---- Sortie ----
   { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
   { typeName: "PULSE_OUTPUT", category: "output", labelKey: "block.PULSE_OUTPUT", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
-  { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", duty: 50, freq: 1000 }, fields: [channel(), { key: "duty", labelKey: "field.duty", kind: "text" }, { key: "freq", labelKey: "field.freq", kind: "text" }] },
+  { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on", duty: 50, freq: 1000, safeState: "off" }, fields: [channel(), stateField(), { key: "duty", labelKey: "field.duty", kind: "text" }, { key: "freq", labelKey: "field.freq", kind: "text" }, safeStateField()] },
 
   // ---- Spécialisé ----
   { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, defaultParams: { channel: "OUT 1", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
