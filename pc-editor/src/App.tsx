@@ -25,6 +25,7 @@ import { BLOCK_BY_TYPE } from "./model/blocks";
 import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
 import { validateGraph } from "./model/validate";
 import { distanceToSegment } from "./model/geometry";
+import { autoLayout } from "./model/autoLayout";
 import {
   programToFlow,
   flowToProgram,
@@ -268,6 +269,12 @@ function Editor() {
     if (selectedId) deleteNode(selectedId);
   }, [selectedId, deleteNode]);
 
+  const handleAutoLayout = useCallback(() => {
+    commit(() => {
+      setNodes((ns) => autoLayout(ns, edgesRef.current));
+    });
+  }, [commit, setNodes]);
+
   const onNodeContextMenu = useCallback((event: React.MouseEvent, node: BlockNodeType) => {
     event.preventDefault();
     setSelectedId(node.id);
@@ -363,6 +370,7 @@ function Editor() {
           <button className="tool-btn" onClick={undo} title={t("action.undo")}>↶</button>
           <button className="tool-btn" onClick={redo} title={t("action.redo")}>↷</button>
           <button className="tool-btn" onClick={deleteSelected} disabled={!selectedId} title={t("action.delete")}>✕</button>
+          <button className="tool-btn" onClick={handleAutoLayout} title={t("action.auto_layout")}>▤ {t("action.auto_layout")}</button>
         </div>
         <div className="spacer" />
         {validation.unreachable.size > 0 && (

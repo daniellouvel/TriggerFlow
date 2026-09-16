@@ -73,6 +73,7 @@ export const fr: Record<string, string> = {
   "panel.properties.node_id": "Nœud",
 
   "action.add_branch": "Ajouter une branche parallèle",
+  "action.auto_layout": "Ranger",
   "action.delete": "Supprimer",
   "action.duplicate": "Dupliquer",
   "action.export": "Exporter le programme",
