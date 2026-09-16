@@ -1,0 +1,55 @@
+import type { ProgramFile } from "../model/program";
+import { encodeFrame, decodeFrame, FrameType, type DecodeResult } from "./framing";
+
+/**
+ * Command envelopes matching docs/04-protocole-communication.md §4.4 and
+ * the firmware dispatcher (firmware/protocol/src/tf_commands.c): a JSON
+ * object with a "cmd" field, wrapped in a TF_FRAME_JSON frame.
+ */
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+function jsonFrame(obj: unknown): Uint8Array {
+  return encodeFrame(FrameType.JSON, encoder.encode(JSON.stringify(obj)));
+}
+
+export function connectFrame(): Uint8Array {
+  return jsonFrame({ cmd: "CONNECT" });
+}
+
+export function getInfoFrame(): Uint8Array {
+  return jsonFrame({ cmd: "GET_INFO" });
+}
+
+export function getStatusFrame(): Uint8Array {
+  return jsonFrame({ cmd: "GET_STATUS" });
+}
+
+export function uploadProgramFrame(program: ProgramFile): Uint8Array {
+  return jsonFrame({ cmd: "UPLOAD_PROGRAM", program });
+}
+
+export function startFrame(): Uint8Array {
+  return jsonFrame({ cmd: "START" });
+}
+
+export function stopFrame(): Uint8Array {
+  return jsonFrame({ cmd: "STOP" });
+}
+
+export function resetFrame(): Uint8Array {
+  return jsonFrame({ cmd: "RESET" });
+}
+
+/** Decodes one response frame's JSON payload. Throws if the frame isn't a
+ * complete, valid TF_FRAME_JSON/ACK frame -- callers on a real transport
+ * should buffer bytes until decodeFrame() stops returning "incomplete"
+ * before calling this. */
+export function decodeResponse(bytes: Uint8Array): { ok: boolean; [key: string]: unknown } {
+  const result: DecodeResult = decodeFrame(bytes);
+  if (!result.ok) {
+    throw new Error(`invalid response frame: ${result.reason}`);
+  }
+  return JSON.parse(decoder.decode(result.payload));
+}

@@ -73,4 +73,12 @@ void scheduler_on_input_event(Scheduler *s, uint16_t channel);
 /* Introspection helpers for tests/debug -- not part of the hot path. */
 int scheduler_active_context_count(const Scheduler *s);
 
+/* Immediately frees every execution context (STOP/RESET command,
+ * docs/04-protocole-communication.md §4.4). Does NOT force any output to
+ * a safe state -- docs/04 says STOP should leave outputs in "un état de
+ * repos sûr défini par le programme", which needs a per-program safe-state
+ * spec this engine doesn't have yet. Flagged here rather than silently
+ * assumed. */
+void scheduler_stop_all(Scheduler *s);
+
 #endif /* TF_SCHEDULER_H */

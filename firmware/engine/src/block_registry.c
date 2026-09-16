@@ -4,11 +4,20 @@
 #include <string.h>
 
 /*
- * Executors for the block types exercised by the water-drop examples in
- * docs/04-protocole-communication.md's sibling doc, 03-architecture-materielle.md
- * §4 (the two-valve sequence). This is a starting subset of the full
- * catalogue in the original spec (§3) -- add more BlockDescriptor entries
- * below as new block types are implemented; nothing else needs to change.
+ * Executors for the block types this engine currently compiles and runs.
+ *
+ * Scope note (2026-09-16): every entry below is a direct application of a
+ * mapping already decided in the Phase 1 docs -- docs/03-architecture-materielle.md
+ * §3.3 (which specialized block reuses which generic executor) and
+ * docs/06-moteur-de-blocs.md §6.3 (which category behaves as a timer-wait
+ * vs an input-wait vs a plain output write). Nothing here invents new
+ * control-flow semantics.
+ *
+ * Deliberately NOT implemented yet, because they need semantics that
+ * aren't decided (a value-carrying wire model, variable storage, loop/
+ * iteration bookkeeping): LOOP, COUNTER, VARIABLE, IF, COMPARE, AND, OR,
+ * NOT, ANALOG_INPUT, PWM. program_compiler.c rejects a program that uses
+ * one of these with a clear error rather than guessing at behavior.
  */
 
 static exec_result_t exec_start(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
@@ -21,37 +30,39 @@ static exec_result_t exec_end(Scheduler *s, ExecContext *ctx, const NodeIR *node
     return EXEC_HALT;
 }
 
-/* DELAY / TIMER: arms nothing itself in this scaffold (a real ESP32 build
- * would arm a GPTimer alarm here, docs/07-timing-esp32s3.md §7.2) but the
- * scheduling contract is identical either way -- set an absolute wake tick
- * computed from a single hal_now_ticks() read, then park. */
+/* DELAY / TIMER / PULSE / TIMEOUT: all four are grouped under "Temporel"
+ * in docs/06-moteur-de-blocs.md §6.3 and share the same scheduling
+ * contract -- read the clock once, park until that absolute tick.
+ * PULSE and TIMEOUT are aliased here rather than given a distinct executor
+ * (a real TIMEOUT that races another branch, in particular, is a real
+ * feature gap -- see the docs). */
 static exec_result_t exec_delay(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s;
     ctx->wait_until_tick = hal_now_ticks() + node->duration_ticks;
     return EXEC_WAIT_TIMER;
 }
 
-/* Generic digital output. VALVE/LASER/SOLENOID param out_state selects
- * ON/OFF -- docs/03-architecture-materielle.md §3.3: these are all the same
- * executor underneath, distinguished only by channel + out_state. */
+/* Generic digital output. VALVE/LASER/SOLENOID select ON/OFF via
+ * out_state -- docs/03-architecture-materielle.md §3.3. */
 static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s; (void)ctx;
     hal_digital_write(node->channel, node->out_state != 0);
     return EXEC_CONTINUE;
 }
 
-/* WAIT_INPUT / PHOTOGATE: parks until scheduler_on_input_event() reports
- * node->channel (the real firmware wires this to a GPIO ISR or an MCPWM
- * capture callback, docs/07-timing-esp32s3.md §7.4/§7.5). */
+/* WAIT / DIGITAL_INPUT / INPUT_EDGE / TRIGGER / SENSOR / PIEZO / PHOTOGATE:
+ * every "Entrée" block in docs/06-moteur-de-blocs.md §6.3 is documented as
+ * "ISR GPIO ou capture matérielle, contexte en WAITING_INPUT" -- they are
+ * all the same wait-for-this-channel's-event behavior underneath. */
 static exec_result_t exec_wait_input(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s;
     ctx->waiting_channel = node->channel;
     return EXEC_WAIT_INPUT;
 }
 
-/* FLASH_TRIGGER / PULSE OUTPUT: hands the whole pulse to an autonomous
- * peripheral and returns immediately -- see the "arm and forget" note in
- * hal.h and docs/06-moteur-de-blocs.md §6.2. */
+/* FLASH_TRIGGER / PULSE_OUTPUT / STROBE / CAMERA_TRIGGER: hands the whole
+ * pulse to an autonomous peripheral and returns immediately -- the "arm
+ * and forget" pattern from hal.h and docs/06-moteur-de-blocs.md §6.2. */
 static exec_result_t exec_pulse_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s; (void)ctx;
     hal_pulse_output(node->channel, node->duration_ticks);
@@ -59,16 +70,32 @@ static exec_result_t exec_pulse_output(Scheduler *s, ExecContext *ctx, const Nod
 }
 
 static const BlockDescriptor REGISTRY[] = {
-    { "START",          exec_start },
-    { "END",            exec_end },
-    { "DELAY",          exec_delay },
-    { "TIMER",          exec_delay },
-    { "DIGITAL_OUTPUT",  exec_digital_output },
-    { "VALVE",          exec_digital_output },
-    { "WAIT_INPUT",      exec_wait_input },
-    { "PHOTOGATE",      exec_wait_input },
-    { "PULSE_OUTPUT",    exec_pulse_output },
-    { "FLASH_TRIGGER",  exec_pulse_output },
+    { "START",           exec_start,          0, 1, { "out", NULL, NULL, NULL }, false },
+    { "END",             exec_end,            1, 0, { NULL, NULL, NULL, NULL },  false },
+    { "STOP",            exec_end,            1, 0, { NULL, NULL, NULL, NULL },  false },
+
+    { "DELAY",           exec_delay,          1, 1, { "out", NULL, NULL, NULL }, false },
+    { "TIMER",           exec_delay,          1, 1, { "out", NULL, NULL, NULL }, false },
+    { "PULSE",           exec_delay,          1, 1, { "out", NULL, NULL, NULL }, false },
+    { "TIMEOUT",         exec_delay,          1, 1, { "out", NULL, NULL, NULL }, false },
+
+    { "DIGITAL_OUTPUT",  exec_digital_output, 1, 1, { "out", NULL, NULL, NULL }, false },
+    { "VALVE",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL }, false },
+    { "LASER",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL }, false },
+    { "SOLENOID",        exec_digital_output, 1, 1, { "out", NULL, NULL, NULL }, false },
+
+    { "WAIT",            exec_wait_input,     1, 1, { "out", NULL, NULL, NULL }, true  },
+    { "PHOTOGATE",       exec_wait_input,     1, 1, { "out", NULL, NULL, NULL }, true  },
+    { "DIGITAL_INPUT",   exec_wait_input,     1, 1, { "out", NULL, NULL, NULL }, false },
+    { "INPUT_EDGE",      exec_wait_input,     1, 1, { "out", NULL, NULL, NULL }, false },
+    { "TRIGGER",         exec_wait_input,     1, 1, { "out", NULL, NULL, NULL }, false },
+    { "SENSOR",          exec_wait_input,     1, 1, { "out", NULL, NULL, NULL }, false },
+    { "PIEZO",           exec_wait_input,     1, 1, { "out", NULL, NULL, NULL }, false },
+
+    { "PULSE_OUTPUT",    exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL }, false },
+    { "FLASH_TRIGGER",   exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL }, false },
+    { "STROBE",          exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL }, false },
+    { "CAMERA_TRIGGER",  exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL }, false },
 };
 
 #define REGISTRY_COUNT (sizeof(REGISTRY) / sizeof(REGISTRY[0]))

@@ -1,0 +1,54 @@
+#ifndef TF_PROGRAM_COMPILER_H
+#define TF_PROGRAM_COMPILER_H
+
+#include "tf_json.h"
+#include "scheduler.h"
+#include <stdint.h>
+
+/*
+ * JSON program (docs/05-format-programme.md) -> executable IR
+ * (docs/05 §5.4, docs/06-moteur-de-blocs.md §6.1: "le GUI ne manipule et
+ * ne sauvegarde que le JSON [...] l'IR est un détail d'implémentation du
+ * moteur ESP32"). This is that compilation step.
+ *
+ * Bounds: TF_COMPILE_MAX_NODES/TF_COMPILE_MAX_CHANNELS are this build's
+ * limits on program complexity, independent of whatever `max_nodes` the
+ * caller passes for output storage (docs/05 §5.4: "rejeter l'upload avec
+ * une erreur explicite si une limite structurelle est dépassée [...]
+ * plutôt que de tronquer silencieusement").
+ *
+ * Not reentrant: tf_compile_program keeps its working tables in static
+ * storage to avoid stack/heap use for a moderately large token buffer.
+ * Fine for its actual use (one UPLOAD_PROGRAM command processed at a
+ * time, docs/04 §4.2), not fine to call concurrently from two contexts.
+ */
+
+#define TF_COMPILE_MAX_NODES 64
+#define TF_COMPILE_MAX_CHANNELS 32
+
+typedef enum {
+    TF_COMPILE_OK = 0,
+    TF_COMPILE_BAD_JSON,
+    TF_COMPILE_UNSUPPORTED_VERSION,
+    TF_COMPILE_TOO_MANY_NODES,
+    TF_COMPILE_TOO_MANY_CHANNELS,
+    TF_COMPILE_TOO_MANY_OUT_EDGES,
+    TF_COMPILE_UNKNOWN_BLOCK_TYPE,
+    TF_COMPILE_UNKNOWN_PORT,
+    TF_COMPILE_NODE_ID_NOT_FOUND,
+    TF_COMPILE_DUPLICATE_NODE_ID,
+    TF_COMPILE_ILLEGAL_JOIN,
+    TF_COMPILE_NO_START_NODE
+} tf_compile_status_t;
+
+typedef struct {
+    tf_compile_status_t status;
+    int node_index; /* -1 if not applicable; else the compiled node index involved */
+    char message[96];
+} tf_compile_result_t;
+
+tf_compile_result_t tf_compile_program(const char *js, size_t len,
+                                        NodeIR *out_nodes, uint16_t max_nodes,
+                                        Graph *out_graph, uint16_t *start_node_index);
+
+#endif /* TF_PROGRAM_COMPILER_H */

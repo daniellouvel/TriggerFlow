@@ -1,0 +1,224 @@
+#include "tf_program_compiler.h"
+#include "block.h"
+#include <string.h>
+#include <stdlib.h>
+
+#define TF_COMPILE_MAX_TOKENS 1024
+
+typedef struct {
+    char name[24];
+} tf_channel_entry_t;
+
+static int intern_channel(tf_channel_entry_t *table, int *count, int max, const char *name) {
+    for (int i = 0; i < *count; i++) {
+        if (strcmp(table[i].name, name) == 0) return i;
+    }
+    if (*count >= max) return -1;
+    strncpy(table[*count].name, name, sizeof(table[*count].name) - 1);
+    table[*count].name[sizeof(table[*count].name) - 1] = '\0';
+    return (*count)++;
+}
+
+static int find_node_index(const int *json_ids, int node_count, int json_id) {
+    for (int i = 0; i < node_count; i++) {
+        if (json_ids[i] == json_id) return i;
+    }
+    return -1;
+}
+
+static tf_compile_result_t error_result(tf_compile_status_t status, int node_index, const char *msg) {
+    tf_compile_result_t res;
+    res.status = status;
+    res.node_index = node_index;
+    strncpy(res.message, msg, sizeof(res.message) - 1);
+    res.message[sizeof(res.message) - 1] = '\0';
+    return res;
+}
+
+static tf_compile_result_t ok_result(void) {
+    tf_compile_result_t res;
+    res.status = TF_COMPILE_OK;
+    res.node_index = -1;
+    res.message[0] = '\0';
+    return res;
+}
+
+tf_compile_result_t tf_compile_program(const char *js, size_t len,
+                                        NodeIR *out_nodes, uint16_t max_nodes,
+                                        Graph *out_graph, uint16_t *start_node_index) {
+    static tf_json_token_t toks[TF_COMPILE_MAX_TOKENS];
+    static int json_ids[TF_COMPILE_MAX_NODES];
+    static tf_channel_entry_t channels[TF_COMPILE_MAX_CHANNELS];
+    int channel_count = 0;
+
+    int n = tf_json_parse(js, len, toks, TF_COMPILE_MAX_TOKENS);
+    if (n < 0 || toks[0].type != TF_JSON_OBJECT) {
+        return error_result(TF_COMPILE_BAD_JSON, -1, "malformed JSON, too many tokens, or root is not an object");
+    }
+
+    int version_idx = tf_json_object_get(js, toks, 0, "version");
+    if (version_idx < 0 || (int)tf_json_number(js, &toks[version_idx]) != 1) {
+        return error_result(TF_COMPILE_UNSUPPORTED_VERSION, -1, "unsupported or missing program \"version\"");
+    }
+
+    int nodes_idx = tf_json_object_get(js, toks, 0, "nodes");
+    if (nodes_idx < 0 || toks[nodes_idx].type != TF_JSON_ARRAY) {
+        return error_result(TF_COMPILE_BAD_JSON, -1, "missing \"nodes\" array");
+    }
+    int node_count = toks[nodes_idx].size;
+    if (node_count > max_nodes || node_count > TF_COMPILE_MAX_NODES) {
+        return error_result(TF_COMPILE_TOO_MANY_NODES, -1, "program has more nodes than this build supports");
+    }
+
+    int cursor = nodes_idx + 1;
+    for (int i = 0; i < node_count; i++) {
+        int node_obj = cursor;
+        cursor = tf_json_skip(toks, node_obj);
+        if (toks[node_obj].type != TF_JSON_OBJECT) {
+            return error_result(TF_COMPILE_BAD_JSON, i, "node is not an object");
+        }
+
+        int id_idx = tf_json_object_get(js, toks, node_obj, "id");
+        if (id_idx < 0) return error_result(TF_COMPILE_BAD_JSON, i, "node missing \"id\"");
+        int json_id = (int)tf_json_number(js, &toks[id_idx]);
+        if (find_node_index(json_ids, i, json_id) >= 0) {
+            return error_result(TF_COMPILE_DUPLICATE_NODE_ID, i, "duplicate node id");
+        }
+        json_ids[i] = json_id;
+
+        int type_idx = tf_json_object_get(js, toks, node_obj, "type");
+        if (type_idx < 0) return error_result(TF_COMPILE_BAD_JSON, i, "node missing \"type\"");
+        char type_buf[32];
+        tf_json_string(js, &toks[type_idx], type_buf, sizeof(type_buf));
+        const BlockDescriptor *desc = block_registry_find(type_buf);
+        if (!desc) return error_result(TF_COMPILE_UNKNOWN_BLOCK_TYPE, i, "block type not compiled by this firmware build");
+
+        NodeIR node;
+        memset(&node, 0, sizeof(node));
+        node.descriptor = desc;
+
+        int params_idx = tf_json_object_get(js, toks, node_obj, "params");
+        if (params_idx >= 0 && toks[params_idx].type == TF_JSON_OBJECT) {
+            /* Duration is normalized to microseconds at compile time
+             * (docs/05-format-programme.md §5.3): 1 tick == 1 us
+             * throughout the engine (docs/07-timing-esp32s3.md §7.7). */
+            int duration_idx = tf_json_object_get(js, toks, params_idx, "duration");
+            if (duration_idx >= 0) {
+                double value = tf_json_number(js, &toks[duration_idx]);
+                double multiplier = 1.0;
+                int unit_idx = tf_json_object_get(js, toks, params_idx, "unit");
+                if (unit_idx >= 0) {
+                    char unit_buf[4];
+                    tf_json_string(js, &toks[unit_idx], unit_buf, sizeof(unit_buf));
+                    if (strcmp(unit_buf, "ms") == 0) multiplier = 1000.0;
+                    else if (strcmp(unit_buf, "s") == 0) multiplier = 1000000.0;
+                }
+                node.duration_ticks = (uint32_t)(value * multiplier);
+            }
+
+            /* Channel names ("OUT 1", "PHOTOGATE 1", ...) are interned into
+             * small per-program indices; mapping those indices to real
+             * GPIO/peripherals is a HAL-level concern for Phase 6, not
+             * this compiler's. */
+            int channel_idx = tf_json_object_get(js, toks, params_idx, "channel");
+            if (channel_idx >= 0) {
+                char chan_buf[24];
+                tf_json_string(js, &toks[channel_idx], chan_buf, sizeof(chan_buf));
+                int ch = intern_channel(channels, &channel_count, TF_COMPILE_MAX_CHANNELS, chan_buf);
+                if (ch < 0) return error_result(TF_COMPILE_TOO_MANY_CHANNELS, i, "too many distinct channels in this program");
+                node.channel = (uint16_t)ch;
+            }
+
+            int state_idx = tf_json_object_get(js, toks, params_idx, "state");
+            if (state_idx >= 0) {
+                char state_buf[8];
+                tf_json_string(js, &toks[state_idx], state_buf, sizeof(state_buf));
+                node.out_state = (strcmp(state_buf, "on") == 0) ? 1 : 0;
+            }
+        }
+
+        out_nodes[i] = node;
+    }
+
+    int conns_idx = tf_json_object_get(js, toks, 0, "connections");
+    if (conns_idx < 0 || toks[conns_idx].type != TF_JSON_ARRAY) {
+        return error_result(TF_COMPILE_BAD_JSON, -1, "missing \"connections\" array");
+    }
+    int conn_count = toks[conns_idx].size;
+    cursor = conns_idx + 1;
+    for (int i = 0; i < conn_count; i++) {
+        int conn_obj = cursor;
+        cursor = tf_json_skip(toks, conn_obj);
+
+        int from_idx = tf_json_object_get(js, toks, conn_obj, "from");
+        int to_idx = tf_json_object_get(js, toks, conn_obj, "to");
+        if (from_idx < 0 || to_idx < 0) {
+            return error_result(TF_COMPILE_BAD_JSON, -1, "connection missing \"from\"/\"to\"");
+        }
+
+        int from_node_field = tf_json_object_get(js, toks, from_idx, "node");
+        int from_port_field = tf_json_object_get(js, toks, from_idx, "port");
+        int to_node_field = tf_json_object_get(js, toks, to_idx, "node");
+        int to_port_field = tf_json_object_get(js, toks, to_idx, "port");
+        if (from_node_field < 0 || from_port_field < 0 || to_node_field < 0 || to_port_field < 0) {
+            return error_result(TF_COMPILE_BAD_JSON, -1, "connection endpoint missing \"node\"/\"port\"");
+        }
+
+        int from_json_id = (int)tf_json_number(js, &toks[from_node_field]);
+        int to_json_id = (int)tf_json_number(js, &toks[to_node_field]);
+        int from_node = find_node_index(json_ids, node_count, from_json_id);
+        int to_node = find_node_index(json_ids, node_count, to_json_id);
+        if (from_node < 0 || to_node < 0) {
+            return error_result(TF_COMPILE_NODE_ID_NOT_FOUND, -1, "connection references an unknown node id");
+        }
+
+        char from_port[16];
+        tf_json_string(js, &toks[from_port_field], from_port, sizeof(from_port));
+
+        const BlockDescriptor *from_desc = out_nodes[from_node].descriptor;
+        bool port_known = false;
+        for (int p = 0; p < from_desc->outs; p++) {
+            if (from_desc->out_ports[p] && strcmp(from_desc->out_ports[p], from_port) == 0) {
+                port_known = true;
+                break;
+            }
+        }
+        if (!port_known) {
+            return error_result(TF_COMPILE_UNKNOWN_PORT, from_node, "unknown output port name for this block type");
+        }
+
+        /* Positional append, not a port-indexed slot: every block type
+         * this compiler currently accepts has exactly one output port
+         * ("out"), so "which slot" and "which port" never conflict here.
+         * A block with several DISTINCT named ports (IF's true/false)
+         * would need out_edges[] indexed by port, not by arrival order --
+         * revisit this the day such a block gets a real executor. */
+        if (out_nodes[from_node].out_edge_count >= TF_MAX_OUT_EDGES) {
+            return error_result(TF_COMPILE_TOO_MANY_OUT_EDGES, from_node, "too many outgoing connections from one node");
+        }
+        out_nodes[from_node].out_edges[out_nodes[from_node].out_edge_count++] = (uint16_t)to_node;
+        out_nodes[to_node].in_edge_count++;
+    }
+
+    for (int i = 0; i < node_count; i++) {
+        if (out_nodes[i].in_edge_count > 1 && !out_nodes[i].descriptor->join_capable) {
+            return error_result(TF_COMPILE_ILLEGAL_JOIN, i, "multiple incoming connections into a non-join block");
+        }
+    }
+
+    int start_index = -1;
+    for (int i = 0; i < node_count; i++) {
+        if (strcmp(out_nodes[i].descriptor->type_name, "START") == 0) {
+            start_index = i;
+            break;
+        }
+    }
+    if (start_index < 0) {
+        return error_result(TF_COMPILE_NO_START_NODE, -1, "program has no START node");
+    }
+    *start_node_index = (uint16_t)start_index;
+
+    out_graph->nodes = out_nodes;
+    out_graph->node_count = (uint16_t)node_count;
+    return ok_result();
+}

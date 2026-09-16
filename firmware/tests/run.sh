@@ -6,12 +6,20 @@ cd "$(dirname "$0")"
 
 OUT=/tmp/triggerflow_engine_tests
 gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
-    -I ../engine/include -I ../hal/mock -I . \
+    -I ../engine/include -I ../hal/mock -I ../protocol/include -I . \
     ../engine/src/scheduler.c \
     ../engine/src/block_registry.c \
     ../hal/mock/hal_mock.c \
+    ../protocol/src/tf_json.c \
+    ../protocol/src/tf_framing.c \
+    ../protocol/src/tf_program_compiler.c \
+    ../protocol/src/tf_commands.c \
     test_linear_sequence.c \
     test_parallel_branches.c \
+    test_json.c \
+    test_framing.c \
+    test_program_compiler.c \
+    test_commands.c \
     main.c \
     -o "$OUT"
 

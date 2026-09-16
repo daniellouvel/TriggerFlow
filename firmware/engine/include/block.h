@@ -2,6 +2,7 @@
 #define TF_BLOCK_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 /*
  * Block descriptor table (docs/06-moteur-de-blocs.md §6.4).
@@ -39,6 +40,8 @@ typedef enum {
 
 typedef exec_result_t (*block_exec_fn)(Scheduler *s, ExecContext *ctx, const NodeIR *node);
 
+#define TF_MAX_PORTS 4
+
 typedef struct {
     /* Stable machine identifier, e.g. "DELAY", "VALVE", "WAIT_INPUT".
      * Matches the JSON "type" field (docs/05-format-programme.md). Never
@@ -47,6 +50,26 @@ typedef struct {
      * §10.2/§10.3). */
     const char *type_name;
     block_exec_fn exec;
+
+    /* Port shape, mirrored from the GUI catalog (pc-editor/src/model/blocks.ts)
+     * so the JSON->IR compiler (program_compiler.c) can map port name
+     * strings ("out", "true", "false", ...) to a deterministic out_edges[]
+     * slot, and validate the number of connections against the schema
+     * instead of trusting the incoming JSON blindly. */
+    uint8_t ins;   /* 0 or 1 in this engine -- multiple incoming edges into
+                     * the single "in" port is the join case (docs/08 §8.3),
+                     * not multiple distinct input ports. */
+    uint8_t outs;  /* number of distinct output ports */
+    const char *out_ports[TF_MAX_PORTS]; /* NULL past index `outs`; a single
+                                           * unnamed output port is {"out"} */
+
+    /* Mirrors the GUI's joinCapable flag (pc-editor/src/model/blocks.ts):
+     * whether this block type may legally have more than one incoming
+     * connection (an explicit join point, docs/08 §8.3). The compiler
+     * (program_compiler.c) rejects an uploaded program that gives a
+     * non-join-capable block multiple incoming edges, rather than
+     * trusting the client to have enforced this already. */
+    bool join_capable;
 } BlockDescriptor;
 
 /* Linear lookup is fine here: it only runs once per node, at graph-load

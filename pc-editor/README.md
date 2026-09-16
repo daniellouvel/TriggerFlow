@@ -25,9 +25,13 @@ npm run dev
 - **i18n** : tout texte affiché passe par `t()` (`src/i18n/`), une seule table `fr.ts` pour l'instant ([docs/10-internationalisation.md](../docs/10-internationalisation.md)).
 - **Export/Import** : bouton "Exporter le programme" télécharge un `.tfprog` (JSON conforme au schéma) ; "Importer un programme" recharge un fichier.
 
+## Protocole (Phase 4)
+
+`src/protocol/framing.ts` et `commands.ts` réimplémentent le même format binaire que le firmware ([firmware/protocol/](../firmware/protocol/)) -- même CRC16 (CRC-16/CCITT-FALSE), vérifié par le même vecteur de test connu que côté C. Le bouton "Envoyer" de la barre d'outils n'est **pas encore câblé** à ces fonctions : il n'y a aucun transport réel disponible (Web Serial suppose un vrai ESP32-S3 en face, qui n'existe pas avant la Phase 6). L'encodage/décodage est prêt à être branché dès qu'un transport existera.
+
 ## Ce qui n'est pas encore fait
 
-- Pas de connexion réelle au protocole PC↔ESP32 depuis l'UI (le bouton "Envoyer" n'est pas encore câblé) -- voir [firmware/protocol/](../firmware/protocol/) pour l'implémentation du protocole lui-même (Phase 4).
+- Le bouton "Envoyer" n'est pas câblé à un transport réel (voir ci-dessus).
 - Moniteur d'E/S en direct (présent dans la maquette statique) pas encore reporté dans l'app réelle.
 - Undo/redo est fonctionnel mais basique (une pile de snapshots, pas d'agrégation des frappes clavier consécutives dans un champ numérique).
 - Pas encore packagé en application de bureau (Tauri) — tourne pour l'instant comme app web via `npm run dev`. Le choix de Tauri reste celui recommandé dans docs/06 §6.1 ; le portage attend l'installation d'un toolchain Rust dans l'environnement de dev.

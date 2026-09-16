@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Phase 1 (architecture docs) is done. Phase 2 (PC editor) and Phase 3 (ESP32 engine core) have working scaffolds — see `README.md` for the per-phase status table. Nothing beyond that exists yet: no protocol implementation (Phase 4), no real ESP32-S3 HAL port (Phase 6, gated behind Phases 4-5), no PCB.
+Phases 1-4 have working, tested implementations — see `README.md` for the per-phase status table. Nothing beyond that exists yet: no real ESP32-S3 HAL port (Phase 6, gated behind Phase 5), no PCB, no real transport connecting the PC editor to a device (there is no hardware to connect to yet).
 
 **PC editor** (`pc-editor/`, Vite + React + TypeScript + `@xyflow/react`):
 ```
@@ -12,13 +12,14 @@ cd pc-editor
 npm install
 npm run dev          # dev server
 npx tsc -b --noEmit  # type-check
+npm run lint         # oxlint
 ```
 
-**Firmware engine** (`firmware/`, portable C, no ESP-IDF dependency by design):
+**Firmware** (`firmware/`, portable C, no ESP-IDF dependency by design — engine in `engine/`, protocol in `protocol/`):
 ```
-firmware/tests/run.sh   # builds with host gcc and runs the scheduler tests
+firmware/tests/run.sh   # builds with host gcc and runs all tests (engine + protocol)
 ```
-There is an ESP-IDF v6.0 checkout already on this dev machine at `C:\esp\v6.0\esp-idf` (`export.ps1`/`export.bat` present) for when Phase 6 (real ESP32-S3 HAL port) starts — don't reinstall it, but also don't reach for it before Phase 4/5 are done; the roadmap order matters (see Development methodology below).
+There is an ESP-IDF v6.0 checkout already on this dev machine at `C:\esp\v6.0\esp-idf` (`export.ps1`/`export.bat` present) for when Phase 6 (real ESP32-S3 HAL port) starts — don't reinstall it, but also don't reach for it before Phase 5 is done; the roadmap order matters (see Development methodology below).
 
 When more of the roadmap lands, keep this section current rather than letting it drift from what `README.md`'s phase table says.
 
@@ -41,6 +42,8 @@ These were decided deliberately during Phase 1 design and should not be silently
 - **Block type names and protocol command names are invariant English identifiers, not user-facing text** (`"DELAY"`, `"VALVE"`, `CONNECT`, `GET_INFO`, JSON field names like `channel`/`duration`). Never translate or localize these — they are the machine-to-machine contract (`docs/05-format-programme.md`, `docs/04-protocole-communication.md`).
 - **GUI text is French-first but must be i18n-ready from the start**: every user-visible string goes through a translation key resolved against a resource table (only `fr.json` needs to exist for now), never hard-coded in component code. Full pattern in `docs/10-internationalisation.md`. This does not apply to the mockup HTML, which is allowed to hard-code French for quick iteration.
 - **Electrical safety boundary**: no GPIO ever drives a load or external device directly — always GPIO → driver/opto-isolation → MOSFET/isolated stage → load, with a separate supply for loads (`docs/03-architecture-materielle.md` §3.4). Don't add example/test code that bypasses this, even for a "quick test."
+- **Blocks needing undecided semantics are rejected, not guessed at.** LOOP, COUNTER, VARIABLE, IF, COMPARE, AND, OR, NOT need a value-carrying wire model / variable storage / loop bookkeeping that hasn't been designed yet. `firmware/protocol/src/tf_program_compiler.c` returns `TF_COMPILE_UNKNOWN_BLOCK_TYPE` for these rather than silently misinterpreting them — don't "fix" that by bolting on a quick behavior; design the semantics first (with the user), then implement.
+- **Wire protocol CRC is CRC-16/CCITT-FALSE**, pinned in `docs/04-protocole-communication.md` §4.3 and implemented identically in `firmware/protocol/src/tf_framing.c` and `pc-editor/src/protocol/framing.ts` (both verified against the same known test vector). Don't switch variants without updating both sides and re-verifying the shared vector.
 
 ## Development methodology
 

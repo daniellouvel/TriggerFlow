@@ -41,7 +41,7 @@ Chaque trame est délimitée ainsi, pour permettre la resynchronisation après u
 ```
 
 - `TYPE` distingue trame JSON (`0x01`) vs trame binaire d'événement (`0x02`) vs ACK/NACK (`0x00`).
-- `CRC16` protège contre la corruption sur liaison série (utile même sur USB : buffers, drivers).
+- `CRC16` protège contre la corruption sur liaison série (utile même sur USB : buffers, drivers). **Variante retenue (Phase 4)** : CRC-16/CCITT-FALSE (polynôme `0x1021`, init `0xFFFF`, MSB en premier, pas de réflexion, pas de XOR final), calculé sur `TYPE + PAYLOAD` uniquement. Implémenté et vérifié par un vecteur de test connu côté firmware ([firmware/protocol/](../firmware/protocol/)) et côté éditeur ([pc-editor/src/protocol/framing.ts](../pc-editor/src/protocol/framing.ts)).
 - La resynchronisation après erreur se fait par recherche du prochain `STX` valide (CRC correct).
 
 ## 4.4 Catalogue de commandes

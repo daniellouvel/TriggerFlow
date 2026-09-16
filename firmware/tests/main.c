@@ -3,12 +3,20 @@
 
 void test_linear_sequence(TestResult *r);
 void test_parallel_branches(TestResult *r);
+void test_json(TestResult *r);
+void test_framing(TestResult *r);
+void test_program_compiler(TestResult *r);
+void test_commands(TestResult *r);
 
 int main(void) {
     TestResult r = {0, 0};
 
     test_linear_sequence(&r);
     test_parallel_branches(&r);
+    test_json(&r);
+    test_framing(&r);
+    test_program_compiler(&r);
+    test_commands(&r);
 
     printf("\n%d passed, %d failed\n", r.passed, r.failed);
     return r.failed == 0 ? 0 : 1;

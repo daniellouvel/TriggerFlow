@@ -7,8 +7,9 @@ Principe : on programme un graphe de blocs sur PC (type éditeur de flux), on le
 ## État du projet
 
 - **Phase 1 — Architecture** : terminée (les 10 documents ci-dessous).
-- **Phase 2 — Éditeur de blocs PC** : scaffold fonctionnel dans [pc-editor/](pc-editor/) (React + React Flow) — canevas vertical, palette, propriétés, ajout de branche parallèle explicite. Pas encore connecté au protocole ; voir [pc-editor/README.md](pc-editor/README.md) pour le détail.
-- **Phase 3 — Moteur d'exécution ESP32** : cœur du scheduler implémenté et testé (headless, sans matériel) dans [firmware/](firmware/) — voir [firmware/README.md](firmware/README.md).
+- **Phase 2 — Éditeur de blocs PC** : fonctionnel dans [pc-editor/](pc-editor/) (React + React Flow) — canevas vertical, palette, propriétés, ajout/suppression de branches et de liaisons, menu contextuel, validation de graphe (inaccessibilité + cycles non voulus). Voir [pc-editor/README.md](pc-editor/README.md).
+- **Phase 3 — Moteur d'exécution ESP32** : scheduler implémenté et testé (headless, sans matériel) dans [firmware/](firmware/) — voir [firmware/README.md](firmware/README.md).
+- **Phase 4 — Protocole PC ↔ ESP32-S3** : trames binaires, tokenizer JSON, compilateur programme JSON→IR, dispatch de commandes — implémentés et testés des deux côtés (firmware en C, éditeur en TypeScript, même format binaire vérifié par le même vecteur CRC16). Pas encore de transport réel branché (pas de matériel avant la Phase 6). Voir [firmware/protocol/README.md](firmware/protocol/README.md).
 
 ## Documents de conception (Phase 1)
 

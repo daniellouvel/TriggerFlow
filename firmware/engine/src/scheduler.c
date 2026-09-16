@@ -118,3 +118,10 @@ int scheduler_active_context_count(const Scheduler *s) {
     }
     return n;
 }
+
+void scheduler_stop_all(Scheduler *s) {
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        s->contexts[i].state = CTX_FREE;
+    }
+    memset(s->join_arrivals, 0, sizeof(s->join_arrivals));
+}
