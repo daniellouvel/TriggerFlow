@@ -1,3 +1,13 @@
 # USB CDC transport (docs/04-protocole-communication.md §4.1) needs the
 # TinyUSB CDC class enabled -- off by default in espressif/esp_tinyusb.
 CONFIG_TINYUSB_CDC_ENABLED=y
+
+# Found 2026-09-17 on real hardware: DOWNLOAD_PROGRAM's response (up to
+# RESP_JSON_CAP=2048 bytes JSON + ~7 bytes framing, usb_transport.c)
+# didn't fit in the default 512-byte TX ring buffer, forcing a second
+# queue+flush cycle -- which deadlocked, since tinyusb_cdcacm_write_flush()
+# with a nonzero timeout must not be called from inside a CDC callback
+# (documented in tinyusb_cdc_acm.h: the deferred flush can't complete
+# until the callback returns). Sized to comfortably fit the largest
+# real response in one queue() call instead of needing a second cycle.
+CONFIG_TINYUSB_CDC_TX_BUFSIZE=4096
