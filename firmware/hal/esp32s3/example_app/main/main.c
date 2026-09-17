@@ -60,6 +60,25 @@ static const char *TEST_JSON =
 
 static tf_device_t dev;
 
+static bool on_gptimer_alarm(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx);
+
+/* Arms the GPTimer for whatever CTX_WAITING_TIMER context is due next,
+ * if any. Called both after the ISR advances the scheduler and after
+ * any USB command that can change what the scheduler is waiting on
+ * (UPLOAD_PROGRAM/START/RESUME/... -- see usb_transport_init's
+ * on_dispatch). Safe to call from either a task or an ISR:
+ * hal_esp32s3_arm_alarm() only touches gptimer_set_alarm_action(), which
+ * the driver documents as callable from both contexts. If nothing is
+ * waiting (sequence finished, or nothing started yet), this is a no-op
+ * -- no stale alarm is left armed for a program that already moved on,
+ * since scheduler_next_wakeup() only reports currently-live contexts. */
+static void IRAM_ATTR rearm_next_alarm(void) {
+    uint32_t next_tick;
+    if (scheduler_next_wakeup(&dev.scheduler, &next_tick)) {
+        hal_esp32s3_arm_alarm(next_tick, on_gptimer_alarm, NULL);
+    }
+}
+
 /* Runs in ISR context (GPTimer's own contract) -- see hal_esp32s3.h's
  * ISR-safety note. Advances the scheduler for whatever just became due,
  * then re-arms for whatever is due next, if anything still is. */
@@ -68,10 +87,7 @@ static bool IRAM_ATTR on_gptimer_alarm(gptimer_handle_t timer, const gptimer_ala
     (void)edata;
     (void)user_ctx;
     scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
-    uint32_t next_tick;
-    if (scheduler_next_wakeup(&dev.scheduler, &next_tick)) {
-        hal_esp32s3_arm_alarm(next_tick, on_gptimer_alarm, NULL);
-    }
+    rearm_next_alarm();
     return false; /* no high-priority task woken directly from here */
 }
 
@@ -85,7 +101,7 @@ static void IRAM_ATTR on_gpio_input(uint16_t channel, void *user_ctx) {
 void app_main(void) {
     hal_esp32s3_init();
     tf_device_init(&dev);
-    usb_transport_init(&dev);
+    usb_transport_init(&dev, rearm_next_alarm);
 
     char upload_cmd[768]; /* TEST_JSON grew past 512 bytes once the PHOTOGATE branch was added */
     snprintf(upload_cmd, sizeof(upload_cmd), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", TEST_JSON);
@@ -106,11 +122,7 @@ void app_main(void) {
 
     const char *start_cmd = "{\"cmd\":\"START\"}";
     tf_dispatch_command(&dev, start_cmd, strlen(start_cmd), resp, sizeof(resp));
-
-    uint32_t next_tick;
-    if (scheduler_next_wakeup(&dev.scheduler, &next_tick)) {
-        hal_esp32s3_arm_alarm(next_tick, on_gptimer_alarm, NULL);
-    }
+    rearm_next_alarm();
 
     /* The real work happens in on_gptimer_alarm() above (the engine) and
      * in usb_transport.c's RX callback (comms, its own TinyUSB task) --

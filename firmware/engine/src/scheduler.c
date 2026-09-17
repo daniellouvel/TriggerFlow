@@ -46,6 +46,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
         }
 
         ctx->state = CTX_RUNNING;
+        tf_log_push(TF_LOG_NODE_EXEC, hal_now_ticks(), ctx->node_index, 0);
         exec_result_t r = node->descriptor->exec(s, ctx, node);
 
         switch (r) {

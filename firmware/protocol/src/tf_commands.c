@@ -69,6 +69,7 @@ static const char *log_kind_name(tf_log_kind_t k) {
         case TF_LOG_OUTPUT_WRITE: return "output";
         case TF_LOG_PULSE: return "pulse";
         case TF_LOG_INPUT_EVENT: return "input";
+        case TF_LOG_NODE_EXEC: return "node_exec";
         default: return "?";
     }
 }
@@ -97,6 +98,16 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
     }
 
     if (strcmp(cmd, "GET_STATUS") == 0) {
+        /* dev->state only has explicit writers (START/STOP/RESET/PAUSE/
+         * RESUME) -- nothing marks a graph that finished on its own (last
+         * context ran off the end, zero active contexts left) back to
+         * IDLE. Checked here rather than pushed from the scheduler,
+         * matching this protocol's pull-only style (GET_LOG is the same:
+         * nothing streams, the client polls). The editor already polls
+         * GET_STATUS every second, so this surfaces within that window. */
+        if (dev->state == TF_ENGINE_RUNNING && scheduler_active_context_count(&dev->scheduler) == 0) {
+            dev->state = TF_ENGINE_IDLE;
+        }
         const char *state_name = "IDLE";
         if (dev->state == TF_ENGINE_RUNNING) state_name = "RUNNING";
         else if (dev->state == TF_ENGINE_PAUSED) state_name = "PAUSED";
@@ -239,6 +250,14 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         sb_append(&sb, "{\"ok\":true,\"events\":[");
         for (size_t i = 0; i < count; i++) {
             if (i > 0) sb_append(&sb, ",");
+            if (events[i].kind == TF_LOG_NODE_EXEC) {
+                /* `channel` holds a compiled node index here, not a HAL
+                 * channel -- shaped differently so the PC editor can tell
+                 * it apart without guessing from "channel" being empty. */
+                sb_append(&sb, "{\"tick\":%u,\"kind\":\"node_exec\",\"node_index\":%u}",
+                           (unsigned)events[i].tick, (unsigned)events[i].channel);
+                continue;
+            }
             const char *chan_name = events[i].channel < dev->graph.channel_count
                                          ? dev->graph.channel_names[events[i].channel]
                                          : "";

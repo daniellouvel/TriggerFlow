@@ -7,6 +7,12 @@ export type BlockNodeExtra = {
   incomingCount?: number;
   unreachable?: boolean;
   illegalCycle?: boolean;
+  /** Pastille verte persistante -- ce bloc précis a été traversé au
+   * moins une fois depuis le dernier START (événement "node_exec" de
+   * GET_LOG, identifié par node_index, pas par canal -- voir App.tsx et
+   * tf_event_log.h). Reste allumée jusqu'au prochain démarrage, comme
+   * une trace de progression. */
+  executed?: boolean;
   onAddBranch?: (nodeId: string, port: string) => void;
 };
 
@@ -36,6 +42,7 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
       className={`block-node ${selected ? "selected" : ""} ${data.unreachable ? "unreachable" : ""} ${data.illegalCycle ? "illegal-cycle" : ""}`}
     >
       <div className="block-node-bar" style={{ background: colorVar }} />
+      {data.executed && <div className="block-node-executed-dot" />}
       {descriptor.ins > 0 && (
         <Handle type="target" position={Position.Top} id="in" className="block-handle" style={{ borderColor: colorVar }} />
       )}

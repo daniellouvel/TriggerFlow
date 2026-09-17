@@ -1,56 +1,39 @@
-import { useState } from "react";
 import { t } from "../i18n";
-import { getLogFrame } from "../protocol/commands";
 
-type Reply = { ok: boolean; [key: string]: unknown };
-type LogEvent = { tick: number; kind: string; channel: string; value: number };
+/** channel/value are absent for "node_exec" (App.tsx's node-highlighting
+ * signal, carries node_index instead -- see tf_event_log.h) -- filtered
+ * out of this panel's display below, a human reading the journal cares
+ * about hardware actions, not every control-flow step. */
+export type LogEvent = { tick: number; kind: string; channel?: string; value?: number; node_index?: number };
 
 interface Props {
   connected: boolean;
-  sendFrame: (frame: Uint8Array) => Promise<Reply>;
+  events: LogEvent[];
+  onRefresh: () => void;
 }
 
 /** Execution log (docs/mockups/block-editor-preview.html's "Journal
  * d'exécution" panel, ported to the real app -- decided 2026-09-17).
- * GET_LOG drains the device's ring buffer on each click; there is no
- * push/streaming variant, so this is pull-only by design (docs/04
- * §4.4's simplification). */
-export function LogPanel({ connected, sendFrame }: Props) {
-  const [events, setEvents] = useState<LogEvent[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const refresh = async () => {
-    setLoading(true);
-    try {
-      const reply = await sendFrame(getLogFrame());
-      if (reply.ok && Array.isArray(reply.events)) {
-        setEvents(reply.events as LogEvent[]);
-        setError(null);
-      } else if (!reply.ok) {
-        setError(String(reply.error ?? "?"));
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
+ * GET_LOG drains the device's ring buffer, so there can only be one
+ * consumer: App.tsx now owns the sonde (same interval as GET_STATUS,
+ * also driving the nodes' green "activity" dot) and accumulates events
+ * here; "Rafraîchir" just asks it to poll immediately instead of
+ * waiting for the next tick. */
+export function LogPanel({ connected, events, onRefresh }: Props) {
+  const visible = events.filter((e) => e.kind !== "node_exec");
   return (
     <div className="log">
       <div className="log-head">
         <h2>{t("log.title")}</h2>
-        <button className="tool-btn" onClick={refresh} disabled={!connected || loading}>
+        <button className="tool-btn" onClick={onRefresh} disabled={!connected}>
           {t("log.refresh")}
         </button>
       </div>
-      {error && <p className="io-error">{error}</p>}
       <div className="log-lines">
-        {events.length === 0 ? (
+        {visible.length === 0 ? (
           <p className="empty-hint">{t("log.empty")}</p>
         ) : (
-          events.map((e, i) => (
+          visible.map((e, i) => (
             <div className="log-line mono" key={i}>
               <span className="t">{e.tick} µs</span>
               <span className="evt">

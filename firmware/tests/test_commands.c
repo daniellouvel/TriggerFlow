@@ -88,6 +88,18 @@ void test_commands(TestResult *r) {
     TF_CHECK(r, mock_hal_pulse_count() == 1);
     TF_CHECK(r, mock_hal_pulse(0)->channel == 2);
 
+    /* The graph just ran off its own end (FLASH_TRIGGER has no outgoing
+     * connection) -- nothing called STOP/RESET, but GET_STATUS should
+     * still lazily notice zero active contexts and report IDLE, not a
+     * stale RUNNING. */
+    {
+        const char *cmd = "{\"cmd\":\"GET_STATUS\"}";
+        size_t n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && response_ok(resp));
+        TF_CHECK(r, strstr(resp, "\"state\":\"IDLE\"") != NULL);
+        TF_CHECK(r, dev.state == TF_ENGINE_IDLE);
+    }
+
     {
         const char *cmd = "{\"cmd\":\"STOP\"}";
         size_t n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));

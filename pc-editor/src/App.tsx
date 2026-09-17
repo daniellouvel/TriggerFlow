@@ -22,7 +22,7 @@ import { ContextMenu } from "./components/ContextMenu";
 import { Palette } from "./components/Palette";
 import { PropertiesPanel } from "./components/PropertiesPanel";
 import { IoMonitorPanel } from "./components/IoMonitorPanel";
-import { LogPanel } from "./components/LogPanel";
+import { LogPanel, type LogEvent } from "./components/LogPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BLOCK_BY_TYPE } from "./model/blocks";
 import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
@@ -41,6 +41,7 @@ import {
   connectFrame,
   getInfoFrame,
   getStatusFrame,
+  getLogFrame,
   EXPECTED_PROTOCOL_VERSION,
 } from "./protocol/commands";
 import {
@@ -59,6 +60,7 @@ const edgeTypes: EdgeTypes = { block: BlockEdge };
 const EDGE_INSERT_THRESHOLD = 30;
 const NODE_FALLBACK_WIDTH = 170;
 const NODE_FALLBACK_HEIGHT = 80;
+const LOG_EVENTS_MAX = 200;
 
 type Snapshot = { nodes: BlockNodeType[]; edges: Edge[] };
 type ContextMenuState = { nodeId: string; x: number; y: number };
@@ -96,17 +98,69 @@ function Editor() {
   const [deviceState, setDeviceState] = useState<DeviceState>("disconnected");
   const [deviceMessage, setDeviceMessage] = useState<string | null>(null);
   const [engineState, setEngineState] = useState<EngineState>(null);
+  const [logEvents, setLogEvents] = useState<LogEvent[]>([]);
+  /** Blocs déjà exécutés au moins une fois pendant la séquence en cours
+   * (docs/11-reference-blocs.md: plusieurs blocs peuvent partager un même
+   * canal, donc c'est volontairement approximatif, pas une trace précise
+   * par bloc). Reste vert jusqu'au prochain START -- voir handleStartDevice. */
+  const [executedNodeIds, setExecutedNodeIds] = useState<Set<string>>(new Set());
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
+  /** Snapshot of `program.nodes` from the last successful UPLOAD_PROGRAM
+   * (Envoyer) -- GET_LOG's node_exec events carry a compiled node index,
+   * which is only meaningful against the exact array that was compiled
+   * (tf_program_compiler.c preserves nodes[] order 1:1), not against
+   * whatever the canvas currently looks like if it's been edited since. */
+  const uploadedNodesRef = useRef<{ id: number }[]>([]);
   useEffect(() => { nodesRef.current = nodes; }, [nodes]);
   useEffect(() => { edgesRef.current = edges; }, [edges]);
   useEffect(() => () => { transportRef.current?.disconnect(); }, []);
 
-  /* Sondage GET_STATUS pendant que la connexion est active -- sans ça, la
-   * pastille d'état ne reflète que "connecté/déconnecté", jamais ce que
-   * le contrôleur fait réellement (en cours, en pause...), et un bouton
-   * Pause/Reprendre n'aurait aucun moyen de savoir lequel afficher. */
+  /** Marque `nodeId` comme exécuté -- reste vert jusqu'au prochain START. */
+  const markNodeExecuted = useCallback((nodeId: string) => {
+    setExecutedNodeIds((prev) => (prev.has(nodeId) ? prev : new Set(prev).add(nodeId)));
+  }, []);
+
+  /** GET_LOG vide le ring buffer du firmware à chaque appel (docs/04
+   * §4.4) donc un seul consommateur peut exister : ce sondage alimente à
+   * la fois le Journal (LogPanel, accumulé ici) et la pastille verte
+   * "déjà exécuté" sur les blocs, via les événements "node_exec" (un par
+   * bloc traversé, y compris les DELAY/contrôle sans canal -- voir
+   * tf_event_log.h) dont le node_index est résolu contre le programme
+   * exact envoyé au contrôleur (uploadedNodesRef), pas contre le canevas
+   * en cours d'édition qui a pu changer depuis. Le bouton "Rafraîchir"
+   * du Journal l'appelle directement plutôt que d'attendre le prochain
+   * tick du sondage automatique ci-dessous. */
+  const pollLog = useCallback(async () => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return;
+    try {
+      const reply = await transport.sendFrame(getLogFrame());
+      if (!reply.ok || !Array.isArray(reply.events)) return;
+      const newEvents = reply.events as LogEvent[];
+      if (newEvents.length === 0) return;
+      setLogEvents((prev) => [...prev, ...newEvents].slice(-LOG_EVENTS_MAX));
+      for (const evt of newEvents) {
+        if (evt.kind !== "node_exec" || evt.node_index === undefined) continue;
+        const jsonId = uploadedNodesRef.current[evt.node_index]?.id;
+        if (jsonId !== undefined) {
+          markNodeExecuted(String(jsonId));
+        }
+      }
+    } catch {
+      /* transient read/write error -- the next tick retries */
+    }
+  }, [markNodeExecuted]);
+
+  /* Sondage GET_STATUS + GET_LOG pendant que la connexion est active --
+   * sans le premier, la pastille d'état ne reflète que "connecté/
+   * déconnecté", jamais ce que le contrôleur fait réellement (en cours,
+   * en pause...), et un bouton Pause/Reprendre n'aurait aucun moyen de
+   * savoir lequel afficher. GET_LOG vide le ring buffer du firmware à
+   * chaque appel (docs/04 §4.4) donc un seul consommateur peut exister :
+   * ce sondage alimente à la fois le Journal (LogPanel, accumulé ici) et
+   * la pastille verte "déjà exécuté" sur les blocs (voir pollLog). */
   useEffect(() => {
     if (deviceState !== "connected" && deviceState !== "busy") {
       /* No polling while disconnected. engineState is left stale here on
@@ -131,12 +185,16 @@ function Editor() {
       }
     };
     poll();
-    const id = setInterval(poll, 1000);
+    pollLog();
+    const id = setInterval(() => {
+      poll();
+      pollLog();
+    }, 1000);
     return () => {
       cancelled = true;
       clearInterval(id);
     };
-  }, [deviceState]);
+  }, [deviceState, pollLog]);
 
   /* Brouillon auto-sauvegardé (localStorage, pas le fichier .tfprog) --
    * pour qu'un rafraîchissement de page accidentel ne perde pas le
@@ -531,6 +589,8 @@ function Editor() {
     setDeviceState("connecting");
     setDeviceMessage(null);
     setEngineState(null); /* clear any stale state left over from a previous connection */
+    setLogEvents([]);
+    setExecutedNodeIds(new Set());
     try {
       const transport = transportRef.current ?? new SerialTransport();
       transportRef.current = transport;
@@ -584,6 +644,9 @@ function Editor() {
     try {
       const program = flowToProgram(programName, nodesRef.current, edgesRef.current);
       const reply = await transport.sendFrame(uploadProgramFrame(program));
+      if (reply.ok) {
+        uploadedNodesRef.current = program.nodes;
+      }
       setDeviceMessage(reply.ok ? t("device.upload_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
     } catch (err) {
       setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
@@ -608,6 +671,7 @@ function Editor() {
           setProgramName(program.name ?? "programme");
           setSelectedId(null);
         });
+        uploadedNodesRef.current = program.nodes;
         setDeviceMessage(t("device.download_ok"));
       } else {
         setDeviceMessage(t("error.send_failed", { message: String(reply.error ?? "?") }));
@@ -626,6 +690,9 @@ function Editor() {
     setDeviceMessage(null);
     try {
       const reply = await transport.sendFrame(startFrame());
+      if (reply.ok) {
+        setExecutedNodeIds(new Set()); /* fresh run -- clear the previous run's trace */
+      }
       setDeviceMessage(reply.ok ? t("device.start_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
     } catch (err) {
       setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
@@ -702,9 +769,10 @@ function Editor() {
           onAddBranch: handleAddBranch,
           unreachable: validation.unreachable.has(n.id),
           illegalCycle: validation.illegalCycle.has(n.id),
+          executed: executedNodeIds.has(n.id),
         },
       })),
-    [nodes, incomingCounts, handleAddBranch, validation],
+    [nodes, incomingCounts, handleAddBranch, validation, executedNodeIds],
   );
 
   const displayEdges = useMemo(
@@ -872,7 +940,7 @@ function Editor() {
         </div>
       </div>
 
-      <LogPanel connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
+      <LogPanel connected={deviceState === "connected"} events={logEvents} onRefresh={pollLog} />
 
       {contextMenu && contextMenuNode && (
         <ContextMenu

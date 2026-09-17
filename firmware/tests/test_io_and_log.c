@@ -138,11 +138,19 @@ void test_io_and_log(TestResult *r) {
         TF_CHECK(r, nt > 0);
         int events_idx = tf_json_object_get(resp, toks, 0, "events");
         TF_CHECK(r, events_idx >= 0 && toks[events_idx].type == TF_JSON_ARRAY);
-        TF_CHECK(r, toks[events_idx].size >= 2); /* at least START + one OUTPUT_WRITE */
+        TF_CHECK(r, toks[events_idx].size >= 3); /* node_exec(START) + start + at least one OUTPUT_WRITE */
 
+        /* First event is always node_exec for the START node itself --
+         * scheduler.c pushes it right before calling exec(), so it lands
+         * ahead of whatever that exec() call pushes on its own (here,
+         * TF_LOG_START). */
         int first = tf_json_array_get(toks, events_idx, 0);
         int kind_idx = tf_json_object_get(resp, toks, first, "kind");
-        TF_CHECK(r, kind_idx >= 0 && strncmp(resp + toks[kind_idx].start, "start", 5) == 0);
+        TF_CHECK(r, kind_idx >= 0 && strncmp(resp + toks[kind_idx].start, "node_exec", 9) == 0);
+
+        int second = tf_json_array_get(toks, events_idx, 1);
+        int kind_idx2 = tf_json_object_get(resp, toks, second, "kind");
+        TF_CHECK(r, kind_idx2 >= 0 && strncmp(resp + toks[kind_idx2].start, "start", 5) == 0);
 
         /* A second GET_LOG right after must come back empty -- it's a
          * drain, not a peek. */

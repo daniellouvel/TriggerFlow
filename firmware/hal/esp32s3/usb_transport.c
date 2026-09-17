@@ -20,6 +20,7 @@
 static tf_device_t *s_dev;
 static uint8_t s_rx_buf[RX_BUF_CAP];
 static size_t s_rx_len;
+static void (*s_on_dispatch)(void);
 
 /* One-shot: CONFIG_TINYUSB_CDC_TX_BUFSIZE (4096, sdkconfig.defaults)
  * comfortably exceeds RESP_FRAME_CAP, the largest response this
@@ -54,6 +55,9 @@ static void dispatch_and_reply(const uint8_t *payload, size_t payload_len) {
         return; /* response too large for the frame buffer -- dropped, not corrupted */
     }
     usb_write_all(frame, frame_len);
+    if (s_on_dispatch != NULL) {
+        s_on_dispatch();
+    }
 }
 
 static void drain_frames(void) {
@@ -94,9 +98,10 @@ static void on_cdc_rx(int itf, cdcacm_event_t *event) {
     drain_frames();
 }
 
-void usb_transport_init(tf_device_t *dev) {
+void usb_transport_init(tf_device_t *dev, void (*on_dispatch)(void)) {
     s_dev = dev;
     s_rx_len = 0;
+    s_on_dispatch = on_dispatch;
 
     tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG();
     /* The component's own default pins its task to Core 1 in multicore
