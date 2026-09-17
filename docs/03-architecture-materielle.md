@@ -196,6 +196,11 @@ Consignée le 2026-09-16 pour saisie manuelle dans EasyEDA Pro (le pont MCP-Easy
 | C8 | 100µF électrolytique | Bulk sur VMOT/GND de U4, au plus près — absorbe les pics de commutation des bobines |
 | C9-C12 | 100nF céramique | Découplage VDD/GND de U5-U8 (comparateurs photogate) |
 | C13 | 100nF céramique | Découplage alimentation de U16 (préampli micro) |
+| C14, C15 | 1µF céramique | Bulk apparié à C5, C6 (U2, U3) — filtrage basse fréquence en plus du 100nF haute fréquence |
+| C16-C19 | 1µF céramique | Bulk apparié à C9-C12 (U5-U8) |
+| C20 | 1µF céramique | Bulk apparié à C13 (U16) |
+| C21 | 1µF céramique | Bulk apparié à C7 (logique U4) |
+| C22 | 47µF céramique/tantale | Réservoir sur le rail 3V3 principal, à l'entrée sur la carte mère depuis les pins du DevKit — en plus des bulks locaux par CI |
 | J1 | Bornier à vis 2 points | Alim charge 12/24V |
 | F1 / D1 / D2 | Fusible PTC / diode Schottky / TVS | Protection alim charge |
 | J2-J9, J10-J17 | Bornier à vis 2 points ×8 chacun | Entrées / sorties numériques génériques |
