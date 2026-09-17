@@ -152,6 +152,8 @@ Connecteur mère↔fille : header/socket empilable 2,54 mm (type shield) pour un
 
 **Révision du 2026-09-17** : après revue des besoins réels (§3.2, recherche StopShot/dropController), photogate, trigger externe, flash/caméra et vannes/MOSFET sont reclassés d'**"étage spécialisé futur en fille"** à **"fonction incontournable de la mère"** — voir §3.6. Raison : ce sont des fonctions quasi-certaines pour le cas d'usage de validation du projet (goutte d'eau + flash + caméra, §1.3), avec un circuit d'isolation déjà connu et fixe, contrairement à un vrai besoin encore indéterminé. Le principe de découpage mère/fille ci-dessus reste valide pour tout ce qui est *réellement* incertain (rien n'est encore défini derrière le pool fille natif et la réserve I2C, §3.6) — seule la limite entre "incontournable" et "à définir plus tard" a bougé.
 
+**Section dépassée (2026-09-17, même jour)** : avec le passage en connecteurs RJ45 externes pour flash/caméra/photogate/trigger/micro (voir la note RJ45 en §3.6) et l'exposition directe du bus I2C via 2 jacks RJ45 (J32/J33), il ne reste plus aucun besoin "réellement incertain" en attente d'une carte fille — la réserve pour l'inconnu (I2C) est désormais un câble à brancher sur un jack déjà présent sur la mère, pas une carte à concevoir. **Le concept de carte fille est abandonné** : toute l'électronique (incontournables + réserve) vit sur la carte mère ; l'extensibilité passe uniquement par les jacks RJ45 (12 au total) et l'ajout d'expandeurs I2C sur le bus existant. Conservé ici pour l'historique de la décision, pas comme état actuel.
+
 ## 3.6 Allocation GPIO de la carte mère (config de référence)
 
 Décidé le 2026-09-16, sur la base du module réellement commandé : **ESP32-S3-DevKitC-1** (WROOM-1-N16R8, 16 Mo flash + 8 Mo PSRAM octal). La mère est un carrier qui reçoit ce devkit via header femelle 1×22 ×2 ; 3V3/5V sont piqués directement sur ses pins déjà régulés (pas de LDO séparé sur la mère).
@@ -172,6 +174,10 @@ Sur les 45 GPIO du chip, seuls **19 sont utilisables sans contrepartie** sur ce 
 **Budget final : 23/23 broches natives utilisées, zéro marge.** Stratégie de repli actée le 2026-09-17 si un besoin manque plus tard : récupérer une E/S numérique générique (I2C, U2) ou un des 3 canaux analogiques génériques restants, avec une petite adaptation côté capteur, plutôt que respin immédiat. Une vraie marge native (5 broches, GPIO33-37) existe si besoin — voir §3.8, réservée à la carte Phase 11.
 
 Le pool I2C reste la seule extension possible pour de nouveaux besoins non temps-critiques : pas de connecteur de secours pré-dimensionné, juste la possibilité d'ajouter un expandeur de plus sur le bus existant le jour où un besoin réel apparaît. Rappel : rien de temps-critique (photogate, sorties à impulsion précise, moteur) ne doit transiter par ce bus — seules les fonctions qui peuvent tolérer sa latence en héritent.
+
+**Connecteurs externes en RJ45 (8P8C)** — décidé le 2026-09-17. Flash (×4), caméra, photogate (×2), trigger externe (×2) et micro sortent en RJ45 plutôt qu'en bornier : câbles tout faits bon marché, clip de verrouillage (règle le risque de connexion desserrée déjà identifié), et 8 conducteurs qui laissent de la marge pour un capteur qui aurait besoin de plus qu'un simple signal+masse. Chaque sortie/entrée reste isolée en amont (opto-coupleur ou comparateur déjà sur la mère) avant d'atteindre le jack — le RJ45 ne porte donc qu'un signal bas niveau déjà isolé, jamais de puissance. Deux jacks RJ45 supplémentaires (J32, J33) exposent le bus I2C générique (même bus que U2/U3) à deux emplacements physiques différents, pour brancher un capteur I2C tout fait près de n'importe quel point du montage. **12 RJ45 au total.**
+
+Deux exclusions volontaires : **vannes et moteur pas-à-pas restent sur leur connecteur dédié (bornier)** — le RJ45 n'est pas dimensionné pour du courant de puissance (solénoïde, bobines moteur), contrairement au flash/caméra/photogate/trigger/micro qui ne portent qu'un signal de commutation ou de mesure. Risque à traiter au silkscreen/étiquetage : un RJ45 ressemble à de l'Ethernet — marquer clairement chaque jack ("FLASH 1", "PHOTOGATE A", "I2C", jamais "LAN") pour éviter qu'un câble réseau ou l'inverse soit branché par erreur ; brochage volontairement différent du 10/100 Ethernet standard sur les mêmes paires recommandé.
 
 Diagramme de blocs, budget GPIO visuel et schémas électroniques par circuit (symboles, valeurs de composants) : [docs/hardware/carte-mere-schema.html](hardware/carte-mere-schema.html) — à ouvrir dans un navigateur, sert de référence pour la saisie manuelle dans EasyEDA Pro tant que le pont MCP-EasyEDA n'est pas fonctionnel (§3.7).
 
@@ -204,11 +210,17 @@ Consignée le 2026-09-16 pour saisie manuelle dans EasyEDA Pro (le pont MCP-Easy
 | J1 | Bornier à vis 2 points | Alim charge 12/24V |
 | F1 / D1 / D2 | Fusible PTC / diode Schottky / TVS | Protection alim charge |
 | J2-J9, J10-J17 | Bornier à vis 2 points ×8 chacun | Entrées / sorties numériques génériques |
-| J18-J21 | Bornier à vis 2 points ×4 | Entrées analogiques (dont J21 = micro) |
+| J18-J20 | Bornier à vis 2 points ×3 | Entrées analogiques génériques (micro déplacé en RJ45, voir ci-dessous) |
 | R1-R8, R9-R16, D3-D18 | Résistances série + pull-down + clamp | Protection entrées/sorties numériques |
 | R17-R19, C1-C3, D19-D24 | Filtre RC + clamp | Protection des 3 entrées analogiques génériques |
 | SW1, LED1 | Bouton reset externe, LED status | Divers |
-| Barrette A / B | Headers longs | Pool I2C générique, seule extension restante (§3.6) |
+| Barrette A / B | Headers longs | Pool I2C générique interne (§3.6) |
+| J22-J25 | RJ45 (8P8C) | 4× sortie flash isolée |
+| J26 | RJ45 (8P8C) | Sortie caméra isolée |
+| J27, J28 | RJ45 (8P8C) | 2× entrée photogate laser |
+| J29, J30 | RJ45 (8P8C) | 2× entrée trigger externe isolée |
+| J31 | RJ45 (8P8C) | Entrée micro dédiée (préampli U16) |
+| J32, J33 | RJ45 (8P8C) | Bus I2C externe, même bus que U2/U3, 2 emplacements physiques différents |
 
 **Table GPIO** (voir §3.6 pour le détail) : analogique générique GPIO1/2/4, micro GPIO5, photogate GPIO6/7, trigger externe GPIO8/9, flash+caméra GPIO10-14, vannes GPIO15-18/21/47, STEP/DIR GPIO41/42, I2C SDA/SCL GPIO39/40. Budget natif plein (23/23) — plus de pool fille en barrette, tout est affecté (§3.6).
 
