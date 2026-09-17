@@ -47,6 +47,28 @@ static hal_input_event_cb_t s_input_cb;
 static void *s_input_cb_ctx;
 static bool s_gpio_isr_service_installed;
 
+static gptimer_alarm_cb_t s_alarm_cb;
+static void *s_alarm_cb_ctx;
+
+/* The real GPTimer ISR handler, registered exactly once (see
+ * hal_esp32s3_init() below) -- gptimer_register_event_callbacks() may
+ * only be called while the timer is in its "init" state, i.e. before
+ * gptimer_enable(), and only once per timer (found 2026-09-17 on real
+ * hardware: the first version of this file called it again on every
+ * hal_esp32s3_arm_alarm(), which crashed with ESP_ERR_INVALID_STATE the
+ * very first time it ran for real -- compile-time checks can't catch a
+ * runtime state-machine contract like this). hal_esp32s3_arm_alarm()
+ * only ever updates these two statics and re-arms via
+ * gptimer_set_alarm_action(), which the driver documents as safe to call
+ * repeatedly, including from inside the alarm ISR itself. */
+static bool IRAM_ATTR gptimer_trampoline(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx) {
+    (void)user_ctx;
+    if (s_alarm_cb != NULL) {
+        return s_alarm_cb(timer, edata, s_alarm_cb_ctx);
+    }
+    return false;
+}
+
 void hal_esp32s3_init(void) {
     gptimer_config_t timer_cfg = {
         .clk_src = GPTIMER_CLK_SRC_DEFAULT,
@@ -54,6 +76,10 @@ void hal_esp32s3_init(void) {
         .resolution_hz = 1000000, /* 1 tick = 1us, matches the engine's own convention exactly */
     };
     ESP_ERROR_CHECK(gptimer_new_timer(&timer_cfg, &s_gptimer));
+
+    gptimer_event_callbacks_t cbs = { .on_alarm = gptimer_trampoline };
+    ESP_ERROR_CHECK(gptimer_register_event_callbacks(s_gptimer, &cbs, NULL));
+
     ESP_ERROR_CHECK(gptimer_enable(s_gptimer));
     ESP_ERROR_CHECK(gptimer_start(s_gptimer));
 
@@ -67,11 +93,13 @@ void hal_esp32s3_init(void) {
     s_input_cb = NULL;
     s_input_cb_ctx = NULL;
     s_gpio_isr_service_installed = false;
+    s_alarm_cb = NULL;
+    s_alarm_cb_ctx = NULL;
 }
 
 void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, void *user_ctx) {
-    gptimer_event_callbacks_t cbs = { .on_alarm = callback };
-    ESP_ERROR_CHECK(gptimer_register_event_callbacks(s_gptimer, &cbs, user_ctx));
+    s_alarm_cb = callback;
+    s_alarm_cb_ctx = user_ctx;
     gptimer_alarm_config_t alarm_cfg = {
         .alarm_count = target_tick,
         .flags.auto_reload_on_alarm = false, /* one-shot: exec()/hal_esp32s3_arm_alarm() re-arms for the next deadline */

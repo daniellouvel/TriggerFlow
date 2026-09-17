@@ -13,10 +13,15 @@
  * Status as of 2026-09-17: written and COMPILE-verified against the real
  * esp32s3 target (idf.py set-target esp32s3 build, see example_app/) using
  * real Espressif driver APIs (verified by reading the installed ESP-IDF
- * v6.0 headers, not from memory) -- but never run on the real board,
- * which had not arrived yet. Every timing number here is therefore
- * unverified per docs/07's own rule; nothing in this file should be
- * treated as measured until Phase 7.
+ * v6.0 headers, not from memory). The reference board (ESP32-S3-DevKitC-1)
+ * arrived the same day and this HAL ran on it for the first time -- which
+ * immediately surfaced a real bug no compile-time check could have caught
+ * (see hal_esp32s3_arm_alarm()'s comment: gptimer_register_event_callbacks()
+ * has a runtime state-machine contract, not just a type signature, and the
+ * first version of this file violated it). Every timing *number* here is
+ * still unverified per docs/07's own rule -- nothing here should be
+ * treated as a measured precision claim until Phase 7 -- but the code
+ * paths themselves are no longer purely theoretical.
  *
  * Peripheral choices (docs/07-timing-esp32s3.md):
  *   - hal_now_ticks() and the alarm-driven wakeup: one dedicated GPTimer
@@ -70,7 +75,17 @@ void hal_esp32s3_init(void);
  * note above. This is the "arm and forget" integration point
  * (docs/06-moteur-de-blocs.md §6.2): the intended caller queries
  * scheduler_next_wakeup() and re-arms here after every event, instead of
- * polling scheduler_on_timer_tick() at a fixed period. */
+ * polling scheduler_on_timer_tick() at a fixed period.
+ *
+ * `callback`/`user_ctx` are stored and forwarded through a single
+ * internal ISR handler registered once, in hal_esp32s3_init() -- this
+ * function itself never calls gptimer_register_event_callbacks() again.
+ * Found on real hardware 2026-09-17: that function may only be called
+ * once per timer, before gptimer_enable(); calling it again here (the
+ * first version of this file did, on every re-arm) crashes with
+ * ESP_ERR_INVALID_STATE the moment a real board actually reaches this
+ * code -- the mock HAL and a clean compile can't catch a runtime
+ * state-machine contract like this, only real silicon can. */
 void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, void *user_ctx);
 
 /* Fires `callback(channel, user_ctx)` from a GPIO ISR every time
