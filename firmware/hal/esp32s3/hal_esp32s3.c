@@ -401,14 +401,41 @@ void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_inp
     if (channel >= TF_ESP32S3_MAX_CHANNELS) {
         return;
     }
-    ensure_digital_configured(channel);
+    /* Configure as a REAL input, not via ensure_digital_configured()
+     * (2026-09-18). That helper sets GPIO_MODE_INPUT_OUTPUT and then
+     * actively drives the pin LOW -- correct for an output, but it turns
+     * an input pin into a short circuit the moment anything external
+     * pulls it to 3V3 (a pushbutton, a sensor's push-pull output), with
+     * the pad's own output transistor taking the current. Found while
+     * writing the bench-test procedure, before anything was wired up.
+     *
+     * The pull also matters: every digital pin here was configured with
+     * both pulls disabled, so an input with nothing connected floats and
+     * picks up enough noise to fire the edge interrupt on its own.
+     * Enabling the pull *opposite* the edge we're waiting for gives the
+     * pin a defined resting level and means a bare pushbutton to 3V3
+     * (rising) or GND (falling) works with no external resistor. */
+    gpio_config_t cfg = {
+        .pin_bit_mask = 1ULL << CHANNEL_GPIO[channel],
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = falling ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
+        .pull_down_en = falling ? GPIO_PULLDOWN_DISABLE : GPIO_PULLDOWN_ENABLE,
+        .intr_type = falling ? GPIO_INTR_NEGEDGE : GPIO_INTR_POSEDGE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&cfg));
+    /* Claim the channel so a later hal_digital_read() on it doesn't send
+     * ensure_digital_configured() back over this with INPUT_OUTPUT. */
+    s_digital_configured[channel] = true;
+
     if (!s_gpio_isr_service_installed) {
         ESP_ERROR_CHECK(gpio_install_isr_service(0));
         s_gpio_isr_service_installed = true;
     }
     s_input_cb = callback;
     s_input_cb_ctx = user_ctx;
-    ESP_ERROR_CHECK(gpio_set_intr_type(CHANNEL_GPIO[channel], falling ? GPIO_INTR_NEGEDGE : GPIO_INTR_POSEDGE));
+    /* intr_type already set by gpio_config() above -- kept as one call
+     * rather than two so the edge and the matching pull can't drift
+     * apart. */
     ESP_ERROR_CHECK(gpio_isr_handler_add(CHANNEL_GPIO[channel], on_gpio_input_isr, (void *)(uintptr_t)channel));
     ESP_ERROR_CHECK(gpio_intr_enable(CHANNEL_GPIO[channel]));
 }
