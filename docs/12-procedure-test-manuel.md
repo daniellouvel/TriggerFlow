@@ -4,6 +4,8 @@
 
 Ce document est fait pour être suivi au banc, dans l'ordre. Chaque test dit quoi câbler, quoi faire, et **ce qui prouve que ça marche** — pas seulement « ça a l'air bon ».
 
+Si tu ne dois en faire qu'un seul : **§12.8**, la mesure de latence. Elle ne demande qu'un fil et répond à la seule question qui décide vraiment si l'appareil convient à la photographie haute vitesse.
+
 ---
 
 ## 12.1 Ce que cette procédure prouve, et ce qu'elle ne prouve pas
@@ -26,6 +28,7 @@ Ce document est fait pour être suivi au banc, dans l'ordre. Chaque test dit quo
 | 8 | Résistances 330 Ω à 1 kΩ | en série avec chaque LED |
 | 2 | Boutons poussoirs | entrées numériques |
 | 1 | Potentiomètre 10 kΩ | entrée analogique (bloc Comparer) |
+| 1 | Strap (fil simple) | mesure de latence §12.8 |
 | — | Plaque d'essai + fils | — |
 
 Les deux ports USB-C de la carte doivent être branchés **en même temps** :
@@ -166,7 +169,52 @@ Ces cinq blocs partagent le même exécuteur : ils attendent un front sur leur c
 
 ---
 
-## 12.8 Quoi noter
+## 12.8 Mesurer la latence du chemin critique (un seul strap)
+
+C'est le test le plus important du document pour ton usage réel, et il ne demande **qu'un fil**.
+
+La question à laquelle il répond : combien de temps s'écoule entre le front de la cellule photoélectrique et la réaction du moteur, et surtout **de combien ce délai varie d'un déclenchement à l'autre**. Un retard constant se rattrape avec un bloc Délai. Une dispersion, non — c'est elle qui fait que deux photos d'une même série ne se ressemblent pas.
+
+### Câblage
+
+Un unique strap entre **GPIO4** et **GPIO5**. Rien d'autre. Débranche les LED et les boutons.
+
+```
+    GPIO4 (sortie, stimulus) ──────┐
+                                   │   un seul fil
+    GPIO5 (entrée, photogate) ─────┘
+```
+
+### Exécution
+
+Ferme l'onglet de l'éditeur (ou clique *Déconnecter*), puis :
+
+```
+cd firmware/hal/esp32s3/tools
+python measure_input_latency.py --port COM16 -n 200
+```
+
+Le programme fait diverger deux branches : l'une se met en attente d'un front sur GPIO5, l'autre attend 20 ms puis met GPIO4 à 1. Le strap transforme ça en vrai front électrique, et les horodatages internes du firmware donnent l'écart.
+
+### Lecture du résultat
+
+L'outil affiche min / médiane / p95 / max / écart-type, et surtout **l'amplitude** (max − min). C'est ce dernier chiffre qui compte. Il le convertit aussi en millimètres : à 2,4 m/s (goutte tombée d'environ 30 cm), 1 ms de dispersion = 2,4 mm de variation de position.
+
+| Amplitude mesurée | Ce que ça veut dire |
+|---|---|
+| < 200 µs | Excellent — 0,5 mm de variation, invisible sur une série |
+| 200 µs – 1 ms | Correct pour des gouttes, à surveiller pour des collisions serrées |
+| > 1 ms | Problématique : > 2,4 mm d'écart entre deux photos supposées identiques |
+
+Si l'outil dit *« Aucun front détecté »*, c'est presque toujours le strap : vérifie qu'il relie bien GPIO4 et GPIO5.
+
+### Ce que ce test ne dit pas
+
+Il mesure jusqu'à la **réaction du moteur**, pas jusqu'au front électrique en sortie de la broche du flash. C'est donc une **borne inférieure** de la latence réelle bout-en-bout, et une bonne estimation de la dispersion. La mesure complète reste à faire à l'oscilloscope en Phase 7 ([09-strategie-test-timing.md](09-strategie-test-timing.md)).
+
+---
+
+## 12.9 Quoi noter
 
 Pour chaque test qui échoue, note ces quatre choses — sans elles, un diagnostic à distance est de la devinette :
 
