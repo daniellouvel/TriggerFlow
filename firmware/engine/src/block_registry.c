@@ -13,18 +13,36 @@
  * docs/06-moteur-de-blocs.md §6.3 (which category behaves as a timer-wait
  * vs an input-wait vs a plain output write).
  *
- * IF/COMPARE/AND/OR/NOT and LOOP/COUNTER were added the same day after
- * three explicit decisions: conditions read hardware directly (no
- * value-carrying wire model -- COMPARE reads an analog channel, IF/AND/OR/
- * NOT read digital channels), LOOP repeats its body N times via a
- * back-edge then falls through, and there is no general VARIABLE storage
- * (LOOP/COUNTER keep their own counter internally). See EXEC_BRANCH in
- * block.h and counting_gate's doc comment for the mechanics.
+ * IF/COMPARE/AND/OR/NOT and LOOP/COUNTER were added 2026-09-16 after
+ * three explicit decisions: LOOP repeats its body N times via a back-edge
+ * then falls through; there is no general VARIABLE storage (LOOP/COUNTER
+ * keep their own counter internally); and conditions read hardware
+ * directly, with no value-carrying wire model at all.
  *
- * Still deliberately NOT implemented -- VARIABLE and general value-wire
- * blocks need a design this project hasn't decided on: program_compiler.c
- * rejects a program that uses one with a clear error rather than
- * guessing at behavior.
+ * That last piece changed 2026-09-17: IF/COMPARE/AND/OR/NOT now read
+ * their operand(s) from `node->value_sources[]` (via
+ * scheduler_get_node_value()) instead of `hal_digital_read`/
+ * `hal_analog_read` directly -- real logic gates with real wired inputs,
+ * fed by a new VARIABLE block (captures a channel, or holds a manual
+ * constant) or by another gate's own result (all five also set their own
+ * `produces_value`, so they chain: NOT(AND(...)) is now expressible).
+ * See EXEC_BRANCH in block.h, counting_gate's doc comment, and
+ * Scheduler.node_values's doc comment (scheduler.h) for the mechanics.
+ * A value input left unwired is a compile-time error
+ * (TF_COMPILE_VALUE_INPUT_COUNT_MISMATCH), not a silent default -- an
+ * operand a gate needs to mean anything is not the same kind of "legal
+ * dead end" as an unwired EXEC_BRANCH port (TF_NO_EDGE).
+ *
+ * Extended 2026-09-18: DIGITAL_OUTPUT/VALVE/LASER/SOLENOID/PWM also set
+ * `produces_value` now (exec_digital_output/exec_pwm), so a gate can
+ * read what a *specific* one of these nodes last commanded -- "Vanne 1
+ * OU Vanne 2 -> déclenche Vanne 3" needs the value of a particular VALVE
+ * node, not a hardware channel some sensor watches. Same snapshot
+ * semantics as everywhere else: whatever that node last commanded, not
+ * a live GPIO read-back -- if a channel has two nodes writing to it
+ * (an ON node and an OFF node, this project's usual pattern), each is
+ * its own separate value; there's no single "current state of the
+ * channel" distinct from "what did this one node last do."
  */
 
 static exec_result_t exec_start(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
@@ -38,12 +56,29 @@ static exec_result_t exec_end(Scheduler *s, ExecContext *ctx, const NodeIR *node
     return EXEC_HALT;
 }
 
-/* DELAY / TIMER / PULSE / TIMEOUT: all four are grouped under "Temporel"
- * in docs/06-moteur-de-blocs.md §6.3 and share the same scheduling
- * contract -- read the clock once, park until that absolute tick.
- * PULSE and TIMEOUT are aliased here rather than given a distinct executor
- * (a real TIMEOUT that races another branch, in particular, is a real
- * feature gap -- see the docs). */
+/* MERGE (2026-09-18): pure control-flow relay, no HAL/value side effect at
+ * all -- the actual "first arrival wins, rest absorbed" logic lives in
+ * scheduler_advance()'s join-check (descriptor->join_race), not here. By
+ * the time exec() runs on this node, that check has already guaranteed
+ * this is the one and only arrival for this pass. */
+static exec_result_t exec_merge(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
+    (void)s; (void)ctx; (void)node;
+    return EXEC_CONTINUE;
+}
+
+/* DELAY / PULSE / TIMEOUT: grouped under "Temporel" in
+ * docs/06-moteur-de-blocs.md §6.3 and share the same scheduling contract
+ * -- read the clock once, park until that absolute tick. PULSE and
+ * TIMEOUT are aliased here rather than given a distinct executor (a real
+ * TIMEOUT that races another branch, in particular, is a real feature
+ * gap -- see the docs). TIMER (identical alias) was removed 2026-09-17:
+ * it was exactly the same executor as DELAY with no behavioral
+ * difference, and its own "Mode" field (Relatif/Absolu) never had a
+ * backend effect either -- see docs/11-reference-blocs.md for why an
+ * "absolute" delay turned out to be unnecessary (a parallel branch off
+ * the desired reference point plus a join already gives the same
+ * effect, and is how docs/08-synchronisation.md's anti-drift strategy
+ * already works). */
 static exec_result_t exec_delay(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s;
     ctx->wait_until_tick = hal_now_ticks() + node->duration_ticks;
@@ -51,30 +86,42 @@ static exec_result_t exec_delay(Scheduler *s, ExecContext *ctx, const NodeIR *no
 }
 
 /* Generic digital output. VALVE/LASER/SOLENOID select ON/OFF via
- * out_state -- docs/03-architecture-materielle.md §3.3. */
+ * out_state -- docs/03-architecture-materielle.md §3.3. Also records its
+ * own commanded state as a value (2026-09-18, extending the 2026-09-17
+ * value-wiring decision): "Vanne 1 OU Vanne 2 -> déclenche Vanne 3" needs
+ * to read what a specific VALVE node just commanded, not just a
+ * hardware channel a sensor watches -- the same snapshot semantics as
+ * every other produces_value block (whatever this node last commanded,
+ * not a live pin read-back). */
 static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)s; (void)ctx;
+    (void)ctx;
     hal_digital_write(node->channel, node->out_state != 0);
     tf_log_push(TF_LOG_OUTPUT_WRITE, hal_now_ticks(), node->channel, node->out_state != 0);
+    scheduler_set_node_value(s, ctx->node_index, node->out_state != 0 ? 1 : 0);
     return EXEC_CONTINUE;
 }
 
 /* PWM: a continuous carrier, not a one-shot pulse (decided 2026-09-17) --
  * behaves like exec_digital_output (level-holding, participates in STOP
  * safe state) rather than exec_pulse_output. out_state selects on/off;
- * duty/freq are only meaningful when on. */
+ * duty/freq are only meaningful when on. Also records its own on/off
+ * state as a value, same reasoning as exec_digital_output above. */
 static exec_result_t exec_pwm(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)s; (void)ctx;
+    (void)ctx;
     bool on = node->out_state != 0;
     hal_pwm_write(node->channel, on, node->pwm_duty_pct, node->pwm_freq_hz);
     tf_log_push(TF_LOG_OUTPUT_WRITE, hal_now_ticks(), node->channel, on);
+    scheduler_set_node_value(s, ctx->node_index, on ? 1 : 0);
     return EXEC_CONTINUE;
 }
 
-/* WAIT / DIGITAL_INPUT / INPUT_EDGE / TRIGGER / SENSOR / PIEZO / PHOTOGATE:
+/* DIGITAL_INPUT / INPUT_EDGE / TRIGGER / SENSOR / PIEZO / PHOTOGATE:
  * every "Entrée" block in docs/06-moteur-de-blocs.md §6.3 is documented as
  * "ISR GPIO ou capture matérielle, contexte en WAITING_INPUT" -- they are
- * all the same wait-for-this-channel's-event behavior underneath. */
+ * all the same wait-for-this-channel's-event behavior underneath. (WAIT
+ * used to alias this too, but the editor never gave it a channel field
+ * -- a real mismatch, not a harmless duplicate like TIMER was -- so it
+ * was removed outright 2026-09-17, same day as TIMER.) */
 static exec_result_t exec_wait_input(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s;
     ctx->waiting_channel = node->channel;
@@ -91,19 +138,43 @@ static exec_result_t exec_pulse_output(Scheduler *s, ExecContext *ctx, const Nod
     return EXEC_CONTINUE;
 }
 
-/* IF: branches on a single digital channel's current state. out_ports
- * are ["true","false"] -- chosen_port 0 when the channel reads HIGH. */
+/* VARIABLE (2026-09-17): the only block that originates a value -- every
+ * other value-producing block (IF/AND/OR/NOT/COMPARE below) derives its
+ * value from operands, this one is the source. capture_digital/
+ * capture_analog read node->channel once, right now; constant just uses
+ * the literal typed into the properties panel. Either way, stores the
+ * result via scheduler_set_node_value() and continues -- an ordinary
+ * control-flow node that happens to also record a value as a side
+ * effect, same "read the clock/channel once at this instant" contract as
+ * every other block here (no polling, no live updates). */
+static exec_result_t exec_variable(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
+    int32_t value;
+    switch (node->variable_mode) {
+        case 0:  value = hal_digital_read(node->channel) ? 1 : 0; break;
+        case 1:  value = (int32_t)hal_analog_read(node->channel);  break;
+        default: value = node->variable_literal;                  break;
+    }
+    scheduler_set_node_value(s, ctx->node_index, value);
+    return EXEC_CONTINUE;
+}
+
+/* IF: branches on its single wired value input. out_ports are
+ * ["true","false"] -- chosen_port 0 when the value is nonzero. Also
+ * records its own 0/1 result (same value it was fed, but as its own
+ * node's slot) so it can feed another gate. */
 static exec_result_t exec_if(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)s;
-    ctx->chosen_port = hal_digital_read(node->channel) ? 0 : 1;
+    int32_t value = scheduler_get_node_value(s, node->value_sources[0]);
+    bool result = value != 0;
+    scheduler_set_node_value(s, ctx->node_index, result ? 1 : 0);
+    ctx->chosen_port = result ? 0 : 1;
     return EXEC_BRANCH;
 }
 
-/* COMPARE: reads an analog channel and compares it against a literal
- * threshold with the chosen operator (0..5 for ==,!=,<,>,<=,>=). */
+/* COMPARE: compares its single wired value input against a literal
+ * threshold with the chosen operator (0..5 for ==,!=,<,>,<=,>=); also
+ * records its own 0/1 result so it can feed another gate. */
 static exec_result_t exec_compare(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)s;
-    int32_t value = (int32_t)hal_analog_read(node->channel);
+    int32_t value = scheduler_get_node_value(s, node->value_sources[0]);
     bool result;
     switch (node->compare_op) {
         case 0: result = value == node->compare_value; break;
@@ -114,25 +185,41 @@ static exec_result_t exec_compare(Scheduler *s, ExecContext *ctx, const NodeIR *
         case 5: result = value >= node->compare_value; break;
         default: result = false; break;
     }
+    scheduler_set_node_value(s, ctx->node_index, result ? 1 : 0);
     ctx->chosen_port = result ? 0 : 1;
     return EXEC_BRANCH;
 }
 
-static exec_result_t exec_and(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)s;
-    ctx->chosen_port = (hal_digital_read(node->channel) && hal_digital_read(node->channel_b)) ? 0 : 1;
-    return EXEC_BRANCH;
-}
-
-static exec_result_t exec_or(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)s;
-    ctx->chosen_port = (hal_digital_read(node->channel) || hal_digital_read(node->channel_b)) ? 0 : 1;
+/* LOGIC (2026-09-18, merged from the formerly-separate AND/OR block types --
+ * mechanically identical in every way except the combining formula, so the
+ * user asked for one block with a formula selector instead of two entries
+ * in the palette): N-ary over value_sources[0..value_source_count), N
+ * determined by however many wires actually landed on the growing
+ * "value0/value1/..." ports (validated by the compiler against
+ * value_ins == -1's "at least 1" requirement -- see
+ * tf_program_compiler.c). node->logic_formula picks the combining rule:
+ * 0 = AND (all wired values non-zero), 1 = OR (at least one). Also
+ * records its own 0/1 result, same as COMPARE, so gates chain. */
+static exec_result_t exec_logic(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
+    bool result = (node->logic_formula == 0);
+    for (uint8_t i = 0; i < node->value_source_count; i++) {
+        bool v = scheduler_get_node_value(s, node->value_sources[i]) != 0;
+        if (node->logic_formula == 0) {
+            if (!v) { result = false; break; }
+        } else {
+            if (v) { result = true; break; }
+        }
+    }
+    scheduler_set_node_value(s, ctx->node_index, result ? 1 : 0);
+    ctx->chosen_port = result ? 0 : 1;
     return EXEC_BRANCH;
 }
 
 static exec_result_t exec_not(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)s;
-    ctx->chosen_port = hal_digital_read(node->channel) ? 1 : 0;
+    int32_t value = scheduler_get_node_value(s, node->value_sources[0]);
+    bool result = value == 0;
+    scheduler_set_node_value(s, ctx->node_index, result ? 1 : 0);
+    ctx->chosen_port = result ? 0 : 1;
     return EXEC_BRANCH;
 }
 
@@ -150,43 +237,64 @@ static exec_result_t exec_loop(Scheduler *s, ExecContext *ctx, const NodeIR *nod
     return EXEC_BRANCH;
 }
 
+/* join_capable is true for every block below that can receive an
+ * incoming edge (everything except START, ins == 0). Decided 2026-09-17:
+ * originally only a handful of block types (END/STOP, WAIT/PHOTOGATE at
+ * the time -- WAIT has since been removed, PHOTOGATE remains, LOOP/
+ * COUNTER) allowed more than one incoming edge, an arbitrary subset
+ * that contradicted docs/08-synchronisation.md §8.3's own framing of
+ * joins as "first-class" -- users kept hitting blocks where converging
+ * branches was silently rejected (TF_COMPILE_ILLEGAL_JOIN) for no
+ * behavioral reason. The barrier-join mechanism in scheduler.c
+ * (`in_edge_count > 1`) is entirely generic: it parks every early
+ * arrival and only actually runs exec() once, on the last one, whatever
+ * that block does. There is no block type for which that's wrong, so
+ * every ins==1 block is join-capable now. LOOP/COUNTER keep their
+ * separate counting_gate instead (every arrival runs exec(), not just
+ * the last) -- a real behavioral difference, not an arbitrary one. */
+/* Column order: type_name, exec, ins, outs, out_ports, join_capable,
+ * counting_gate, value_ins, produces_value, join_race. value_ins: 0 = no
+ * value input, 1 = exactly one required, -1 = dynamic
+ * (1..TF_MAX_VALUE_INPUTS, AND/OR only). join_race: MERGE only (2026-09-18)
+ * -- first arrival runs exec(), the rest of that pass are absorbed; see
+ * block.h. */
 static const BlockDescriptor REGISTRY[] = {
-    { "START",           exec_start,          0, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "END",             exec_end,            1, 0, { NULL, NULL, NULL, NULL },               false, false },
-    { "STOP",            exec_end,            1, 0, { NULL, NULL, NULL, NULL },               false, false },
+    { "START",           exec_start,          0, 1, { "out", NULL, NULL, NULL },             false, false, 0,  false, false },
+    { "END",             exec_end,            1, 0, { NULL, NULL, NULL, NULL },               true,  false, 0,  false, false },
+    { "STOP",            exec_end,            1, 0, { NULL, NULL, NULL, NULL },               true,  false, 0,  false, false },
 
-    { "DELAY",           exec_delay,          1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "TIMER",           exec_delay,          1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "PULSE",           exec_delay,          1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "TIMEOUT",         exec_delay,          1, 1, { "out", NULL, NULL, NULL },             false, false },
+    { "DELAY",           exec_delay,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "PULSE",           exec_delay,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "TIMEOUT",         exec_delay,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
 
-    { "DIGITAL_OUTPUT",  exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "VALVE",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "LASER",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "SOLENOID",        exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "PWM",             exec_pwm,            1, 1, { "out", NULL, NULL, NULL },             false, false },
+    { "DIGITAL_OUTPUT",  exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
+    { "VALVE",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
+    { "LASER",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
+    { "SOLENOID",        exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
+    { "PWM",             exec_pwm,            1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
 
-    { "WAIT",            exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false },
-    { "PHOTOGATE",       exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false },
-    { "DIGITAL_INPUT",   exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "INPUT_EDGE",      exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "TRIGGER",         exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "SENSOR",          exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "PIEZO",           exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             false, false },
+    { "PHOTOGATE",       exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "DIGITAL_INPUT",   exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "INPUT_EDGE",      exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "TRIGGER",         exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "SENSOR",          exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "PIEZO",           exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
 
-    { "PULSE_OUTPUT",    exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "FLASH_TRIGGER",   exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "STROBE",          exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             false, false },
-    { "CAMERA_TRIGGER",  exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             false, false },
+    { "PULSE_OUTPUT",    exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "FLASH_TRIGGER",   exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "STROBE",          exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "CAMERA_TRIGGER",  exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
 
-    { "IF",              exec_if,             1, 2, { "true", "false", NULL, NULL },         false, false },
-    { "COMPARE",         exec_compare,        1, 2, { "true", "false", NULL, NULL },         false, false },
-    { "AND",             exec_and,            1, 2, { "true", "false", NULL, NULL },         false, false },
-    { "OR",              exec_or,             1, 2, { "true", "false", NULL, NULL },         false, false },
-    { "NOT",             exec_not,            1, 2, { "true", "false", NULL, NULL },         false, false },
+    { "VARIABLE",        exec_variable,       1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
+    { "MERGE",           exec_merge,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, true  },
 
-    { "LOOP",            exec_loop,           1, 2, { "continue", "done", NULL, NULL },      true,  true  },
-    { "COUNTER",         exec_loop,           1, 2, { "continue", "done", NULL, NULL },      true,  true  },
+    { "IF",              exec_if,             1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false },
+    { "COMPARE",         exec_compare,        1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false },
+    { "LOGIC",           exec_logic,          1, 2, { "true", "false", NULL, NULL },         true,  false, -1, true,  false },
+    { "NOT",             exec_not,            1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false },
+
+    { "LOOP",            exec_loop,           1, 2, { "continue", "done", NULL, NULL },      true,  true,  0,  false, false },
+    { "COUNTER",         exec_loop,           1, 2, { "continue", "done", NULL, NULL },      true,  true,  0,  false, false },
 };
 
 #define REGISTRY_COUNT (sizeof(REGISTRY) / sizeof(REGISTRY[0]))

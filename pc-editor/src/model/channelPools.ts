@@ -1,0 +1,92 @@
+/**
+ * Pools de canaux réels (docs/03-architecture-materielle.md §3.6, la
+ * révision la plus récente du brochage de référence -- pas §3.2, plus
+ * ancien et remplacé). Décidé avec l'utilisateur le 2026-09-17 : c'est la
+ * première fois que le champ "canal" d'un bloc est limité à une liste
+ * fermée plutôt qu'un texte libre, exactement la décision que CLAUDE.md
+ * réservait à la Phase 6/au vrai mapping GPIO -- ce fichier reste
+ * volontairement côté éditeur (aucun registre firmware indépendant d'un
+ * programme, toujours pas -- voir CLAUDE.md).
+ *
+ * Chaque pool correspond à un groupe de broches physiquement distinct
+ * (driver différent, isolation différente) ; plusieurs types de blocs
+ * peuvent partager le même pool quand ils sont électriquement la même
+ * chose (VALVE/SOLENOID = même driver MOSFET, par ex.).
+ */
+
+export type ChannelPoolId =
+  | "vanne"
+  | "flash"
+  | "camera"
+  | "generic_out"
+  | "photogate"
+  | "trigger"
+  | "generic_in"
+  | "analog";
+
+interface ChannelPool {
+  prefix: string;
+  count: number;
+}
+
+export const CHANNEL_POOLS: Record<ChannelPoolId, ChannelPool> = {
+  vanne: { prefix: "Vanne", count: 6 }, // GPIO15-18/21/47, driver MOSFET dédié
+  flash: { prefix: "Flash", count: 4 }, // GPIO10-13, opto-isolé
+  camera: { prefix: "Caméra", count: 1 }, // GPIO14, opto-isolé
+  generic_out: { prefix: "Sortie", count: 8 }, // expandeur I2C U2 GPB0-7
+  photogate: { prefix: "Photogate", count: 2 }, // GPIO6-7, comparateur dédié
+  trigger: { prefix: "Trigger", count: 2 }, // GPIO8-9, opto-isolé
+  generic_in: { prefix: "Entrée", count: 8 }, // expandeur I2C U2 GPA0-7
+  analog: { prefix: "Analogique", count: 3 }, // GPIO1/2/4, ADC1 générique
+};
+
+/** PIEZO n'a volontairement aucune entrée ici -- docs/03 §3.6 ne lui
+ * réserve plus de pool dédié (contrairement à l'ancien §3.2), et aucune
+ * décision de repli n'a encore été prise (2026-09-17). Son champ canal
+ * reste donc en texte libre tant que ce n'est pas tranché.
+ *
+ * IF/AND/OR/NOT/COMPARE n'ont plus d'entrée ici depuis le 2026-09-17 :
+ * ils lisent maintenant un fil de valeur câblé (VARIABLE ou un autre
+ * bloc logique), plus un canal matériel direct -- voir docs/11 §11.1/§11.2. */
+export const BLOCK_TYPE_TO_POOL: Partial<Record<string, ChannelPoolId>> = {
+  VALVE: "vanne",
+  SOLENOID: "vanne",
+  FLASH_TRIGGER: "flash",
+  STROBE: "flash",
+  CAMERA_TRIGGER: "camera",
+  DIGITAL_OUTPUT: "generic_out",
+  PULSE_OUTPUT: "generic_out",
+  PWM: "generic_out",
+  LASER: "generic_out",
+  PHOTOGATE: "photogate",
+  TRIGGER: "trigger",
+  DIGITAL_INPUT: "generic_in",
+  INPUT_EDGE: "generic_in",
+  SENSOR: "generic_in",
+};
+
+function channelNames(pool: ChannelPool): string[] {
+  return Array.from({ length: pool.count }, (_, i) => `${pool.prefix} ${i + 1}`);
+}
+
+/** Liste fermée de noms de canaux valides pour ce bloc, ou null si ce
+ * type n'a pas (encore) de pool assigné -- dans ce cas le champ reste en
+ * texte libre (PropertiesPanel.tsx). VARIABLE est le seul bloc dont le
+ * pool dépend de ses propres params plutôt que seulement de son type
+ * (mode "capture_digital"/"capture_analog" choisit le pool ; "constant"
+ * n'a pas de canal du tout, géré par showIf côté PropertiesPanel). */
+export function channelOptionsFor(blockType: string, params?: Record<string, unknown>): string[] | null {
+  if (blockType === "VARIABLE") {
+    if (params?.mode === "capture_analog") return channelNames(CHANNEL_POOLS.analog);
+    if (params?.mode === "capture_digital") return channelNames(CHANNEL_POOLS.generic_in);
+    return null;
+  }
+  const poolId = BLOCK_TYPE_TO_POOL[blockType];
+  if (!poolId) return null;
+  return channelNames(CHANNEL_POOLS[poolId]);
+}
+
+export function defaultChannelFor(blockType: string, fallback: string): string {
+  const options = channelOptionsFor(blockType);
+  return options ? options[0] : fallback;
+}

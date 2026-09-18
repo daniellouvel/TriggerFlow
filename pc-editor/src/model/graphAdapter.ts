@@ -26,7 +26,17 @@ export function programToFlow(program: ProgramFile): { nodes: BlockNode[]; edges
     data: { blockType: n.type, params: n.params },
   }));
 
-  const edges: Edge[] = program.connections.map((c, i) => ({
+  /* Fils unifiés (2026-09-18) : un ancien fichier .tfprog.json exporté
+   * avant ce changement peut encore contenir des connexions "value"/
+   * "valueN" séparées -- désormais sans point d'ancrage réel dans
+   * BlockNode.tsx (plus de port "value"). Ignorées silencieusement à
+   * l'import : la connexion "in" équivalente (déjà présente dans tout
+   * fichier de cette session, le geste câblait toujours les deux) porte
+   * déjà la même information sous le nouveau modèle. */
+  const connections = program.connections.filter(
+    (c) => c.from.port !== "value" && !/^value\d+$/.test(c.to.port),
+  );
+  const edges: Edge[] = connections.map((c, i) => ({
     id: `e${i}-${c.from.node}-${c.from.port}-${c.to.node}-${c.to.port}`,
     source: String(c.from.node),
     sourceHandle: c.from.port,
@@ -63,8 +73,15 @@ export function flowToProgram(
   };
 }
 
-/** Nombre d'arêtes entrantes sur un port donné, tous ports confondus pour
- * ce nœud -- >1 signifie un point de jonction explicite (docs/08 §8.3). */
+/** Miroir de TF_MAX_VALUE_INPUTS (firmware/engine/include/scheduler.h)
+ * -- combien d'opérandes Logique peut atteindre en grandissant. Depuis
+ * le 2026-09-18 (fils unifiés), ce plafond s'applique directement au
+ * nombre d'arêtes entrantes ordinaires d'un bloc consommateur de valeur
+ * -- il n'existe plus de port "value" séparé à compter. */
+export const TF_MAX_VALUE_INPUTS = 4;
+
+/** Nombre d'arêtes entrantes sur ce nœud -- >1 signifie un point de
+ * jonction explicite (docs/08 §8.3). */
 export function incomingCount(edges: Edge[], nodeId: string): number {
   return edges.filter((e) => e.target === nodeId).length;
 }

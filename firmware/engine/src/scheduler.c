@@ -38,11 +38,29 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
              * instead of waiting for all of them (see counting_gate). */
             uint8_t *arrivals = &s->join_arrivals[ctx->node_index];
             (*arrivals)++;
-            if (*arrivals < node->in_edge_count) {
-                free_context(ctx);
-                return;
+            if (node->descriptor->join_race) {
+                /* MERGE only (2026-09-18): opposite of the barrier below --
+                 * the FIRST arrival of this pass runs exec() immediately,
+                 * every later one is absorbed here and never reaches
+                 * exec()/EXEC_HALT, so a branch ending in END/STOP can't
+                 * double-free its context. Still reuses join_arrivals[] as
+                 * a plain counter so this node re-arms once every incoming
+                 * branch has reported in for this pass. */
+                bool is_first = (*arrivals == 1);
+                if (*arrivals >= node->in_edge_count) {
+                    *arrivals = 0;
+                }
+                if (!is_first) {
+                    free_context(ctx);
+                    return;
+                }
+            } else {
+                if (*arrivals < node->in_edge_count) {
+                    free_context(ctx);
+                    return;
+                }
+                *arrivals = 0;
             }
-            *arrivals = 0;
         }
 
         ctx->state = CTX_RUNNING;
@@ -151,12 +169,21 @@ int scheduler_active_context_count(const Scheduler *s) {
     return n;
 }
 
+void scheduler_set_node_value(Scheduler *s, uint16_t node_index, int32_t value) {
+    s->node_values[node_index] = value;
+}
+
+int32_t scheduler_get_node_value(const Scheduler *s, uint16_t node_index) {
+    return s->node_values[node_index];
+}
+
 void scheduler_stop_all(Scheduler *s) {
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         s->contexts[i].state = CTX_FREE;
     }
     memset(s->join_arrivals, 0, sizeof(s->join_arrivals));
     memset(s->loop_counters, 0, sizeof(s->loop_counters));
+    memset(s->node_values, 0, sizeof(s->node_values)); /* clean values on restart, same treatment as loop_counters */
     s->paused = false;
 
     if (s->graph != NULL) {

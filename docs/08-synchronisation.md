@@ -28,6 +28,8 @@ flowchart TB
 
 Règle retenue : un nœud avec **plusieurs arêtes entrantes** est automatiquement un point de jonction — le scheduler ([06](06-moteur-de-blocs.md) §6.2) place son contexte en `WAITING_JOIN` jusqu'à ce que toutes les branches amont soient arrivées au moins une fois. Ce comportement doit être validé explicitement à la compilation ([05](05-format-programme.md) §5.4) : le GUI doit visuellement distinguer un nœud de jonction d'un nœud simple, pour que l'utilisateur ne le crée jamais par erreur.
 
+**Mise à jour 2026-09-18** : les jonctions sont désormais de deux natures, pas une seule. La règle ci-dessus (barrière -- attendre **toutes** les branches) reste le comportement par défaut de tout bloc à jonction. Un unique bloc dédié, `MERGE`/« Convergence » ([11](11-reference-blocs.md) §11.2), inverse ce comportement : la première branche arrivée continue immédiatement, les suivantes de la même passe sont silencieusement absorbées. Motivé par un besoin réel où l'ordre d'arrivée des branches ne doit **pas** bloquer la suite (deux branches Vanne+Délai de durées différentes qui doivent juste « converger, peu importe laquelle finit en premier »). Ce n'est pas un remplacement du mécanisme de barrière -- c'est un second mode explicite, réservé à ce bloc, qui coexiste avec lui.
+
 ## 8.4 Référentiel temporel unique — éviter la dérive relative
 
 Pour deux branches parallèles avec des délais différents (20 ms et 35 ms), programmer chaque délai comme "relatif à l'instant où mon branche l'atteint" est correct **uniquement si les deux branches démarrent au même instant t0**. Le scheduler doit donc :

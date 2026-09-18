@@ -19,6 +19,8 @@ Contrairement à l'exemple simplifié de la demande initiale, le format doit sup
 
 Les connexions référencent donc `(node_id, port)` et non seulement `node_id`.
 
+**Opérandes de valeur (ajoutés le 2026-09-17, unifiés sur le flux de contrôle le 2026-09-18)** : un bloc `VARIABLE`, ou un bloc logique câblé (`IF`/`COMPARE`/`LOGIC`/`NOT`), expose *la dernière valeur qu'il a calculée* (une capture à l'instant de son exécution, pas un signal continu -- le moteur n'exécute jamais deux blocs "en même temps" au sens d'un vrai circuit) à quiconque le câble sur son entrée `"in"` normale. Il n'existe **pas** de port ou de connexion séparée pour ça (décision du 2026-09-17 abandonnée le lendemain, après un usage réel qui a montré que les deux fils — séquence et valeur — étaient toujours créés ensemble entre les deux mêmes blocs, jamais l'un sans l'autre) : tout bloc câblé sur l'entrée d'un consommateur de valeur (`IF`/`COMPARE`/`LOGIC`/`NOT`) devient automatiquement un de ses opérandes, dans l'ordre où les connexions arrivent — arité fixe (une seule entrée) pour `IF`/`NOT`/`COMPARE`, dynamique (jusqu'à 4) pour `LOGIC`. Ces opérandes sont dérivés des mêmes connexions `(node_id, port)` qui pilotent déjà l'atteignabilité et les jonctions (`in_edge_count`) -- ils vivent dans `NodeIR.value_sources[]` côté moteur compilé (voir [06](06-moteur-de-blocs.md) §6.4 et `docs/11-reference-blocs.md` §11.1/§11.2), mais n'ont plus de représentation JSON distincte. Toute source câblée sur l'entrée d'un tel bloc doit produire une valeur (`produces_value`), et l'arité doit être exactement respectée -- une erreur de compilation stricte, contrairement à un port de branchement (`true`/`false`) laissé non câblé, qui reste une impasse légitime.
+
 ## 5.3 Schéma JSON
 
 ```json

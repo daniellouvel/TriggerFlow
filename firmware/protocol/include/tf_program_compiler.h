@@ -38,7 +38,11 @@ typedef enum {
     TF_COMPILE_NODE_ID_NOT_FOUND,
     TF_COMPILE_DUPLICATE_NODE_ID,
     TF_COMPILE_ILLEGAL_JOIN,
-    TF_COMPILE_NO_START_NODE
+    TF_COMPILE_NO_START_NODE,
+    /* VARIABLE + logic-gate value wiring (2026-09-17): */
+    TF_COMPILE_UNKNOWN_VALUE_SOURCE,        /* a "value" edge's source doesn't produce a value */
+    TF_COMPILE_TOO_MANY_VALUE_INPUTS,       /* would exceed TF_MAX_VALUE_INPUTS on one node */
+    TF_COMPILE_VALUE_INPUT_COUNT_MISMATCH   /* wired value_source_count doesn't match value_ins */
 } tf_compile_status_t;
 
 typedef struct {

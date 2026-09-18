@@ -1,5 +1,6 @@
 import type { Edge } from "@xyflow/react";
 import type { BlockNode } from "./graphAdapter";
+import { BLOCK_BY_TYPE } from "./blocks";
 
 /**
  * Validation de graphe à l'édition (docs/05-format-programme.md §5.4,
@@ -7,11 +8,17 @@ import type { BlockNode } from "./graphAdapter";
  *  - tout nœud non atteignable depuis START est un programme mal formé ;
  *  - un cycle n'est légitime que s'il passe par un bloc LOOP ou COUNTER
  *    (boucle explicite) -- un cycle accidentel entre blocs de flux normal
- *    est signalé séparément.
+ *    est signalé séparément ;
+ *  - un bloc consommateur de valeur (Si/Comparer/Logique/Non, 2026-09-17,
+ *    fils unifiés 2026-09-18) dont une source câblée n'est même pas
+ *    atteignable par le flux de contrôle ne l'exécutera jamais -- signalé
+ *    à part, en avertissement non bloquant (le firmware ne vérifie pas
+ *    l'ordre producteur/consommateur, voir CLAUDE.md).
  */
 export interface ValidationResult {
   unreachable: Set<string>;
   illegalCycle: Set<string>;
+  valueSourceUnreachable: Set<string>;
 }
 
 const LOOP_BLOCK_TYPES = new Set(["LOOP", "COUNTER"]);
@@ -79,5 +86,20 @@ export function validateGraph(nodes: BlockNode[], edges: Edge[]): ValidationResu
     }
   }
 
-  return { unreachable, illegalCycle };
+  /* Bloc consommateur de valeur (2026-09-17, fils unifiés 2026-09-18):
+   * avertissement non bloquant, pas une erreur dure -- le compilateur
+   * ne vérifie pas non plus l'ordre producteur/consommateur (voir
+   * CLAUDE.md). Ne capture que le cas simple et sans ambiguïté : une
+   * des sources câblées sur l'entrée du bloc n'est jamais atteinte par
+   * le flux de contrôle, donc sa valeur ne peut jamais être que le 0
+   * par défaut. */
+  const valueSourceUnreachable = new Set<string>();
+  for (const e of edges) {
+    const targetDescriptor = BLOCK_BY_TYPE[nodes.find((n) => n.id === e.target)?.data.blockType ?? ""];
+    if (targetDescriptor?.valueIns && unreachable.has(e.source)) {
+      valueSourceUnreachable.add(e.target);
+    }
+  }
+
+  return { unreachable, illegalCycle, valueSourceUnreachable };
 }

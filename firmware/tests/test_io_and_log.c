@@ -26,18 +26,22 @@ static const char *PROGRAM_JSON =
     "{\"id\":1,\"type\":\"START\",\"params\":{}},"
     "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
     "{\"id\":3,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
-    "{\"id\":4,\"type\":\"COMPARE\",\"params\":{\"channel\":\"AIN 1\",\"operator\":\"gt\",\"threshold\":100}},"
-    "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"off\"}},"
-    "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+    "{\"id\":4,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_analog\",\"channel\":\"AIN 1\"}},"
+    "{\"id\":5,\"type\":\"COMPARE\",\"params\":{\"operator\":\"gt\",\"threshold\":100}},"
+    "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"off\"}},"
+    "{\"id\":7,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
     "],\"connections\":["
     "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
     "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
     "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
-    "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
-    "{\"from\":{\"node\":4,\"port\":\"false\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
+    "{\"from\":{\"node\":4,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+    "{\"from\":{\"node\":5,\"port\":\"true\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
+    "{\"from\":{\"node\":5,\"port\":\"false\"},\"to\":{\"node\":7,\"port\":\"in\"}}"
     "]}";
 /* Channels intern in node/param order: OUT 1 -> 0, PHOTOGATE 1 -> 1,
- * AIN 1 -> 2, OUT 2 -> 3. */
+ * AIN 1 -> 2 (now VARIABLE's capture channel), OUT 2 -> 3 -- same
+ * indices as before VARIABLE was inserted, since it's the node that
+ * introduces "AIN 1" either way. */
 
 void test_io_and_log(TestResult *r) {
     printf("test_io_and_log\n");

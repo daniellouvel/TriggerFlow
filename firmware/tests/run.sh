@@ -26,6 +26,8 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_pause_resume.c \
     test_io_and_log.c \
     test_pwm.c \
+    test_variable.c \
+    test_merge_join.c \
     main.c \
     -o "$OUT"
 

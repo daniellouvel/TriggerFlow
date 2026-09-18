@@ -76,8 +76,10 @@ void test_program_compiler(TestResult *r) {
     }
 
     {
+        /* VARIABLE is a real block type since 2026-09-17 -- use a name
+         * that will never be one instead. */
         const char *unknown_type =
-            "{\"version\":1,\"nodes\":[{\"id\":1,\"type\":\"VARIABLE\",\"params\":{}}],\"connections\":[]}";
+            "{\"version\":1,\"nodes\":[{\"id\":1,\"type\":\"BOGUS_BLOCK_TYPE\",\"params\":{}}],\"connections\":[]}";
         tf_compile_result_t res = tf_compile_program(unknown_type, strlen(unknown_type), nodes, 16, &g, &start);
         TF_CHECK(r, res.status == TF_COMPILE_UNKNOWN_BLOCK_TYPE);
         TF_CHECK(r, res.node_index == 0);
@@ -91,24 +93,183 @@ void test_program_compiler(TestResult *r) {
     }
 
     {
-        /* Two connections into a VALVE (not join-capable) must be rejected
-         * even though the JSON is otherwise well-formed -- never trust the
-         * client to have already enforced this (docs/08 §8.3). */
+        /* Two connections into START (join_capable == false, ins == 0 --
+         * the only block type left with no legitimate reason to have an
+         * incoming edge at all, now that every ins==1 block is
+         * join-capable, 2026-09-17) must still be rejected -- never trust
+         * the client to have already enforced this (docs/08 §8.3). This
+         * is the one remaining way to exercise TF_COMPILE_ILLEGAL_JOIN;
+         * it used to be triggered via VALVE before VALVE (and everything
+         * else) became join-capable. */
         const char *illegal_join =
             "{\"version\":1,"
             "\"nodes\":["
             "{\"id\":1,\"type\":\"START\",\"params\":{}},"
             "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
-            "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}},"
-            "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 3\",\"state\":\"on\"}}"
+            "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
             "],"
             "\"connections\":["
-            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":1,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":1,\"port\":\"in\"}}"
             "]}";
         tf_compile_result_t res = tf_compile_program(illegal_join, strlen(illegal_join), nodes, 16, &g, &start);
         TF_CHECK(r, res.status == TF_COMPILE_ILLEGAL_JOIN);
+    }
+
+    {
+        /* END is join_capable (2026-09-17): two branches converging on one
+         * END must compile and run to completion, unlike the VALVE case
+         * above -- users were previously forced to add one END per branch
+         * just to terminate a fan-out. */
+        const char *legal_join_end =
+            "{\"version\":1,"
+            "\"nodes\":["
+            "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+            "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}},"
+            "{\"id\":4,\"type\":\"END\",\"params\":{}}"
+            "],"
+            "\"connections\":["
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+            "]}";
+        tf_compile_result_t res = tf_compile_program(legal_join_end, strlen(legal_join_end), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_OK);
+
+        Scheduler s;
+        scheduler_init(&s, &g);
+        scheduler_start(&s, start);
+        /* Both branches are single-node fan-outs (no delay), so both reach
+         * the END join synchronously within scheduler_start() -- only the
+         * second arrival actually runs exec_end() and frees the context;
+         * the first is silently parked/consumed at the join, same as any
+         * other join point. */
+        TF_CHECK(r, scheduler_active_context_count(&s) == 0);
+    }
+
+    {
+        /* MERGE / "Convergence" (2026-09-18): join_race, not a barrier --
+         * two branches converging on one MERGE must compile like any
+         * other join_capable multi-input node (TF_COMPILE_ILLEGAL_JOIN
+         * validation doesn't know or care about join_race, only
+         * join_capable). Runtime race semantics (first arrival wins,
+         * second absorbed, no double-free reaching END) are covered by
+         * test_merge_join.c; this just confirms the compiler accepts it. */
+        const char *legal_join_merge =
+            "{\"version\":1,"
+            "\"nodes\":["
+            "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+            "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}},"
+            "{\"id\":4,\"type\":\"MERGE\",\"params\":{}},"
+            "{\"id\":5,\"type\":\"END\",\"params\":{}}"
+            "],"
+            "\"connections\":["
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":4,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}}"
+            "]}";
+        tf_compile_result_t res = tf_compile_program(legal_join_merge, strlen(legal_join_merge), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_OK);
+
+        Scheduler s;
+        scheduler_init(&s, &g);
+        scheduler_start(&s, start);
+        /* Both branches are single-node fan-outs (no delay), so both reach
+         * MERGE synchronously within scheduler_start() -- the first to
+         * arrive runs exec() and reaches END, the second is silently
+         * absorbed at MERGE itself (never touches END a second time). */
+        TF_CHECK(r, scheduler_active_context_count(&s) == 0);
+        TF_CHECK(r, mock_hal_get_output(0) == true);
+        TF_CHECK(r, mock_hal_get_output(1) == true);
+    }
+
+    {
+        /* Value wiring (2026-09-17, unified onto ordinary "in" wiring
+         * 2026-09-18): IF requires exactly one wired operand -- leaving
+         * "in" completely unwired is a hard compile error, unlike an
+         * unwired EXEC_BRANCH port (a legitimate dead end). No edge into
+         * IF at all (not even from START) is the only way left to get
+         * value_source_count == 0 -- any wired source is now also
+         * checked against produces_value, so a bad-but-present source
+         * would hit TF_COMPILE_UNKNOWN_VALUE_SOURCE instead (covered by
+         * bad_value_source below). */
+        const char *unwired_value_input =
+            "{\"version\":1,"
+            "\"nodes\":["
+            "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"IF\",\"params\":{}},"
+            "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}}"
+            "],"
+            "\"connections\":["
+            "{\"from\":{\"node\":2,\"port\":\"true\"},\"to\":{\"node\":3,\"port\":\"in\"}}"
+            "]}";
+        tf_compile_result_t res = tf_compile_program(unwired_value_input, strlen(unwired_value_input), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_VALUE_INPUT_COUNT_MISMATCH);
+        TF_CHECK(r, res.node_index == 1);
+    }
+
+    {
+        /* LOGIC is dynamic-arity but still capped at TF_MAX_VALUE_INPUTS
+         * (4) -- a 5th wire must be rejected, not silently dropped or
+         * overflowing value_sources[]. Node 5 chains through node 6
+         * (rather than a 5th direct edge from START) purely to stay
+         * under the *unrelated* TF_MAX_OUT_EDGES fan-out cap on START's
+         * own control-flow "out" port. Every VARIABLE (2/3/4/5/6) wires
+         * directly into node 7's "in" -- under the unified wire model
+         * (2026-09-18) that's simultaneously its 5th value operand, no
+         * separate value edge needed. */
+        const char *too_many_value_inputs =
+            "{\"version\":1,"
+            "\"nodes\":["
+            "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+            "{\"id\":3,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+            "{\"id\":4,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+            "{\"id\":5,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+            "{\"id\":6,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+            "{\"id\":7,\"type\":\"LOGIC\",\"params\":{\"formula\":\"and\"}}"
+            "],"
+            "\"connections\":["
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":4,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":6,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}}"
+            "]}";
+        tf_compile_result_t res = tf_compile_program(too_many_value_inputs, strlen(too_many_value_inputs), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_TOO_MANY_VALUE_INPUTS);
+    }
+
+    {
+        /* A value-consuming block (IF) wired from a block that doesn't
+         * produce a value (DELAY) must be rejected, not misread as node
+         * index 0/garbage -- under the unified wire model (2026-09-18)
+         * this is just an ordinary "in" connection now, no separate
+         * value port needed to trigger it. */
+        const char *bad_value_source =
+            "{\"version\":1,"
+            "\"nodes\":["
+            "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"DELAY\",\"params\":{\"duration\":1,\"unit\":\"ms\"}},"
+            "{\"id\":3,\"type\":\"IF\",\"params\":{}}"
+            "],"
+            "\"connections\":["
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}}"
+            "]}";
+        tf_compile_result_t res = tf_compile_program(bad_value_source, strlen(bad_value_source), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_UNKNOWN_VALUE_SOURCE);
+        TF_CHECK(r, res.node_index == 1);
     }
 
     {
@@ -122,14 +283,15 @@ void test_program_compiler(TestResult *r) {
 
     {
         /* Edge direction (2026-09-17): "falling" is recorded per channel;
-         * absent (WAIT here, which has no "edge" param in the editor)
-         * defaults to rising -- Graph.channel_edge_falling stays false. */
+         * absent (DIGITAL_INPUT here, which has no "edge" param in the
+         * editor) defaults to rising -- Graph.channel_edge_falling stays
+         * false. */
         const char *edges =
             "{\"version\":1,"
             "\"nodes\":["
             "{\"id\":1,\"type\":\"START\",\"params\":{}},"
             "{\"id\":2,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\",\"edge\":\"falling\"}},"
-            "{\"id\":3,\"type\":\"WAIT\",\"params\":{\"channel\":\"IN 1\"}}"
+            "{\"id\":3,\"type\":\"DIGITAL_INPUT\",\"params\":{\"channel\":\"IN 1\"}}"
             "],"
             "\"connections\":["
             "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"

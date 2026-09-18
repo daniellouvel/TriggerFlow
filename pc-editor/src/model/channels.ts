@@ -12,7 +12,6 @@ import type { BlockNode } from "./graphAdapter";
  */
 
 const DIGITAL_READER_TYPES = new Set([
-  "WAIT",
   "PHOTOGATE",
   "DIGITAL_INPUT",
   "INPUT_EDGE",

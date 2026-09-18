@@ -52,13 +52,15 @@ void test_safe_state(TestResult *r) {
     static const char *JSON_INPUT_ONLY =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-        "{\"id\":2,\"type\":\"IF\",\"params\":{\"channel\":\"IN 1\"}},"
-        "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
-        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 1\"}},"
+        "{\"id\":3,\"type\":\"IF\",\"params\":{}},"
+        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"true\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"false\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"true\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"false\"},\"to\":{\"node\":5,\"port\":\"in\"}}"
         "]}";
     {
         NodeIR nodes2[16]; Graph g2; Scheduler s2; uint16_t start2;

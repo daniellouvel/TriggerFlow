@@ -7,10 +7,18 @@
 #include <string.h>
 
 /*
- * IF/COMPARE/AND/OR/NOT (direct hardware read) and LOOP/COUNTER
- * (counting gate + back-edge) -- the three decisions from 2026-09-16.
- * Channels intern in first-seen order during compilation (node param
- * order, not connection order); each block below documents its own.
+ * IF/COMPARE/LOGIC/NOT (real value operands, decided 2026-09-17, unified
+ * onto ordinary control-flow wiring 2026-09-18 -- see
+ * tf_program_compiler.c's top comment) and LOOP/COUNTER (counting gate +
+ * back-edge, decided 2026-09-16). A VARIABLE node captures the real
+ * channel and feeds the condition simply by being wired into its "in" --
+ * no separate value port exists anymore, the same wire is both the
+ * sequence edge and the operand. LOGIC additionally needs its VARIABLE
+ * sources to converge through a control-flow join first (in_edge_count >
+ * 1, barrier), which is what guarantees both have already run -- and so
+ * already called scheduler_set_node_value() -- before LOGIC itself
+ * executes. Channels intern in first-seen order during compilation (node
+ * param order, not connection order); each block below documents its own.
  */
 
 static void run(const char *json, NodeIR *nodes, Graph *g, Scheduler *s, uint16_t *start) {
@@ -27,13 +35,15 @@ void test_conditionals(TestResult *r) {
     static const char *IF_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-        "{\"id\":2,\"type\":\"IF\",\"params\":{\"channel\":\"IN 1\"}},"
-        "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
-        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 1\"}},"
+        "{\"id\":3,\"type\":\"IF\",\"params\":{}},"
+        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"true\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"false\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"true\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"false\"},\"to\":{\"node\":5,\"port\":\"in\"}}"
         "]}";
     /* Channels: IN 1 -> 0, OUT 1 -> 1, OUT 2 -> 2. */
     {
@@ -58,13 +68,15 @@ void test_conditionals(TestResult *r) {
     static const char *COMPARE_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-        "{\"id\":2,\"type\":\"COMPARE\",\"params\":{\"channel\":\"AIN 1\",\"operator\":\"gt\",\"threshold\":500}},"
-        "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
-        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_analog\",\"channel\":\"AIN 1\"}},"
+        "{\"id\":3,\"type\":\"COMPARE\",\"params\":{\"operator\":\"gt\",\"threshold\":500}},"
+        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"true\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"false\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"true\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"false\"},\"to\":{\"node\":5,\"port\":\"in\"}}"
         "]}";
     /* Channels: AIN 1 -> 0, OUT 1 -> 1, OUT 2 -> 2. */
     {
@@ -86,16 +98,27 @@ void test_conditionals(TestResult *r) {
         TF_CHECK(r, mock_hal_get_output(2) == true);
     }
 
+    /* LOGIC (2026-09-18, merged from the formerly-separate AND/OR block
+     * types): two VARIABLE nodes fan out from START in parallel, each
+     * captures its own channel, and both converge on LOGIC's single
+     * control-flow "in" -- a barrier join (in_edge_count == 2) that only
+     * lets the *second* arrival actually run LOGIC's exec(), guaranteeing
+     * both VARIABLEs already called scheduler_set_node_value() by then. */
     static const char *AND_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-        "{\"id\":2,\"type\":\"AND\",\"params\":{\"channel\":\"IN 1\",\"channelB\":\"IN 2\"}},"
-        "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
-        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 1\"}},"
+        "{\"id\":3,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 2\"}},"
+        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"and\"}},"
+        "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"true\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"false\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"false\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
         "]}";
     /* Channels: IN 1 -> 0, IN 2 -> 1, OUT 1 -> 2, OUT 2 -> 3. */
     {
@@ -120,13 +143,18 @@ void test_conditionals(TestResult *r) {
     static const char *OR_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-        "{\"id\":2,\"type\":\"OR\",\"params\":{\"channel\":\"IN 1\",\"channelB\":\"IN 2\"}},"
-        "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
-        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 1\"}},"
+        "{\"id\":3,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 2\"}},"
+        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"or\"}},"
+        "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"true\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"false\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"false\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
         "]}";
     {
         NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
@@ -147,16 +175,82 @@ void test_conditionals(TestResult *r) {
         TF_CHECK(r, mock_hal_get_output(3) == true); /* both false -> false branch */
     }
 
+    /* Output blocks as value sources (2026-09-18): "Vanne 1 OU Vanne 2 ->
+     * déclenche Vanne 3" -- VALVE also sets produces_value now, so a gate
+     * can read what a *specific* VALVE node just commanded, not only a
+     * VARIABLE's capture. Same barrier-join-before-consuming pattern as
+     * the OR test above, but the two value sources are VALVE nodes
+     * instead of VARIABLE. */
+    static const char *OR_OF_VALVES_JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 1\",\"state\":\"on\"}},"
+        "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 2\",\"state\":\"off\"}},"
+        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"or\"}},"
+        "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 3\",\"state\":\"on\"}}"
+        "],\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}}"
+        "]}";
+    /* Channels: Vanne 1 -> 0, Vanne 2 -> 1, Vanne 3 -> 2. */
+    {
+        NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
+        mock_hal_reset();
+        run(OR_OF_VALVES_JSON, nodes, &g, &s, &start);
+        scheduler_start(&s, start);
+        TF_CHECK(r, mock_hal_get_output(0) == true);  /* Vanne 1 ON, commanded */
+        TF_CHECK(r, mock_hal_get_output(1) == false); /* Vanne 2 OFF, commanded */
+        TF_CHECK(r, mock_hal_get_output(2) == true);  /* Vanne 1(1) OU Vanne 2(0) -> true -> Vanne 3 ON */
+        TF_CHECK(r, scheduler_active_context_count(&s) == 0);
+    }
+
+    /* 3- and 4-input AND: proves value_sources[] really is N-ary at the
+     * engine level, not just a cosmetic growing port in the editor. */
+    static const char *AND4_JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+        "{\"id\":3,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+        "{\"id\":4,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+        "{\"id\":5,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":0}},"
+        "{\"id\":6,\"type\":\"LOGIC\",\"params\":{\"formula\":\"and\"}},"
+        "{\"id\":7,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":8,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "],\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":6,\"port\":\"true\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":6,\"port\":\"false\"},\"to\":{\"node\":8,\"port\":\"in\"}}"
+        "]}";
+    {
+        /* 1 AND 1 AND 1 AND 0 -> false branch, even with 4 real wired inputs. */
+        NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
+        mock_hal_reset();
+        run(AND4_JSON, nodes, &g, &s, &start);
+        scheduler_start(&s, start);
+        TF_CHECK(r, mock_hal_get_output(1) == true);  /* OUT 2 (channel 1), false branch */
+        TF_CHECK(r, scheduler_active_context_count(&s) == 0);
+    }
+
     static const char *NOT_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-        "{\"id\":2,\"type\":\"NOT\",\"params\":{\"channel\":\"IN 1\"}},"
-        "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
-        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 1\"}},"
+        "{\"id\":3,\"type\":\"NOT\",\"params\":{}},"
+        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"true\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"false\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"true\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
         "]}";
     {
         NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
@@ -165,6 +259,41 @@ void test_conditionals(TestResult *r) {
         run(NOT_JSON, nodes, &g, &s, &start);
         scheduler_start(&s, start);
         TF_CHECK(r, mock_hal_get_output(1) == true);
+    }
+
+    /* Cascading gates (2026-09-17): VARIABLE(constant=1) -> NOT -> IF,
+     * proving produces_value chains end-to-end -- NOT reads a VARIABLE's
+     * value and IF reads NOT's own result, not a channel. */
+    static const char *CASCADE_JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+        "{\"id\":3,\"type\":\"NOT\",\"params\":{}},"
+        "{\"id\":4,\"type\":\"IF\",\"params\":{}},"
+        "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "],\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"false\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"false\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
+        "]}";
+    {
+        /* VARIABLE=1 -> NOT(1)=false (chosen_port 1, "false") -> IF reads
+         * NOT's *value* (0), not a fresh read of the channel -- the single
+         * "false" wire into IF is both the control-flow path taken AND
+         * the source of IF's operand (unified wire model, 2026-09-18). IF
+         * then takes its own false branch (OUT 2). NOT's unused "true"
+         * port stays unwired -- a legitimate dead end, same as any other
+         * EXEC_BRANCH port nothing connects to. */
+        NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
+        mock_hal_reset();
+        run(CASCADE_JSON, nodes, &g, &s, &start);
+        scheduler_start(&s, start);
+        TF_CHECK(r, mock_hal_get_output(0) == false); /* OUT 1 (channel 0) untouched */
+        TF_CHECK(r, mock_hal_get_output(1) == true);  /* OUT 2 (channel 1): false branch */
+        TF_CHECK(r, scheduler_active_context_count(&s) == 0);
     }
 
     /* LOOP: repeats its body 3 times (a real back-edge in the compiled

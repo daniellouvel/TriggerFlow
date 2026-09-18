@@ -1,7 +1,7 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { BLOCK_BY_TYPE, CATEGORY_COLOR_VAR, CATEGORY_LABEL_KEY, type BlockDescriptor } from "../model/blocks";
+import { type BlockNode as BlockNodeType } from "../model/graphAdapter";
 import { t } from "../i18n";
-import type { BlockNode as BlockNodeType } from "../model/graphAdapter";
 
 export type BlockNodeExtra = {
   incomingCount?: number;
@@ -13,6 +13,13 @@ export type BlockNodeExtra = {
    * tf_event_log.h). Reste allumée jusqu'au prochain démarrage, comme
    * une trace de progression. */
   executed?: boolean;
+  /** Une source de valeur câblée sur l'entrée d'un bloc consommateur
+   * (Si/Comparer/Logique/Non) n'est jamais atteinte par le flux de
+   * contrôle -- avertissement non bloquant (validate.ts). */
+  valueSourceUnreachable?: boolean;
+  /** Ce nœud précis est celui que le dernier UPLOAD_PROGRAM refusé a
+   * désigné (reply.node_index, App.tsx) -- erreur bloquante. */
+  compileError?: boolean;
   onAddBranch?: (nodeId: string, port: string) => void;
 };
 
@@ -29,7 +36,30 @@ export type BlockNodeExtra = {
  */
 export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { data: BlockNodeType["data"] & BlockNodeExtra }) {
   const descriptor = BLOCK_BY_TYPE[data.blockType];
-  if (!descriptor) return null;
+  /* Type de bloc inconnu (2026-09-18) : arrive quand un programme
+   * référence un type retiré depuis (ex. TIMER/WAIT, retirés le
+   * 2026-09-17) ou jamais reconnu par cet éditeur. Rendre `null` ici le
+   * rendait complètement invisible -- toujours présent dans `nodes` (et
+   * donc toujours compté par validateGraph comme "inaccessible"), mais
+   * impossible à voir ou sélectionner pour le supprimer. Un placeholder
+   * visible et sélectionnable, même minimal, permet à l'utilisateur de
+   * s'en débarrasser depuis l'interface plutôt que de devoir éditer le
+   * JSON à la main. */
+  if (!descriptor) {
+    return (
+      <div className={`block-node unknown-block-type ${selected ? "selected" : ""}`}>
+        <div className="block-node-bar" style={{ background: "var(--cat-output)" }} />
+        <Handle type="target" position={Position.Top} id="in" className="block-handle" />
+        <div className="block-node-body">
+          <div className="block-node-cat" style={{ color: "var(--cat-output)" }}>
+            {t("graph.unknown_block_type")}
+          </div>
+          <div className="block-node-title mono">{data.blockType}</div>
+        </div>
+        <Handle type="source" position={Position.Bottom} id="out" className="block-handle" />
+      </div>
+    );
+  }
 
   const colorVar = `var(${CATEGORY_COLOR_VAR[descriptor.category]})`;
   const outPorts = descriptor.outPorts ?? (descriptor.outs > 0 ? ["out"] : []);
@@ -37,9 +67,16 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
 
   const sub = summarize(descriptor, data.params);
 
+  const stateTitle = data.compileError
+    ? t("graph.compile_error_hint")
+    : data.valueSourceUnreachable
+      ? t("graph.value_source_unreachable_hint")
+      : undefined;
+
   return (
     <div
-      className={`block-node ${selected ? "selected" : ""} ${data.unreachable ? "unreachable" : ""} ${data.illegalCycle ? "illegal-cycle" : ""}`}
+      className={`block-node ${selected ? "selected" : ""} ${data.unreachable ? "unreachable" : ""} ${data.illegalCycle ? "illegal-cycle" : ""} ${data.compileError ? "compile-error" : ""} ${data.valueSourceUnreachable ? "value-source-unreachable" : ""}`}
+      title={stateTitle}
     >
       <div className="block-node-bar" style={{ background: colorVar }} />
       {data.executed && <div className="block-node-executed-dot" />}
@@ -49,7 +86,7 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
       <div className="block-node-body">
         <div className="block-node-cat" style={{ color: colorVar }}>
           {t(CATEGORY_LABEL_KEY[descriptor.category])}
-          {isJoin && <span className="join-badge" title={t("graph.join_hint", { count: data.incomingCount ?? 0 })}>⋈</span>}
+          {isJoin && <span className="join-badge" title={t(descriptor.joinRace ? "graph.join_hint_race" : "graph.join_hint", { count: data.incomingCount ?? 0 })}>⋈</span>}
         </div>
         <div className="block-node-title">{t(descriptor.labelKey)}</div>
         {sub && <div className="block-node-sub mono">{sub}</div>}
@@ -79,7 +116,16 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
   );
 }
 
-function summarize(_descriptor: BlockDescriptor, params: Record<string, unknown>): string {
+function summarize(descriptor: BlockDescriptor, params: Record<string, unknown>): string {
+  if (descriptor.typeName === "MERGE") {
+    return "≥ 1";
+  }
+  if (descriptor.typeName === "LOGIC") {
+    return params.formula === "or" ? "E1+E2" : "E1.E2";
+  }
+  if (descriptor.typeName === "VARIABLE") {
+    return params.mode === "constant" ? `= ${params.value}` : String(params.channel ?? "");
+  }
   if ("duration" in params && "unit" in params) {
     return `${params.duration} ${params.unit}`;
   }

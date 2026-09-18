@@ -49,11 +49,23 @@ import {
   flowToProgram,
   nextNodeId,
   defaultParamsFor,
+  TF_MAX_VALUE_INPUTS,
   type BlockNode as BlockNodeType,
 } from "./model/graphAdapter";
 import type { ProgramFile } from "./model/program";
 import { loadJSON, saveJSON } from "./storage";
 import { t } from "./i18n";
+
+/** Signature stable pour comparer "ce qui est sur le canevas" à "ce qui a
+ * été envoyé au contrôleur" (bouton Envoyer rouge/vert) -- flowToProgram()
+ * met un `metadata.created` à `new Date().toISOString()` à CHAQUE appel,
+ * qui diffère forcément d'un appel à l'autre même pour un contenu
+ * identique ; l'exclure est nécessaire, sinon la comparaison ne matche
+ * jamais et le bouton reste rouge indéfiniment. */
+function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[]): string {
+  const { metadata: _metadata, ...rest } = flowToProgram(name, nodes, edges);
+  return JSON.stringify(rest);
+}
 
 const nodeTypes: NodeTypes = { block: BlockNode };
 const edgeTypes: EdgeTypes = { block: BlockEdge };
@@ -87,6 +99,15 @@ function Editor() {
   const [nodes, setNodes, onNodesChange] = useNodesState<BlockNodeType>(initial.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initial.edges);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** Nœud fautif d'un dernier UPLOAD_PROGRAM refusé à la compilation
+   * (reply.node_index, tf_commands.c) -- mis en évidence sur le canevas
+   * plutôt qu'un simple message texte. compileErrorProgramJson fixe la
+   * signature du programme au moment de l'erreur ; dérivé plus bas
+   * (activeCompileErrorNodeId) plutôt qu'effacé par un effet, pour que
+   * le surlignage disparaisse automatiquement dès que le canevas change
+   * sans re-render en cascade. */
+  const [compileErrorNodeId, setCompileErrorNodeId] = useState<string | null>(null);
+  const [compileErrorProgramJson, setCompileErrorProgramJson] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [programName, setProgramName] = useState(initialProgram.name);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -104,6 +125,12 @@ function Editor() {
    * canal, donc c'est volontairement approximatif, pas une trace précise
    * par bloc). Reste vert jusqu'au prochain START -- voir handleStartDevice. */
   const [executedNodeIds, setExecutedNodeIds] = useState<Set<string>>(new Set());
+  /** JSON du dernier programme confirmé synchronisé avec le contrôleur
+   * (Envoyer réussi, ou Télécharger depuis le contrôleur) -- null tant
+   * qu'aucun des deux n'a encore eu lieu sur cette connexion. Comparé au
+   * programme courant pour colorer le bouton "Envoyer" (rouge = modifié
+   * depuis, vert = identique à ce qui tourne sur la carte). */
+  const [syncedProgramJson, setSyncedProgramJson] = useState<string | null>(null);
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
@@ -265,6 +292,24 @@ function Editor() {
         nodesRef.current.find((n) => n.id === conn.target)?.data.blockType ?? ""
       ];
       if (!targetDescriptor) return true;
+
+      /* Fils de valeur unifiés (2026-09-18) : un bloc consommateur de
+       * valeur (Si/Comparer/Logique/Non, valueIns non nul) n'a qu'un
+       * port "in" ordinaire -- mais tout ce qu'on y câble devient aussi
+       * un de ses opérandes, donc la source doit produire une valeur, et
+       * l'arité (1 fixe, ou jusqu'à TF_MAX_VALUE_INPUTS pour Logique)
+       * doit être respectée. Remplace l'ancien port "value" séparé, qui
+       * causait la confusion "deux fils différents à tirer". */
+      if (targetDescriptor.valueIns) {
+        const sourceDescriptor = BLOCK_BY_TYPE[
+          nodesRef.current.find((n) => n.id === conn.source)?.data.blockType ?? ""
+        ];
+        if (!sourceDescriptor?.valueOut) return false;
+        const wired = edgesRef.current.filter((e) => e.target === conn.target).length;
+        const ceiling = targetDescriptor.valueIns === -1 ? TF_MAX_VALUE_INPUTS : 1;
+        return wired < ceiling;
+      }
+
       if (targetDescriptor.joinCapable) return true;
       const alreadyConnected = edgesRef.current.some(
         (e) => e.target === conn.target && e.targetHandle === conn.targetHandle,
@@ -591,6 +636,7 @@ function Editor() {
     setEngineState(null); /* clear any stale state left over from a previous connection */
     setLogEvents([]);
     setExecutedNodeIds(new Set());
+    setSyncedProgramJson(null); /* unknown until this connection's own Envoyer/Télécharger */
     try {
       const transport = transportRef.current ?? new SerialTransport();
       transportRef.current = transport;
@@ -646,6 +692,15 @@ function Editor() {
       const reply = await transport.sendFrame(uploadProgramFrame(program));
       if (reply.ok) {
         uploadedNodesRef.current = program.nodes;
+        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current));
+        setCompileErrorNodeId(null);
+      } else if (typeof reply.node_index === "number") {
+        /* node_index is the compiled IR index -- the same order as
+         * program.nodes (flowToProgram preserves array order 1:1,
+         * relied on already by GET_LOG's node_exec mapping). */
+        const badNodeId = program.nodes[reply.node_index]?.id;
+        setCompileErrorNodeId(badNodeId !== undefined ? String(badNodeId) : null);
+        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current));
       }
       setDeviceMessage(reply.ok ? t("device.upload_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
     } catch (err) {
@@ -665,13 +720,18 @@ function Editor() {
       if (reply.ok && isValidProgramFile(reply.program)) {
         const program = reply.program;
         const { nodes: n, edges: e } = programToFlow(program);
+        const name = program.name ?? "programme";
         commit(() => {
           setNodes(n);
           setEdges(e);
-          setProgramName(program.name ?? "programme");
+          setProgramName(name);
           setSelectedId(null);
         });
         uploadedNodesRef.current = program.nodes;
+        /* Same shape as currentProgramJson will settle to once nodes/edges/
+         * programName above actually commit, so the button reads "synced"
+         * immediately rather than flashing red for one render. */
+        setSyncedProgramJson(programSignature(name, n, e));
         setDeviceMessage(t("device.download_ok"));
       } else {
         setDeviceMessage(t("error.send_failed", { message: String(reply.error ?? "?") }));
@@ -751,13 +811,32 @@ function Editor() {
     return transportRef.current.sendFrame(frame);
   }, []);
 
+  /** Recalculé à chaque frappe/déplacement -- même travail que fait déjà
+   * handleSendProgram juste avant d'envoyer, juste pour comparer plutôt
+   * qu'expédier. Un canevas de taille réaliste (quelques dizaines de
+   * blocs) rend ça négligeable ; à revoir si ça devient un vrai graphe
+   * énorme. */
+  const currentProgramJson = useMemo(
+    () => programSignature(programName, nodes, edges),
+    [programName, nodes, edges],
+  );
+  const programDirty = syncedProgramJson === null || currentProgramJson !== syncedProgramJson;
+
   const incomingCounts = useMemo(() => {
     const m: Record<string, number> = {};
-    edges.forEach((e) => { m[e.target] = (m[e.target] ?? 0) + 1; });
+    edges.forEach((e) => {
+      m[e.target] = (m[e.target] ?? 0) + 1;
+    });
     return m;
   }, [edges]);
 
   const validation = useMemo(() => validateGraph(nodes, edges), [nodes, edges]);
+
+  /* Le surlignage d'erreur de compilation n'est pertinent que tant que
+   * le canevas n'a pas changé depuis l'envoi refusé -- dérivé ici plutôt
+   * qu'effacé par un effet séparé (pas de re-render en cascade). */
+  const activeCompileErrorNodeId =
+    compileErrorProgramJson === currentProgramJson ? compileErrorNodeId : null;
 
   const displayNodes = useMemo(
     () =>
@@ -770,9 +849,11 @@ function Editor() {
           unreachable: validation.unreachable.has(n.id),
           illegalCycle: validation.illegalCycle.has(n.id),
           executed: executedNodeIds.has(n.id),
+          valueSourceUnreachable: validation.valueSourceUnreachable.has(n.id),
+          compileError: activeCompileErrorNodeId === n.id,
         },
       })),
-    [nodes, incomingCounts, handleAddBranch, validation, executedNodeIds],
+    [nodes, incomingCounts, handleAddBranch, validation, executedNodeIds, activeCompileErrorNodeId],
   );
 
   const displayEdges = useMemo(
@@ -849,10 +930,10 @@ function Editor() {
             </button>
           )}
           <button
-            className="tool-btn"
+            className={`tool-btn ${programDirty ? "dirty" : "synced"}`}
             onClick={handleSendProgram}
             disabled={deviceState !== "connected"}
-            title={t("action.send")}
+            title={programDirty ? t("action.send_dirty_hint") : t("action.send_synced_hint")}
           >
             ⇪ {t("action.send")}
           </button>

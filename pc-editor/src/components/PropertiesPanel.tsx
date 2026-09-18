@@ -1,4 +1,5 @@
 import { BLOCK_BY_TYPE } from "../model/blocks";
+import { channelOptionsFor } from "../model/channelPools";
 import { t } from "../i18n";
 import type { BlockNode } from "../model/graphAdapter";
 
@@ -23,6 +24,20 @@ export function PropertiesPanel({ node, onChange }: Props) {
   const descriptor = BLOCK_BY_TYPE[node.data.blockType];
   const params = node.data.params;
 
+  if (!descriptor) {
+    return (
+      <div className="panel">
+        <h2>
+          {t("panel.properties.title")}
+          <span className="mono faint">
+            {t("panel.properties.node_id")} #{node.id}
+          </span>
+        </h2>
+        <p className="io-error">{t("graph.unknown_block_type_detail", { type: node.data.blockType })}</p>
+      </div>
+    );
+  }
+
   return (
     <div className="panel">
       <h2>
@@ -36,6 +51,7 @@ export function PropertiesPanel({ node, onChange }: Props) {
       {descriptor.fields.length === 0 && <p className="empty-hint">—</p>}
 
       {descriptor.fields.map((field) => {
+        if (field.showIf && !field.showIf(params)) return null;
         const value = params[field.key];
         if (field.kind === "duration") {
           return (
@@ -102,6 +118,28 @@ export function PropertiesPanel({ node, onChange }: Props) {
           );
         }
         if (field.kind === "channel") {
+          const options = channelOptionsFor(node.data.blockType, params);
+          if (options) {
+            return (
+              <div className="field" key={field.key}>
+                <label>{t(field.labelKey)}</label>
+                <select
+                  className="select-input mono"
+                  value={String(value ?? "")}
+                  onChange={(e) => onChange(node.id, field.key, e.target.value)}
+                >
+                  {!options.includes(String(value ?? "")) && (
+                    <option value={String(value ?? "")}>{String(value ?? "")}</option>
+                  )}
+                  {options.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          }
           return (
             <div className="field" key={field.key}>
               <label>{t(field.labelKey)}</label>

@@ -103,6 +103,9 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         for (int k = 0; k < TF_MAX_OUT_EDGES; k++) {
             node.out_edges[k] = TF_NO_EDGE; /* "port left unwired", not "edge to node 0" */
         }
+        for (int k = 0; k < TF_MAX_VALUE_INPUTS; k++) {
+            node.value_sources[k] = TF_NO_EDGE;
+        }
 
         int params_idx = tf_json_object_get(js, toks, node_obj, "params");
         if (params_idx >= 0 && toks[params_idx].type == TF_JSON_OBJECT) {
@@ -179,18 +182,43 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
 
             /* GET_INPUTS/SET_OUTPUT/GET_LOG bookkeeping (decided
              * 2026-09-17): which channels are read, and whether digitally
-             * or as an analog level. */
-            bool is_digital_reader = strcmp(type_buf, "WAIT") == 0 || strcmp(type_buf, "PHOTOGATE") == 0 ||
+             * or as an analog level. IF/COMPARE/LOGIC/NOT moved to wired
+             * value operands the same day and no longer read a channel
+             * param at all (see the value_ins handling in the connection
+             * loop below); VARIABLE is the new direct-hardware reader for
+             * capture mode -- mode is parsed further down, so this only
+             * marks the channel when a mode was actually given as
+             * "capture". */
+            bool is_variable = strcmp(type_buf, "VARIABLE") == 0;
+            int mode_idx = tf_json_object_get(js, toks, params_idx, "mode");
+            char mode_buf[24] = "";
+            if (mode_idx >= 0) {
+                tf_json_string(js, &toks[mode_idx], mode_buf, sizeof(mode_buf));
+            }
+            bool is_digital_reader = strcmp(type_buf, "PHOTOGATE") == 0 ||
                                       strcmp(type_buf, "DIGITAL_INPUT") == 0 || strcmp(type_buf, "INPUT_EDGE") == 0 ||
                                       strcmp(type_buf, "TRIGGER") == 0 || strcmp(type_buf, "SENSOR") == 0 ||
-                                      strcmp(type_buf, "PIEZO") == 0 || strcmp(type_buf, "IF") == 0 ||
-                                      strcmp(type_buf, "AND") == 0 || strcmp(type_buf, "OR") == 0 ||
-                                      strcmp(type_buf, "NOT") == 0;
-            bool is_analog_reader = strcmp(type_buf, "COMPARE") == 0;
+                                      strcmp(type_buf, "PIEZO") == 0 ||
+                                      (is_variable && strcmp(mode_buf, "capture_digital") == 0);
+            bool is_analog_reader = is_variable && strcmp(mode_buf, "capture_analog") == 0;
             if ((is_digital_reader || is_analog_reader) && channel_idx >= 0) {
                 out_graph->channel_is_input[node.channel] = true;
                 if (is_analog_reader) {
                     out_graph->channel_is_analog[node.channel] = true;
+                }
+            }
+
+            /* VARIABLE's mode/literal (2026-09-17). variable_mode: 0 =
+             * capture_digital, 1 = capture_analog, 2 = constant
+             * (default -- matches the editor's own default param). */
+            if (is_variable) {
+                if (strcmp(mode_buf, "capture_digital") == 0) node.variable_mode = 0;
+                else if (strcmp(mode_buf, "capture_analog") == 0) node.variable_mode = 1;
+                else node.variable_mode = 2;
+
+                int value_idx = tf_json_object_get(js, toks, params_idx, "value");
+                if (value_idx >= 0) {
+                    node.variable_literal = (int32_t)tf_json_number(js, &toks[value_idx]);
                 }
             }
 
@@ -205,17 +233,6 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                     tf_json_string(js, &toks[edge_idx], edge_buf, sizeof(edge_buf));
                     out_graph->channel_edge_falling[node.channel] = (strcmp(edge_buf, "falling") == 0);
                 }
-            }
-
-            /* AND/OR's second operand channel. */
-            int channel_b_idx = tf_json_object_get(js, toks, params_idx, "channelB");
-            if (channel_b_idx >= 0) {
-                char chan_buf[24];
-                tf_json_string(js, &toks[channel_b_idx], chan_buf, sizeof(chan_buf));
-                int ch = intern_channel(channels, &channel_count, TF_COMPILE_MAX_CHANNELS, chan_buf);
-                if (ch < 0) return error_result(TF_COMPILE_TOO_MANY_CHANNELS, i, "too many distinct channels in this program");
-                node.channel_b = (uint16_t)ch;
-                out_graph->channel_is_input[node.channel_b] = true; /* AND/OR only */
             }
 
             /* COMPARE's operator + threshold. Canonical operator tokens
@@ -235,6 +252,20 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
             int threshold_idx = tf_json_object_get(js, toks, params_idx, "threshold");
             if (threshold_idx >= 0) {
                 node.compare_value = (int32_t)tf_json_number(js, &toks[threshold_idx]);
+            }
+
+            /* LOGIC's combining formula (2026-09-18, merged from the
+             * formerly-separate AND/OR block types). Same tolerant
+             * pattern as COMPARE's operator above: absent means AND
+             * (node.logic_formula's zero-init default from the memset
+             * below), only a present-but-unrecognized value is an error. */
+            int formula_idx = tf_json_object_get(js, toks, params_idx, "formula");
+            if (formula_idx >= 0) {
+                char formula_buf[4];
+                tf_json_string(js, &toks[formula_idx], formula_buf, sizeof(formula_buf));
+                if (strcmp(formula_buf, "and") == 0) node.logic_formula = 0;
+                else if (strcmp(formula_buf, "or") == 0) node.logic_formula = 1;
+                else return error_result(TF_COMPILE_BAD_JSON, i, "unknown LOGIC formula");
             }
 
             /* LOOP/COUNTER's target iteration count. */
@@ -283,6 +314,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         tf_json_string(js, &toks[from_port_field], from_port, sizeof(from_port));
 
         const BlockDescriptor *from_desc = out_nodes[from_node].descriptor;
+
         int port_slot = -1;
         for (int p = 0; p < from_desc->outs; p++) {
             if (from_desc->out_ports[p] && strcmp(from_desc->out_ports[p], from_port) == 0) {
@@ -315,11 +347,56 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
             out_nodes[from_node].out_edges[out_nodes[from_node].out_edge_count++] = (uint16_t)to_node;
         }
         out_nodes[to_node].in_edge_count++;
+
+        /* Value consumers (2026-09-18, unified wire model): a block that
+         * reads value operands (IF/COMPARE/LOGIC/NOT, value_ins != 0) no
+         * longer has a separate "value" port to wire -- every ordinary
+         * source wired into its "in" IS one of its operands, in wiring
+         * order. Same validation/error codes as the old dedicated
+         * from_port=="value" branch, just triggered from here instead. */
+        const BlockDescriptor *to_desc = out_nodes[to_node].descriptor;
+        if (to_desc->value_ins != 0) {
+            if (!from_desc->produces_value) {
+                return error_result(TF_COMPILE_UNKNOWN_VALUE_SOURCE, from_node,
+                                     "this block type doesn't produce a value");
+            }
+            NodeIR *to_node_ir = &out_nodes[to_node];
+            if (to_desc->value_ins > 0) {
+                /* Fixed arity (IF/NOT/COMPARE): exactly one operand. */
+                if (to_node_ir->value_source_count >= 1) {
+                    return error_result(TF_COMPILE_TOO_MANY_VALUE_INPUTS, to_node,
+                                         "this value input already has a connection");
+                }
+                to_node_ir->value_sources[0] = (uint16_t)from_node;
+                to_node_ir->value_source_count = 1;
+            } else {
+                /* Dynamic arity (LOGIC): positional append, capped at
+                 * TF_MAX_VALUE_INPUTS. */
+                if (to_node_ir->value_source_count >= TF_MAX_VALUE_INPUTS) {
+                    return error_result(TF_COMPILE_TOO_MANY_VALUE_INPUTS, to_node,
+                                         "too many value inputs on this node");
+                }
+                to_node_ir->value_sources[to_node_ir->value_source_count++] = (uint16_t)from_node;
+            }
+        }
     }
 
     for (int i = 0; i < node_count; i++) {
         if (out_nodes[i].in_edge_count > 1 && !out_nodes[i].descriptor->join_capable) {
             return error_result(TF_COMPILE_ILLEGAL_JOIN, i, "multiple incoming connections into a non-join block");
+        }
+        /* Value wiring (2026-09-17): unlike TF_NO_EDGE's "unwired branch
+         * is a legitimate dead end", a value input left unwired is a
+         * hard error -- it's an operand the gate needs to mean
+         * anything, not an optional exit. */
+        int8_t value_ins = out_nodes[i].descriptor->value_ins;
+        if (value_ins > 0 && out_nodes[i].value_source_count != (uint8_t)value_ins) {
+            return error_result(TF_COMPILE_VALUE_INPUT_COUNT_MISMATCH, i,
+                                 "this block requires exactly one wired value input");
+        }
+        if (value_ins < 0 && out_nodes[i].value_source_count < 1) {
+            return error_result(TF_COMPILE_VALUE_INPUT_COUNT_MISMATCH, i,
+                                 "this block requires at least one wired value input");
         }
     }
 

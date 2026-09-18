@@ -10,8 +10,11 @@ Portée volontairement limitée à ce qui est observable SANS rien câblé sur l
 GPIO (carte nue) : timing réel des DELAY, branches parallèles, boucle/
 compteur, PAUSE/RESUME, arrêt -> état sûr, rejet de programme invalide,
 DOWNLOAD_PROGRAM, GET_LOG (node_exec + événements matériels), GET_INPUTS,
-SET_OUTPUT en mode manuel. Ne teste PAS : lecture d'entrée réelle
-(PHOTOGATE/WAIT) faute de capteur branché, précision d'oscilloscope (Phase 7).
+SET_OUTPUT en mode manuel, VARIABLE + opérandes de valeur pour SI/LOGIQUE/NON
+(constante, chaînage de portes, entrée non câblée rejetée -- 2026-09-17,
+unifiés sur le câblage "in" ordinaire le 2026-09-18), Convergence (course).
+Ne teste PAS : lecture d'entrée réelle (PHOTOGATE) faute de capteur
+branché, précision d'oscilloscope (Phase 7).
 
 Chaque test est une fonction test_XX(ser) -> None qui lève AssertionError en
 cas d'échec ; le runner en bas du fichier les exécute dans l'ordre, affiche
@@ -303,11 +306,14 @@ def test_download_program_roundtrip(ser):
 
 
 def test_rejects_unknown_block_type(ser):
+    # VARIABLE became a real block type 2026-09-17 -- use a name that
+    # will never be one instead (same fix as test_program_compiler.c's
+    # unknown_type test).
     program = {
         "version": 1, "name": "t_bad",
         "nodes": [
             {"id": 1, "type": "START", "params": {}},
-            {"id": 2, "type": "VARIABLE", "params": {}},
+            {"id": 2, "type": "BOGUS_BLOCK_TYPE", "params": {}},
         ],
         "connections": [{"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}}],
     }
@@ -361,6 +367,163 @@ def test_get_inputs_and_manual_set_output(ser):
     assert cmd(ser, {"cmd": "STOP"})["ok"]
 
 
+def test_variable_and_value_wiring(ser):
+    # VARIABLE (constant) -> LOGIC (2 wired operands) -> VALVE, plus a
+    # cascading VARIABLE(constant=1) -> NOT -> IF chain -- the same
+    # scenarios firmware/tests/test_conditionals.c covers against the
+    # mock HAL, run here against the real compiled firmware end to end.
+    # Unified wire model (2026-09-18): each operand is just whatever's
+    # wired into the consumer's ordinary "in" port -- no separate value
+    # connection to write here anymore.
+    and_program = {
+        "version": 1, "name": "t_variable_and",
+        "nodes": [
+            {"id": 1, "type": "START", "params": {}},
+            {"id": 2, "type": "VARIABLE", "params": {"mode": "constant", "value": 1}},
+            {"id": 3, "type": "VARIABLE", "params": {"mode": "constant", "value": 0}},
+            {"id": 4, "type": "LOGIC", "params": {"formula": "and"}},
+            {"id": 5, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "on"}},
+            {"id": 6, "type": "VALVE", "params": {"channel": "Vanne 2", "state": "on"}},
+        ],
+        "connections": [
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 3, "port": "in"}},
+            {"from": {"node": 2, "port": "out"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 3, "port": "out"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 4, "port": "true"}, "to": {"node": 5, "port": "in"}},
+            {"from": {"node": 4, "port": "false"}, "to": {"node": 6, "port": "in"}},
+        ],
+    }
+    assert upload(ser, and_program)["ok"]
+    assert cmd(ser, {"cmd": "START"})["ok"]
+    time.sleep(0.2)
+    events = log_events(ser)
+    outs = {(e["channel"], e["value"]) for e in events if e["kind"] == "output"}
+    assert ("Vanne 1", 1) not in outs, outs  # 1 AND 0 -> false branch
+    assert ("Vanne 2", 1) in outs, outs
+
+    cascade_program = {
+        "version": 1, "name": "t_variable_cascade",
+        "nodes": [
+            {"id": 1, "type": "START", "params": {}},
+            {"id": 2, "type": "VARIABLE", "params": {"mode": "constant", "value": 1}},
+            {"id": 3, "type": "NOT", "params": {}},
+            {"id": 4, "type": "IF", "params": {}},
+            {"id": 5, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "on"}},
+            {"id": 6, "type": "VALVE", "params": {"channel": "Vanne 2", "state": "on"}},
+        ],
+        "connections": [
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
+            {"from": {"node": 2, "port": "out"}, "to": {"node": 3, "port": "in"}},
+            {"from": {"node": 3, "port": "false"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 4, "port": "true"}, "to": {"node": 5, "port": "in"}},
+            {"from": {"node": 4, "port": "false"}, "to": {"node": 6, "port": "in"}},
+        ],
+    }
+    assert upload(ser, cascade_program)["ok"]
+    assert cmd(ser, {"cmd": "START"})["ok"]
+    time.sleep(0.2)
+    events = log_events(ser)
+    outs = {(e["channel"], e["value"]) for e in events if e["kind"] == "output"}
+    assert ("Vanne 1", 1) not in outs, outs  # VARIABLE=1 -> NOT=0 -> IF false branch
+    assert ("Vanne 2", 1) in outs, outs
+
+    # Output blocks as value sources (2026-09-18): "Vanne 1 OU Vanne 2 ->
+    # déclenche Vanne 3" -- the real use case that prompted extending
+    # produces_value to VALVE/DIGITAL_OUTPUT/LASER/SOLENOID/PWM, not just
+    # VARIABLE and the logic gates.
+    valve_or_program = {
+        "version": 1, "name": "t_valve_or_valve",
+        "nodes": [
+            {"id": 1, "type": "START", "params": {}},
+            {"id": 2, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "on"}},
+            {"id": 3, "type": "VALVE", "params": {"channel": "Vanne 2", "state": "off"}},
+            {"id": 4, "type": "LOGIC", "params": {"formula": "or"}},
+            {"id": 5, "type": "VALVE", "params": {"channel": "Vanne 3", "state": "on"}},
+        ],
+        "connections": [
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 3, "port": "in"}},
+            {"from": {"node": 2, "port": "out"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 3, "port": "out"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 4, "port": "true"}, "to": {"node": 5, "port": "in"}},
+        ],
+    }
+    assert upload(ser, valve_or_program)["ok"]
+    assert cmd(ser, {"cmd": "START"})["ok"]
+    time.sleep(0.2)
+    events = log_events(ser)
+    outs = {(e["channel"], e["value"]) for e in events if e["kind"] == "output"}
+    assert ("Vanne 1", 1) in outs, outs  # commanded ON
+    assert ("Vanne 2", 0) in outs, outs  # commanded OFF
+    assert ("Vanne 3", 1) in outs, outs  # Vanne1(1) OU Vanne2(0) -> true
+
+    # Unwired value input must be rejected outright, not silently
+    # default to 0 -- IF has zero incoming edges at all (not even from
+    # START), the only way to get value_source_count == 0 under the
+    # unified wire model (any wired-but-bad source hits
+    # TF_COMPILE_UNKNOWN_VALUE_SOURCE instead, at the source's index).
+    bad_program = {
+        "version": 1, "name": "t_variable_unwired",
+        "nodes": [
+            {"id": 1, "type": "START", "params": {}},
+            {"id": 2, "type": "IF", "params": {}},
+            {"id": 3, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "on"}},
+        ],
+        "connections": [
+            {"from": {"node": 2, "port": "true"}, "to": {"node": 3, "port": "in"}},
+        ],
+    }
+    reply = upload(ser, bad_program)
+    assert reply["ok"] is False, reply
+    assert reply.get("node_index") == 1, reply
+
+
+def test_merge_join(ser):
+    # MERGE / "Convergence" (2026-09-18): a join_race node runs on the
+    # FIRST arriving branch and silently absorbs the later one, instead
+    # of waiting for both like every other join -- see
+    # firmware/tests/test_merge_join.c for the same scenario against the
+    # mock HAL. Real timings here (50ms/300ms) are coarse enough to leave
+    # plenty of margin over anything measured on this hardware so far.
+    program = {
+        "version": 1, "name": "t_merge_join",
+        "nodes": [
+            {"id": 1, "type": "START", "params": {}},
+            {"id": 2, "type": "DELAY", "params": {"duration": 50, "unit": "ms"}},
+            {"id": 3, "type": "DELAY", "params": {"duration": 300, "unit": "ms"}},
+            {"id": 4, "type": "MERGE", "params": {}},
+            {"id": 5, "type": "VALVE", "params": {"channel": "OUT 1", "state": "on"}},
+            {"id": 6, "type": "END", "params": {}},
+        ],
+        "connections": [
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 3, "port": "in"}},
+            {"from": {"node": 2, "port": "out"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 3, "port": "out"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 4, "port": "out"}, "to": {"node": 5, "port": "in"}},
+            {"from": {"node": 5, "port": "out"}, "to": {"node": 6, "port": "in"}},
+        ],
+    }
+    assert upload(ser, program)["ok"]
+    assert cmd(ser, {"cmd": "START"})["ok"]
+    # Wait past BOTH branches (50ms winner, 300ms loser) so the loser's
+    # late arrival at MERGE has already happened by the time we check --
+    # if it were double-executing or double-freeing, this is where it
+    # would show up (a crash, a second output write, a second node_exec).
+    time.sleep(0.5)
+    status = cmd(ser, {"cmd": "GET_STATUS"})
+    assert status["state"] == "IDLE", status  # reached END cleanly, no zombie context
+
+    events = log_events(ser)
+    node_execs = [e for e in events if e["kind"] == "node_exec"]
+    merge_execs = [e for e in node_execs if e["node_index"] == 3]
+    assert len(merge_execs) == 1, merge_execs  # winner only, loser silently absorbed
+
+    outs = [e for e in events if e["kind"] == "output"]
+    assert len(outs) == 1 and outs[0]["value"] == 1, outs  # OUT 1 turned on exactly once
+
+
 TESTS = [
     test_connect_and_info,
     test_linear_timing_and_node_exec,
@@ -371,6 +534,8 @@ TESTS = [
     test_download_program_roundtrip,
     test_rejects_unknown_block_type,
     test_get_inputs_and_manual_set_output,
+    test_variable_and_value_wiring,
+    test_merge_join,
 ]
 
 

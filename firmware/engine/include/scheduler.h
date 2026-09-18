@@ -20,6 +20,11 @@
 #define TF_MAX_NODES     32
 #define TF_MAX_OUT_EDGES 4
 #define TF_MAX_CHANNELS  32
+/* VARIABLE + real logic-gate wiring (decided 2026-09-17): how many
+ * value-carrying wires one AND/OR can grow to. Matches TF_MAX_OUT_EDGES
+ * -- a compile-time ceiling for this device class, not an architectural
+ * limit, same status as every other TF_MAX_* here. */
+#define TF_MAX_VALUE_INPUTS 4
 
 /* Sentinel for "this output port was never wired" -- distinguishes an
  * intentionally-unconnected branch (e.g. IF's "false" left unwired) from
@@ -41,14 +46,18 @@
 typedef struct NodeIR {
     const BlockDescriptor *descriptor;
     uint32_t duration_ticks;               /* TIME-category blocks */
-    uint16_t channel;                      /* IO / OUTPUT / SPECIALIZED blocks; first operand for AND/OR/NOT/IF/COMPARE */
-    uint16_t channel_b;                    /* AND/OR: second operand channel */
+    uint16_t channel;                      /* IO / OUTPUT / SPECIALIZED blocks; VARIABLE's capture source */
     uint8_t  out_state;                    /* OUTPUT-category: level to write */
     uint8_t  compare_op;                   /* COMPARE: 0..5 for ==,!=,<,>,<=,>= */
     int32_t  compare_value;                /* COMPARE: threshold to compare the reading against */
+    uint8_t  logic_formula;                /* LOGIC: 0=AND (all wired values non-zero), 1=OR (at least one) */
     uint16_t repeat_count;                 /* LOOP/COUNTER: target iteration count */
     uint16_t pwm_duty_pct;                 /* PWM: duty cycle, 0..100 */
     uint32_t pwm_freq_hz;                  /* PWM: carrier frequency in Hz */
+    uint8_t  variable_mode;                /* VARIABLE: 0=capture_digital, 1=capture_analog, 2=constant */
+    int32_t  variable_literal;             /* VARIABLE: constant-mode literal; unused otherwise */
+    uint16_t value_sources[TF_MAX_VALUE_INPUTS]; /* node indices this node reads its value input(s) from -- TF_NO_EDGE for unused slots */
+    uint8_t  value_source_count;
     uint16_t out_edges[TF_MAX_OUT_EDGES];
     uint8_t  out_edge_count;
     uint8_t  in_edge_count;
@@ -132,6 +141,18 @@ typedef struct Scheduler {
     ExecContext contexts[TF_MAX_CONTEXTS];
     uint8_t join_arrivals[TF_MAX_NODES];
     uint16_t loop_counters[TF_MAX_NODES]; /* per-node iteration count for counting_gate blocks */
+    /* VARIABLE + logic-gate value wiring (2026-09-17): the value each
+     * node last computed, indexed by node index -- a snapshot, not a
+     * live signal (this engine executes blocks once, at discrete
+     * moments; it doesn't simulate a continuously-updating circuit). 0
+     * until that node has executed at least once since the last START
+     * (scheduler_init()'s blanket memset, and scheduler_stop_all(),
+     * both zero this array) -- see scheduler_get_node_value(). Reading a
+     * value from a node that hasn't run yet on this execution path is a
+     * documented responsibility of how the graph is wired, not
+     * something the compiler verifies (same tolerance as
+     * channel_safe_state's last-writer-wins). */
+    int32_t node_values[TF_MAX_NODES];
     bool paused;             /* PAUSE/RESUME, decided 2026-09-16 */
     uint32_t paused_at_tick;
 } Scheduler;
@@ -169,6 +190,16 @@ bool scheduler_next_wakeup(const Scheduler *s, uint32_t *out_tick);
  * decides continue-vs-done by comparing the returned value against
  * node->repeat_count. */
 uint16_t scheduler_bump_counter(Scheduler *s, uint16_t node_index);
+
+/* VARIABLE + logic-gate value wiring support (2026-09-17). Called from
+ * within exec_variable/exec_if/exec_and/exec_or/exec_not/exec_compare
+ * (block_registry.c) -- never from the scheduler's own dispatch loop.
+ * scheduler_set_node_value() records what `node_index` just computed;
+ * scheduler_get_node_value() reads what some upstream node last
+ * recorded (0 if it never has, see Scheduler.node_values's doc
+ * comment). */
+void    scheduler_set_node_value(Scheduler *s, uint16_t node_index, int32_t value);
+int32_t scheduler_get_node_value(const Scheduler *s, uint16_t node_index);
 
 /* Immediately frees every execution context and clears `paused`
  * (STOP/RESET command, docs/04-protocole-communication.md §4.4), then

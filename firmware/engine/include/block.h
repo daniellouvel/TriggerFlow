@@ -87,6 +87,41 @@ typedef struct {
      * waiting for all incoming edges before proceeding. See
      * scheduler.c's join-check for exactly where this matters. */
     bool counting_gate;
+
+    /* Value wiring (2026-09-17, VARIABLE + real logic-gate inputs):
+     * 0 = this block has no value input; N > 0 = exactly N value inputs
+     * required (IF/NOT/COMPARE: 1); -1 = dynamic/variadic, 1..
+     * TF_MAX_VALUE_INPUTS accepted (AND/OR). Mirrors the GUI's
+     * `valueIns` (pc-editor/src/model/blocks.ts). The compiler
+     * (program_compiler.c) rejects a node whose wired value_source_count
+     * doesn't match this, rather than defaulting a missing operand to 0
+     * -- a value input is an operand a gate needs to mean anything, not
+     * an optional branch like TF_NO_EDGE's "left unwired" convention. */
+    int8_t value_ins;
+
+    /* Whether this block exposes a "value" output port -- after exec()
+     * runs, Scheduler.node_values[this node's index] holds something a
+     * downstream value-consumer can read (scheduler_get_node_value()).
+     * Mirrors the GUI's `valueOut`. */
+    bool produces_value;
+
+    /* MERGE only (decided 2026-09-18): this node may have >1 incoming
+     * edge WITHOUT behaving as a barrier join OR a counting gate --
+     * the FIRST arrival runs exec() immediately, and every later
+     * arrival in the same pass is silently absorbed (freed, exec()
+     * never called on it) rather than parked until all have reported
+     * in. This exists because "continue as soon as any one branch
+     * finishes" has no other safe expression: a naive version of this
+     * (fire on first arrival, ignore the rest) would let a second
+     * arrival run exec() a second time, which is a live double-free on
+     * a branch that ends in END/STOP (free_context() has no re-entrancy
+     * guard) -- see scheduler_advance()'s join-check, which absorbs
+     * every non-first arrival before exec() is ever reached.
+     * Deliberately the LAST field: every existing REGISTRY[] row omits
+     * it (C's aggregate init zero-fills trailing members), so adding
+     * this didn't require touching ~30 unrelated rows -- only MERGE's
+     * new row supplies `true` for it. */
+    bool join_race;
 } BlockDescriptor;
 
 /* Linear lookup is fine here: it only runs once per node, at graph-load
