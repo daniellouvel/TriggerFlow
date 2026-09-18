@@ -14,7 +14,7 @@ Validations en édition (avant même upload) :
 
 - détection de port d'entrée déjà connecté (sauf jonctions explicites) ;
 - détection de nœuds inaccessibles depuis `START` ;
-- détection de cycle **non explicitement voulu** (un cycle est légitime seulement via un bloc `LOOP`/`COUNTER` explicite — un cycle "accidentel" entre blocs de flux normal est une erreur) ;
+- détection de cycle **non explicitement voulu** (un cycle est légitime seulement via un bloc `LOOP` explicite — un cycle "accidentel" entre blocs de flux normal est une erreur) ;
 - type-checking des paramètres selon le schéma du bloc (§6.4).
 
 Recommandation d'implémentation (à valider en Phase 2, ouverte) : application desktop (Electron ou Tauri) + framework de graphe de nœuds existant (ex. React Flow) pour ne pas réinventer le rendu de canvas — décision non structurante pour le reste de l'architecture, le moteur ESP32 n'en dépend pas.
@@ -72,8 +72,8 @@ Ce découpage est ce qui permet de tenir la promesse "le PC ne génère jamais l
 
 | Catégorie | Implémentation | Dépendance matérielle |
 |---|---|---|
-| Contrôle (START/STOP/END/LOOP/COUNTER/VARIABLE/IF/COMPARE/AND/OR/NOT) | Pur logiciel, résolu en un pas de scheduler (pas d'attente matérielle) | Aucune |
-| Temporel (DELAY/TIMER/PULSE/TIMEOUT) | Armement GPTimer ou RMT, contexte en `WAITING_TIMER` | GPTimer / RMT (voir [07](07-timing-esp32s3.md) §7.2/§7.3) |
+| Contrôle (START/END/LOOP/VARIABLE/IF/COMPARE/LOGIC/NOT/MERGE) | Pur logiciel, résolu en un pas de scheduler (pas d'attente matérielle) | Aucune |
+| Temporel (DELAY — seul bloc temporel restant depuis le retrait de TIMER/PULSE/TIMEOUT, doublons) | Armement GPTimer ou RMT, contexte en `WAITING_TIMER` | GPTimer / RMT (voir [07](07-timing-esp32s3.md) §7.2/§7.3) |
 | Entrée (DIGITAL/ANALOG/EDGE/PHOTOGATE/PIEZO/TRIGGER) | ISR GPIO ou capture matérielle, contexte en `WAITING_INPUT` | GPIO / MCPWM-capture / ADC (voir [07](07-timing-esp32s3.md) §7.5/§7.6) |
 | Sortie (DIGITAL/PULSE/PWM) | Écriture GPIO directe ou séquence RMT/MCPWM | GPIO / RMT / MCPWM |
 | Spécialisés (CAMERA/FLASH/VALVE/LASER/SOLENOID/STROBE) | Traduits en bloc Sortie générique + paramètres (voir [03](03-architecture-materielle.md) §3.3) | Selon le bloc générique sous-jacent |

@@ -11,28 +11,26 @@ import type { BlockNode } from "./graphAdapter";
  * is_analog_reader/output type lists -- nothing enforces it automatically.
  */
 
+/* IF/AND/OR/NOT étaient ici jusqu'au 2026-09-18 : ils lisaient un canal
+ * matériel direct jusqu'au 2026-09-17, puis sont passés aux opérandes
+ * câblés et n'ont plus de champ canal du tout (AND/OR ont en plus été
+ * fusionnés dans LOGIC). SENSOR/LASER/SOLENOID/STROBE ont été retirés du
+ * catalogue le même jour comme doublons purs. VARIABLE en mode capture
+ * est le seul lecteur direct restant -- il est traité à part ci-dessous,
+ * son pool dépendant de son propre champ Mode. */
 const DIGITAL_READER_TYPES = new Set([
   "PHOTOGATE",
   "DIGITAL_INPUT",
   "INPUT_EDGE",
   "TRIGGER",
-  "SENSOR",
   "PIEZO",
-  "IF",
-  "AND",
-  "OR",
-  "NOT",
 ]);
-const ANALOG_READER_TYPES = new Set(["COMPARE"]);
 const OUTPUT_TYPES = new Set([
   "DIGITAL_OUTPUT",
   "VALVE",
-  "LASER",
-  "SOLENOID",
   "PULSE_OUTPUT",
   "FLASH_TRIGGER",
   "CAMERA_TRIGGER",
-  "STROBE",
   "PWM",
 ]);
 
@@ -45,15 +43,16 @@ export function deriveChannels(nodes: BlockNode[]): { inputs: ChannelInfo[]; out
   for (const node of nodes) {
     const type = node.data.blockType;
     const channel = node.data.params.channel;
-    const channelB = node.data.params.channelB;
 
     if (typeof channel === "string" && channel) {
       if (DIGITAL_READER_TYPES.has(type)) inputs.set(channel, { name: channel, analog: false });
-      else if (ANALOG_READER_TYPES.has(type)) inputs.set(channel, { name: channel, analog: true });
-      else if (OUTPUT_TYPES.has(type)) outputs.set(channel, { name: channel, analog: false });
-    }
-    if (typeof channelB === "string" && channelB && (type === "AND" || type === "OR")) {
-      inputs.set(channelB, { name: channelB, analog: false });
+      else if (type === "VARIABLE") {
+        /* Seul bloc dont le rôle dépend de ses params, pas de son type --
+         * même règle que channelPools.ts. En mode Constante il n'a pas de
+         * canal du tout, donc rien à classer. */
+        if (node.data.params.mode === "capture_analog") inputs.set(channel, { name: channel, analog: true });
+        else if (node.data.params.mode === "capture_digital") inputs.set(channel, { name: channel, analog: false });
+      } else if (OUTPUT_TYPES.has(type)) outputs.set(channel, { name: channel, analog: false });
     }
   }
 

@@ -14,7 +14,7 @@ Le GUI ne manipule et ne sauvegarde **que** le JSON. L'IR est un détail d'impl�
 Contrairement à l'exemple simplifié de la demande initiale, le format doit supporter :
 
 - des **branches parallèles** (un nœud avec plusieurs connexions sortantes, ex. `START` → `VALVE1` et `START` → `VALVE2` simultanément) ;
-- des nœuds à **plusieurs ports de sortie nommés** (ex. `IF` → port `true` / port `false`, `COUNTER` → port `done` / port `continue`) ;
+- des nœuds à **plusieurs ports de sortie nommés** (ex. `IF` → port `true` / port `false`, `LOOP` → port `done` / port `continue`) ;
 - des **jonctions** explicites (ex. `WAIT` qui attend que N branches convergent — sémantique détaillée en [08](08-synchronisation.md) §8.3).
 
 Les connexions référencent donc `(node_id, port)` et non seulement `node_id`.

@@ -85,15 +85,35 @@ const channel = (key = "channel", labelKey = "field.channel"): ParamField => ({
   kind: "channel",
 });
 
-const stateField = (): ParamField => ({
+/** `pulse` (2026-09-18) n'a de sens que pour les 4 sorties à niveau
+ * maintenu (DIGITAL_OUTPUT/VALVE) qui appellent
+ * `pulseFields()` ci-dessous en plus -- PWM garde ses 2 seules options,
+ * un carburateur continu n'a pas de notion d'impulsion. */
+const stateField = (withPulse = false): ParamField => ({
   key: "state",
   labelKey: "field.state",
   kind: "select",
   options: [
     { value: "on", labelKey: "field.state.on" },
     { value: "off", labelKey: "field.state.off" },
+    ...(withPulse ? [{ value: "pulse", labelKey: "field.state.pulse" }] : []),
   ],
 });
+
+/** Champs additionnels pour le mode Impulsion (2026-09-18) des sorties à
+ * niveau maintenu : réutilise le même exécuteur/mécanisme matériel que
+ * Sortie impulsion/Déclencheur flash (`hal_pulse_output`), donc les
+ * mêmes champs Durée -- juste conditionnés à `state === "pulse"`, et
+ * "État au STOP" caché dans ce mode (une impulsion n'a pas d'état stable
+ * à forcer, même règle que Sortie impulsion). */
+const pulseFields = (): ParamField[] => [
+  // Libellé dédié plutôt que `field.duration` générique : il porte le
+  // plafond de 10 s, qui est réel côté firmware (`TF_ESP32S3_PULSE_MAX_TICKS`,
+  // hal_esp32s3.c) -- au-delà, la largeur est tronquée. Plafond produit
+  // assumé qui borne le tampon statique de symboles RMT, pas une limite
+  // du matériel.
+  { ...duration("duration", "field.duration.pulse"), showIf: (p) => p.state === "pulse" },
+];
 
 /** État forcé au STOP/RESET (docs 2026-09-16, docs/04-protocole-communication.md
  * §4.4) -- uniquement pour les sorties qui maintiennent un niveau (pas les
@@ -132,14 +152,29 @@ const LOGIC_FORMULAS = [
  * ins==1 -- décidé le 2026-09-17 : la jonction (barrière générique,
  * docs/08 §8.3) n'a aucune raison d'être limitée à quelques types, elle
  * marche pareil pour n'importe quel bloc. Ce catalogue doit rester le
- * miroir exact de ce registre (voir firmware/engine/include/block.h). */
+ * miroir exact de ce registre (voir firmware/engine/include/block.h).
+ *
+ * Retirés le 2026-09-18 comme doublons purs (même exécuteur, même pool de
+ * canaux, mêmes champs -- seule l'étiquette changeait) : Impulsion
+ * (temporel) et Délai d'expiration, tous deux identiques à Délai ;
+ * Compteur, identique à Boucle ; et le *bloc* Stop, identique à Fin.
+ * Ce dernier était le plus nuisible : son nom laissait croire qu'il
+ * forçait les états sûrs, ce que seule la *commande* STOP fait.
+ *
+ * Retirés le même jour, dans un second temps : Solénoïde (= Vanne),
+ * Laser (= Sortie numérique), Stroboscope (= Déclencheur flash) et
+ * Capteur (= Entrée numérique). Même exécuteur, même pool de canaux,
+ * mêmes champs -- seule l'étiquette changeait. Aucune broche n'est
+ * devenue inatteignable : dans chaque paire, le bloc conservé partageait
+ * déjà exactement le même pool (channelPools.ts). Ne sont PAS
+ * supprimables pour cette raison, malgré un exécuteur partagé :
+ * Déclencheur caméra, Cellule photoélectrique, Déclencheur externe et
+ * Sortie impulsion, qui ont chacun leur propre pool de broches. */
 export const BLOCKS: BlockDescriptor[] = [
   // ---- Contrôle ----
   { typeName: "START", category: "control", labelKey: "block.START", ins: 0, outs: 1, defaultParams: {}, fields: [] },
-  { typeName: "STOP", category: "control", labelKey: "block.STOP", ins: 1, outs: 0, joinCapable: true, defaultParams: {}, fields: [] },
   { typeName: "END", category: "control", labelKey: "block.END", ins: 1, outs: 0, joinCapable: true, defaultParams: {}, fields: [] },
   { typeName: "LOOP", category: "control", labelKey: "block.LOOP", ins: 1, outs: 2, outPorts: ["continue", "done"], joinCapable: true, defaultParams: { count: 3 }, fields: [{ key: "count", labelKey: "field.count", kind: "number" }] },
-  { typeName: "COUNTER", category: "control", labelKey: "block.COUNTER", ins: 1, outs: 2, outPorts: ["continue", "done"], joinCapable: true, defaultParams: { count: 3 }, fields: [{ key: "count", labelKey: "field.count", kind: "number" }] },
   { typeName: "VARIABLE", category: "control", labelKey: "block.VARIABLE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { mode: "constant", channel: "Entrée 1", value: 0 }, fields: [
     { key: "mode", labelKey: "field.mode", kind: "radio", options: [
       { value: "constant", labelKey: "field.mode.constant" },
@@ -157,8 +192,6 @@ export const BLOCKS: BlockDescriptor[] = [
 
   // ---- Temporel ----
   { typeName: "DELAY", category: "time", labelKey: "block.DELAY", ins: 1, outs: 1, joinCapable: true, defaultParams: { duration: 20, unit: "ms" }, fields: [duration("duration", "field.duration")] },
-  { typeName: "PULSE", category: "time", labelKey: "block.PULSE", ins: 1, outs: 1, joinCapable: true, defaultParams: { duration: 100, unit: "us" }, fields: [duration("duration", "field.duration")] },
-  { typeName: "TIMEOUT", category: "time", labelKey: "block.TIMEOUT", ins: 1, outs: 1, joinCapable: true, defaultParams: { duration: 1, unit: "s" }, fields: [duration("duration", "field.duration")] },
 
   // ---- Entrée ----
   { typeName: "DIGITAL_INPUT", category: "input", labelKey: "block.DIGITAL_INPUT", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Entrée 1" }, fields: [channel()] },
@@ -166,20 +199,16 @@ export const BLOCKS: BlockDescriptor[] = [
   { typeName: "PHOTOGATE", category: "input", labelKey: "block.PHOTOGATE", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Photogate 1", edge: "rising" }, fields: [channel(), { key: "edge", labelKey: "field.edge", kind: "select", options: [{ value: "rising", labelKey: "field.edge.rising" }, { value: "falling", labelKey: "field.edge.falling" }] }] },
   { typeName: "PIEZO", category: "input", labelKey: "block.PIEZO", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Piezo 1" }, fields: [channel()] },
   { typeName: "TRIGGER", category: "input", labelKey: "block.TRIGGER", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Trigger 1" }, fields: [channel()] },
-  { typeName: "SENSOR", category: "input", labelKey: "block.SENSOR", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Entrée 2" }, fields: [channel()] },
 
   // ---- Sortie ----
-  { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Sortie 1", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
+  { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Sortie 1", state: "on", safeState: "off", duration: 100, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
   { typeName: "PULSE_OUTPUT", category: "output", labelKey: "block.PULSE_OUTPUT", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Sortie 1", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
   { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Sortie 1", state: "on", duty: 50, freq: 1000, safeState: "off" }, fields: [channel(), stateField(), { key: "duty", labelKey: "field.duty", kind: "number" }, { key: "freq", labelKey: "field.freq", kind: "number" }, safeStateField()] },
 
   // ---- Spécialisé ----
-  { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Vanne 1", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
+  { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Vanne 1", state: "on", safeState: "off", duration: 100, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
   { typeName: "FLASH_TRIGGER", category: "special", labelKey: "block.FLASH_TRIGGER", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Flash 1", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
   { typeName: "CAMERA_TRIGGER", category: "special", labelKey: "block.CAMERA_TRIGGER", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Caméra 1", duration: 5, unit: "ms" }, fields: [channel(), duration("duration", "field.duration")] },
-  { typeName: "LASER", category: "special", labelKey: "block.LASER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Sortie 2", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
-  { typeName: "SOLENOID", category: "special", labelKey: "block.SOLENOID", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Vanne 2", state: "on", safeState: "off" }, fields: [channel(), stateField(), safeStateField()] },
-  { typeName: "STROBE", category: "special", labelKey: "block.STROBE", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Flash 2", duration: 50, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
 ];
 
 export const BLOCK_BY_TYPE: Record<string, BlockDescriptor> = Object.fromEntries(

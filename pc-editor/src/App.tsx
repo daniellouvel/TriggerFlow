@@ -119,6 +119,7 @@ function Editor() {
   const [deviceState, setDeviceState] = useState<DeviceState>("disconnected");
   const [deviceMessage, setDeviceMessage] = useState<string | null>(null);
   const [engineState, setEngineState] = useState<EngineState>(null);
+  const previousEngineStateRef = useRef<EngineState>(null);
   const [logEvents, setLogEvents] = useState<LogEvent[]>([]);
   /** Blocs déjà exécutés au moins une fois pendant la séquence en cours
    * (docs/11-reference-blocs.md: plusieurs blocs peuvent partager un même
@@ -205,7 +206,22 @@ function Editor() {
       try {
         const reply = await transport.sendFrame(getStatusFrame());
         if (!cancelled && reply.ok && typeof reply.state === "string") {
-          setEngineState(reply.state as EngineState);
+          const nextState = reply.state as EngineState;
+          /* Bug corrigé le 2026-09-18 : la pastille reste indéfiniment
+           * sur "Séquence démarrée." (deviceMessage, la confirmation
+           * ponctuelle de handleStart) car rien ne l'effaçait jamais --
+           * elle masquait le vrai pillState (censé refléter l'état réel
+           * du moteur, RUNNING/PAUSED/IDLE, une fois connecté) pour le
+           * reste de la session. Dès que l'état moteur change réellement
+           * (ex. RUNNING -> IDLE une fois la séquence terminée), on
+           * efface le message ponctuel pour laisser reparaître le vrai
+           * statut -- une confirmation d'erreur/d'envoi qui n'accompagne
+           * aucun changement d'état reste affichée, elle. */
+          if (nextState !== previousEngineStateRef.current) {
+            setDeviceMessage(null);
+          }
+          previousEngineStateRef.current = nextState;
+          setEngineState(nextState);
         }
       } catch {
         /* transient read/write error -- the next tick retries */
@@ -634,6 +650,7 @@ function Editor() {
     setDeviceState("connecting");
     setDeviceMessage(null);
     setEngineState(null); /* clear any stale state left over from a previous connection */
+    previousEngineStateRef.current = null;
     setLogEvents([]);
     setExecutedNodeIds(new Set());
     setSyncedProgramJson(null); /* unknown until this connection's own Envoyer/Télécharger */
@@ -1018,10 +1035,9 @@ function Editor() {
         <div className="props-col">
           <PropertiesPanel node={selectedNode} onChange={onParamChange} />
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
+          <LogPanel connected={deviceState === "connected"} events={logEvents} onRefresh={pollLog} onClear={() => setLogEvents([])} />
         </div>
       </div>
-
-      <LogPanel connected={deviceState === "connected"} events={logEvents} onRefresh={pollLog} />
 
       {contextMenu && contextMenuNode && (
         <ContextMenu

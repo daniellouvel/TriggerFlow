@@ -11,7 +11,10 @@
  * Chaque pool correspond à un groupe de broches physiquement distinct
  * (driver différent, isolation différente) ; plusieurs types de blocs
  * peuvent partager le même pool quand ils sont électriquement la même
- * chose (VALVE/SOLENOID = même driver MOSFET, par ex.).
+ * chose (Vanne et Sortie impulsion passaient par le même pool générique,
+ * par ex.). Les alias qui partageaient un pool avec un autre bloc
+ * (SOLENOID/LASER/STROBE/SENSOR) ont été retirés du catalogue le
+ * 2026-09-18 -- leur pool reste atteignable via le bloc conservé.
  */
 
 export type ChannelPoolId =
@@ -50,19 +53,15 @@ export const CHANNEL_POOLS: Record<ChannelPoolId, ChannelPool> = {
  * bloc logique), plus un canal matériel direct -- voir docs/11 §11.1/§11.2. */
 export const BLOCK_TYPE_TO_POOL: Partial<Record<string, ChannelPoolId>> = {
   VALVE: "vanne",
-  SOLENOID: "vanne",
   FLASH_TRIGGER: "flash",
-  STROBE: "flash",
   CAMERA_TRIGGER: "camera",
   DIGITAL_OUTPUT: "generic_out",
   PULSE_OUTPUT: "generic_out",
   PWM: "generic_out",
-  LASER: "generic_out",
   PHOTOGATE: "photogate",
   TRIGGER: "trigger",
   DIGITAL_INPUT: "generic_in",
   INPUT_EDGE: "generic_in",
-  SENSOR: "generic_in",
 };
 
 function channelNames(pool: ChannelPool): string[] {

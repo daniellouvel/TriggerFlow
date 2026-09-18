@@ -14,10 +14,8 @@ export const fr: Record<string, string> = {
   "category.special": "Spécialisé",
 
   "block.START": "Départ",
-  "block.STOP": "Stop",
   "block.END": "Fin",
   "block.LOOP": "Boucle",
-  "block.COUNTER": "Compteur",
   "block.VARIABLE": "Variable",
   "block.IF": "Si",
   "block.COMPARE": "Comparer",
@@ -26,15 +24,12 @@ export const fr: Record<string, string> = {
   "block.MERGE": "Convergence",
 
   "block.DELAY": "Délai",
-  "block.PULSE": "Impulsion",
-  "block.TIMEOUT": "Délai d'expiration",
 
   "block.DIGITAL_INPUT": "Entrée numérique",
   "block.INPUT_EDGE": "Front d'entrée",
   "block.PHOTOGATE": "Cellule photoélectrique",
   "block.PIEZO": "Capteur piézo",
   "block.TRIGGER": "Déclencheur externe",
-  "block.SENSOR": "Capteur",
 
   "block.DIGITAL_OUTPUT": "Sortie numérique",
   "block.PULSE_OUTPUT": "Sortie impulsion",
@@ -43,15 +38,14 @@ export const fr: Record<string, string> = {
   "block.VALVE": "Vanne",
   "block.FLASH_TRIGGER": "Déclencheur flash",
   "block.CAMERA_TRIGGER": "Déclencheur caméra",
-  "block.LASER": "Laser",
-  "block.SOLENOID": "Solénoïde",
-  "block.STROBE": "Stroboscope",
 
   "field.duration": "Durée",
+  "field.duration.pulse": "Durée d'impulsion (max 10 s)",
   "field.channel": "Canal",
   "field.state": "État",
   "field.state.on": "Activé",
   "field.state.off": "Désactivé",
+  "field.state.pulse": "Impulsion",
   "field.safe_state": "État au STOP",
   "field.safe_state.off": "Désactivé (défaut, dé-énergisé)",
   "field.safe_state.on": "Activé",
@@ -145,7 +139,9 @@ export const fr: Record<string, string> = {
 
   "log.title": "Journal d'exécution",
   "log.refresh": "Rafraîchir",
+  "log.clear": "Vider",
   "log.empty": "Aucun événement (vide après lecture, ou aucune séquence exécutée encore).",
+  "log.run_started": "Séquence démarrée",
 
   "settings.title": "Paramètres",
   "settings.blocks_hint": "Choisissez les blocs affichés dans la palette. Préférence locale à ce navigateur -- n'affecte pas le programme enregistré.",

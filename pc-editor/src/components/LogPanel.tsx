@@ -10,6 +10,7 @@ interface Props {
   connected: boolean;
   events: LogEvent[];
   onRefresh: () => void;
+  onClear: () => void;
 }
 
 /** Execution log (docs/mockups/block-editor-preview.html's "Journal
@@ -18,29 +19,49 @@ interface Props {
  * consumer: App.tsx now owns the sonde (same interval as GET_STATUS,
  * also driving the nodes' green "activity" dot) and accumulates events
  * here; "Rafraîchir" just asks it to poll immediately instead of
- * waiting for the next tick. */
-export function LogPanel({ connected, events, onRefresh }: Props) {
+ * waiting for the next tick.
+ *
+ * "Vider"/marqueur de démarrage (2026-09-18) : demandé pour distinguer
+ * facilement plusieurs séquences lancées à la suite dans un journal qui
+ * s'accumule -- "Vider" efface juste l'affichage local (le tampon
+ * matériel n'a pas de notion de "session", rien à faire côté firmware).
+ * "start" (TF_LOG_START) était déjà présent dans le flux mais rendu
+ * comme une ligne d'événement ordinaire ("start · undefined ·
+ * undefined", channel/value n'ayant aucun sens pour ce genre -- voir
+ * tf_event_log.h) ; affiché ici comme un séparateur visuel distinct. */
+export function LogPanel({ connected, events, onRefresh, onClear }: Props) {
   const visible = events.filter((e) => e.kind !== "node_exec");
   return (
-    <div className="log">
+    <div className="panel log">
       <div className="log-head">
         <h2>{t("log.title")}</h2>
-        <button className="tool-btn" onClick={onRefresh} disabled={!connected}>
-          {t("log.refresh")}
-        </button>
+        <div className="log-actions">
+          <button className="tool-btn" onClick={onClear} disabled={events.length === 0}>
+            {t("log.clear")}
+          </button>
+          <button className="tool-btn" onClick={onRefresh} disabled={!connected}>
+            {t("log.refresh")}
+          </button>
+        </div>
       </div>
       <div className="log-lines">
         {visible.length === 0 ? (
           <p className="empty-hint">{t("log.empty")}</p>
         ) : (
-          visible.map((e, i) => (
-            <div className="log-line mono" key={i}>
-              <span className="t">{e.tick} µs</span>
-              <span className="evt">
-                {e.kind} · {e.channel} · {e.value}
-              </span>
-            </div>
-          ))
+          visible.map((e, i) =>
+            e.kind === "start" ? (
+              <div className="log-run-marker" key={i}>
+                <span className="t">{e.tick} µs</span> — {t("log.run_started")}
+              </div>
+            ) : (
+              <div className="log-line mono" key={i}>
+                <span className="t">{e.tick} µs</span>
+                <span className="evt">
+                  {e.kind} · {e.channel} · {e.value}
+                </span>
+              </div>
+            ),
+          )
         )}
       </div>
     </div>

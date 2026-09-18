@@ -126,12 +126,23 @@ function summarize(descriptor: BlockDescriptor, params: Record<string, unknown>)
   if (descriptor.typeName === "VARIABLE") {
     return params.mode === "constant" ? `= ${params.value}` : String(params.channel ?? "");
   }
+  /* Impulsion (2026-09-18) : les 4 sorties à niveau maintenu ont
+   * toujours duration/unit dans leurs params (même hors mode impulsion,
+   * pour que le champ ait une valeur par défaut sûre dès l'apparition
+   * du champ) -- il faut donc vérifier "channel" avant le repli
+   * générique "duration"/"unit" ci-dessous, sinon ces 4 blocs
+   * afficheraient toujours leur durée au lieu de leur canal/état. */
+  if ("channel" in params) {
+    const state =
+      "state" in params
+        ? params.state === "pulse"
+          ? ` · ${t("field.state.pulse").toUpperCase()} ${params.duration ?? 100}${params.unit ?? "ms"}`
+          : ` · ${String(params.state).toUpperCase()}`
+        : "";
+    return `${params.channel}${state}`;
+  }
   if ("duration" in params && "unit" in params) {
     return `${params.duration} ${params.unit}`;
-  }
-  if ("channel" in params) {
-    const state = "state" in params ? ` · ${String(params.state).toUpperCase()}` : "";
-    return `${params.channel}${state}`;
   }
   return "";
 }

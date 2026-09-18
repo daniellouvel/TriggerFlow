@@ -21,7 +21,11 @@ export interface ValidationResult {
   valueSourceUnreachable: Set<string>;
 }
 
-const LOOP_BLOCK_TYPES = new Set(["LOOP", "COUNTER"]);
+/* COUNTER était ici aussi jusqu'au 2026-09-18 -- doublon pur de LOOP,
+ * supprimé du catalogue. Reste un Set plutôt qu'une comparaison directe :
+ * c'est la notion "bloc qui peut légitimement boucler" (counting_gate
+ * côté firmware), pas un type particulier. */
+const LOOP_BLOCK_TYPES = new Set(["LOOP"]);
 
 function findCycles(nodes: BlockNode[], edges: Edge[]): Set<string>[] {
   const adjacency = new Map<string, string[]>();

@@ -204,17 +204,26 @@
 .pill.unknown { background: color-mix(in srgb, var(--text-faint) 10%, transparent); color: var(--text-faint); }
 
 /* execution log */
-.log {
-  flex: none; max-height: 160px; overflow-y: auto;
-  background: var(--surface); border-top: 1px solid var(--border);
-  padding: 8px 14px;
-}
 .log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .log-head h2 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-faint); font-weight: 600; }
-.log-lines { font-size: 12px; line-height: 1.7; }
-.log-line { white-space: nowrap; display: flex; gap: 10px; }
-.log-line .t { color: var(--text-faint); display: inline-block; width: 90px; }
-.log-line .evt { color: var(--text); }
+.log-actions { display: flex; gap: 6px; }
+/* Seules les lignes défilent (2026-09-18) -- "Vider"/"Rafraîchir" dans
+ * .log-head restent hors de cette zone, donc ils ne bougent jamais avec
+ * le contenu, sans avoir besoin d'un en-tête "sticky". */
+.log-lines { font-size: 12px; line-height: 1.5; max-height: 200px; overflow-y: auto; overflow-x: hidden; }
+/* Horodatage au-dessus de l'événement (2026-09-18), pas côte à côte --
+ * la colonne de droite (~280px) est trop étroite pour les deux sur une
+ * ligne sans tronquer la valeur (déjà arrivé : un événement "pulse"
+ * avec une grande durée débordait hors champ, caché derrière une barre
+ * de défilement horizontale qu'on pouvait facilement rater). */
+.log-line { display: flex; flex-direction: column; margin-bottom: 3px; }
+.log-line .t { color: var(--text-faint); font-size: 10.5px; }
+.log-line .evt { color: var(--text); white-space: normal; word-break: break-word; }
+.log-run-marker {
+  margin: 6px 0; padding-top: 4px; border-top: 1px dashed var(--border-strong);
+  font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--accent);
+}
+.log-run-marker .t { color: var(--text-faint); font-weight: 400; }
 
 /* main layout */
 .main-row { flex: 1; display: grid; grid-template-columns: 210px 1fr 300px; min-height: 0; }
