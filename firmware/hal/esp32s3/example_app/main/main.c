@@ -128,12 +128,56 @@ static bool rearm_next_alarm_locked(void) {
     return (int32_t)(next_tick - hal_now_ticks()) <= 0;
 }
 
+static void on_gpio_input(uint16_t channel, void *user_ctx);
+
+/* Which channels currently have a GPIO interrupt attached, and on which
+ * edge. Compared against the loaded graph after every command so the
+ * pins follow the program actually running -- see sync_input_pins_locked(). */
+static bool s_input_armed[TF_MAX_CHANNELS];
+static bool s_input_armed_falling[TF_MAX_CHANNELS];
+
+/* Makes the real GPIO interrupts match the currently loaded program.
+ *
+ * Added 2026-09-18, fixing a gap of exactly the same shape as the
+ * "USB-driven START never armed the GPTimer" bug of 2026-09-17: the
+ * registration loop existed only in app_main(), for its own hardcoded
+ * boot demo. A program uploaded over USB -- i.e. every real program --
+ * never got its input pins wired to an ISR at all, so PHOTOGATE,
+ * DIGITAL_INPUT, INPUT_EDGE, TRIGGER and PIEZO could never fire. The
+ * boot demo hid it, because at boot the loop did run.
+ *
+ * Only acts on differences, since this is called after every command
+ * including the editor's once-a-second GET_STATUS poll -- re-running
+ * gpio_config() on a live pin at 1Hz would be pointless churn.
+ *
+ * Caller must hold s_engine_mutex (it reads the graph). */
+static void sync_input_pins_locked(void) {
+    for (uint16_t ch = 0; ch < TF_MAX_CHANNELS; ch++) {
+        bool want = (ch < dev.graph.channel_count) && dev.graph.channel_is_input[ch];
+        bool falling = want && dev.graph.channel_edge_falling[ch];
+        if (want) {
+            if (!s_input_armed[ch] || s_input_armed_falling[ch] != falling) {
+                hal_esp32s3_register_input_callback(ch, falling, on_gpio_input, NULL);
+                s_input_armed[ch] = true;
+                s_input_armed_falling[ch] = falling;
+            }
+        } else if (s_input_armed[ch]) {
+            /* The new program doesn't read this channel -- hand it back,
+             * otherwise it stays stuck in input mode and a program
+             * reusing it as an output would drive nothing. */
+            hal_esp32s3_release_input(ch);
+            s_input_armed[ch] = false;
+        }
+    }
+}
+
 /* The hook usb_transport.c calls after each dispatched command, from the
  * TinyUSB task. Takes the lock itself -- the transport released it
  * before getting here. */
-static void rearm_after_command(void *ctx) {
+static void after_command(void *ctx) {
     (void)ctx;
     engine_lock(NULL);
+    sync_input_pins_locked();
     while (rearm_next_alarm_locked()) {
         scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
     }
@@ -205,7 +249,7 @@ void app_main(void) {
     static const usb_transport_hooks_t hooks = {
         .lock = engine_lock,
         .unlock = engine_unlock,
-        .after_dispatch = rearm_after_command,
+        .after_dispatch = after_command,
         .ctx = NULL,
     };
     usb_transport_init(&dev, &hooks);
@@ -221,23 +265,19 @@ void app_main(void) {
     printf("upload: %s\n", resp);
 
     /* Arms a GPIO ISR for every input channel the compiled program
-     * actually uses, in the edge direction it asked for
-     * (channel_edge_falling) -- the real integration point for
-     * scheduler_on_input_event(), which nothing called on real hardware
-     * before this. */
+     * actually uses, in the edge direction it asked for -- the real
+     * integration point for scheduler_on_input_event(). Same call the
+     * USB path makes after every command, so the boot demo and an
+     * uploaded program go through identical code. */
     engine_lock(NULL);
-    for (uint16_t ch = 0; ch < dev.graph.channel_count; ch++) {
-        if (dev.graph.channel_is_input[ch]) {
-            hal_esp32s3_register_input_callback(ch, dev.graph.channel_edge_falling[ch], on_gpio_input, NULL);
-        }
-    }
+    sync_input_pins_locked();
     engine_unlock(NULL);
 
     const char *start_cmd = "{\"cmd\":\"START\"}";
     engine_lock(NULL);
     tf_dispatch_command(&dev, start_cmd, strlen(start_cmd), resp, sizeof(resp));
     engine_unlock(NULL);
-    rearm_after_command(NULL);
+    after_command(NULL);
 
     /* The real work happens in engine_task() on Core 1 and in
      * usb_transport.c's RX callback (comms, its own TinyUSB task on Core

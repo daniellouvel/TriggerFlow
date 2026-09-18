@@ -102,4 +102,11 @@ void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, vo
 typedef void (*hal_input_event_cb_t)(uint16_t channel, void *user_ctx);
 void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_input_event_cb_t callback, void *user_ctx);
 
+/* Undoes the above for one channel: detaches its ISR and lets it be
+ * reconfigured as an ordinary output by the next hal_digital_* call.
+ * Needed because a channel's role is a property of the *currently
+ * loaded program*, and a new program can legitimately reuse an old
+ * input channel as an output. */
+void hal_esp32s3_release_input(uint16_t channel);
+
 #endif /* TF_HAL_ESP32S3_H */

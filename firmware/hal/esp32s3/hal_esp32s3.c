@@ -439,3 +439,17 @@ void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_inp
     ESP_ERROR_CHECK(gpio_isr_handler_add(CHANNEL_GPIO[channel], on_gpio_input_isr, (void *)(uintptr_t)channel));
     ESP_ERROR_CHECK(gpio_intr_enable(CHANNEL_GPIO[channel]));
 }
+
+/* Hands a channel back, so a newly uploaded program can use it as an
+ * ordinary output (2026-09-18). Without this, a channel that was an
+ * input in the previous program would stay in GPIO_MODE_INPUT with its
+ * ISR attached, and hal_digital_write() on it would silently do nothing
+ * -- ensure_digital_configured() skips channels it has already set up. */
+void hal_esp32s3_release_input(uint16_t channel) {
+    if (channel >= TF_ESP32S3_MAX_CHANNELS) {
+        return;
+    }
+    gpio_intr_disable(CHANNEL_GPIO[channel]);
+    gpio_isr_handler_remove(CHANNEL_GPIO[channel]);
+    s_digital_configured[channel] = false; /* next hal_digital_* reconfigures it */
+}
