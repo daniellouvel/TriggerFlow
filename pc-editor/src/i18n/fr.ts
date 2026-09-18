@@ -25,11 +25,7 @@ export const fr: Record<string, string> = {
 
   "block.DELAY": "Délai",
 
-  "block.DIGITAL_INPUT": "Entrée numérique",
-  "block.INPUT_EDGE": "Front d'entrée",
-  "block.PHOTOGATE": "Cellule photoélectrique",
-  "block.PIEZO": "Capteur piézo",
-  "block.TRIGGER": "Déclencheur externe",
+  "block.INPUT": "Entrée",
 
   "block.DIGITAL_OUTPUT": "Sortie numérique",
   "block.PULSE_OUTPUT": "Sortie impulsion",
@@ -52,6 +48,11 @@ export const fr: Record<string, string> = {
   "field.edge": "Front",
   "field.edge.rising": "Montant",
   "field.edge.falling": "Descendant",
+  "field.input_type": "Type",
+  "field.input_type.contact": "Contact",
+  "field.input_type.photogate": "Photogate",
+  "field.input_type.trigger": "Trigger",
+  "field.input_type.piezo": "Piézo",
   "field.count": "Nombre d'itérations",
   "field.duty": "Rapport cyclique (%)",
   "field.freq": "Fréquence (Hz)",

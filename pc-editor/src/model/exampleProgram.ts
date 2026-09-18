@@ -5,8 +5,20 @@ import type { ProgramFile } from "./program";
  * docs/08-synchronisation.md §8.3) -- chargée par défaut au démarrage de
  * l'éditeur pour ouvrir l'app dans un état de travail réaliste plutôt que
  * sur un canevas vide. Disposition verticale : START en haut, les deux
- * branches en colonnes côte à côte, jonction sur PHOTOGATE.
- */
+ * branches en colonnes côte à côte.
+ *
+ * Adapté le 2026-09-18 pour la refonte "schéma logique" : le nœud 8 était
+ * un PHOTOGATE utilisé comme point de JONCTION -- il attendait que les
+ * deux branches Vanne (4 et 7) aient fini avant de continuer, sans même
+ * lire l'état réel de la cellule. Exactement le genre d'ambiguïté que le
+ * nouveau modèle élimine : un bloc "entrée physique" ne peut plus être
+ * un point de convergence de flux, ses deux rôles n'étaient jamais censés
+ * se confondre. Traduit ici littéralement -- le Flash se déclenche
+ * maintenant directement sur le front du photogate, plus sur la fin des
+ * deux vannes. Composer "attend ces deux branches ET le photogate" dans
+ * le nouveau modèle demande un vrai bloc ET combinant plusieurs signaux
+ * -- pas encore défini, à trancher pendant la refonte plutôt que deviné
+ * ici. */
 export const TWO_VALVE_EXAMPLE: ProgramFile = {
   version: 1,
   name: "water_drop_two_valves",
@@ -19,7 +31,7 @@ export const TWO_VALVE_EXAMPLE: ProgramFile = {
     { id: 5, type: "VALVE", params: { channel: "Vanne 2", state: "on" }, position: { x: 500, y: 130 } },
     { id: 6, type: "DELAY", params: { duration: 35, unit: "ms" }, position: { x: 500, y: 240 } },
     { id: 7, type: "VALVE", params: { channel: "Vanne 2", state: "off" }, position: { x: 500, y: 350 } },
-    { id: 8, type: "PHOTOGATE", params: { channel: "Photogate 1", edge: "rising" }, position: { x: 320, y: 460 } },
+    { id: 8, type: "INPUT", params: { type: "photogate", channel: "Photogate 1", front: "rising" }, position: { x: 320, y: 460 } },
     { id: 9, type: "DELAY", params: { duration: 8.25, unit: "ms" }, position: { x: 320, y: 570 } },
     { id: 10, type: "FLASH_TRIGGER", params: { channel: "Flash 1", duration: 100, unit: "us" }, position: { x: 320, y: 680 } },
   ],
@@ -30,8 +42,8 @@ export const TWO_VALVE_EXAMPLE: ProgramFile = {
     { from: { node: 3, port: "out" }, to: { node: 4, port: "in" } },
     { from: { node: 5, port: "out" }, to: { node: 6, port: "in" } },
     { from: { node: 6, port: "out" }, to: { node: 7, port: "in" } },
-    { from: { node: 4, port: "out" }, to: { node: 8, port: "in" } },
-    { from: { node: 7, port: "out" }, to: { node: 8, port: "in" } },
+    /* Plus de connexions ENTRANTES vers le nœud 8 -- INPUT n'a pas de
+     * port "in" (voir le commentaire d'en-tête). */
     { from: { node: 8, port: "out" }, to: { node: 9, port: "in" } },
     { from: { node: 9, port: "out" }, to: { node: 10, port: "in" } },
   ],

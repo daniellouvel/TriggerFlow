@@ -194,11 +194,39 @@ export const BLOCKS: BlockDescriptor[] = [
   { typeName: "DELAY", category: "time", labelKey: "block.DELAY", ins: 1, outs: 1, joinCapable: true, defaultParams: { duration: 20, unit: "ms" }, fields: [duration("duration", "field.duration")] },
 
   // ---- Entrée ----
-  { typeName: "DIGITAL_INPUT", category: "input", labelKey: "block.DIGITAL_INPUT", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Entrée 1" }, fields: [channel()] },
-  { typeName: "INPUT_EDGE", category: "input", labelKey: "block.INPUT_EDGE", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Entrée 1", edge: "rising" }, fields: [channel(), { key: "edge", labelKey: "field.edge", kind: "select", options: [{ value: "rising", labelKey: "field.edge.rising" }, { value: "falling", labelKey: "field.edge.falling" }] }] },
-  { typeName: "PHOTOGATE", category: "input", labelKey: "block.PHOTOGATE", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Photogate 1", edge: "rising" }, fields: [channel(), { key: "edge", labelKey: "field.edge", kind: "select", options: [{ value: "rising", labelKey: "field.edge.rising" }, { value: "falling", labelKey: "field.edge.falling" }] }] },
-  { typeName: "PIEZO", category: "input", labelKey: "block.PIEZO", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Piezo 1" }, fields: [channel()] },
-  { typeName: "TRIGGER", category: "input", labelKey: "block.TRIGGER", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Trigger 1" }, fields: [channel()] },
+  /** ENTRÉE unifiée (2026-09-18, refonte "schéma logique" -- voir
+   * CLAUDE.md) : remplace les cinq anciens blocs d'entrée (Entrée
+   * numérique / Front d'entrée / Cellule photoélectrique / Trigger /
+   * Capteur piézo), qui ne différaient que par l'étiquette et le pool de
+   * canaux, jamais par le comportement. Applique le principe posé par
+   * l'utilisateur : "un bloc se distingue par son comportement, pas par
+   * son nom -- tout le reste est un préréglage" ; Type/Canal/Front sont
+   * ce préréglage, pas cinq blocs séparés à maintenir en parallèle.
+   *
+   * Différence structurelle avec l'ancien modèle, pas seulement
+   * cosmétique : `ins: 0`. Ce bloc N'A PAS de port d'entrée de flux --
+   * il EST l'entrée physique elle-même, et sa sortie est le reflet
+   * continu de cette entrée, câblable comme n'importe quel autre bloc
+   * (schéma logique : un fil porte une information, pas un jeton
+   * d'exécution qui avance de bloc en bloc). Dans l'ancien modèle, ces
+   * blocs étaient plutôt une étape "attendre un événement sur ce canal"
+   * à l'intérieur d'une séquence déclenchée par Départ -- deux
+   * sémantiques différentes sous la même apparence. Un bloc `ins: 0` est
+   * désormais traité comme une racine d'atteignabilité au même titre que
+   * Départ (voir validate.ts), pas seulement Départ lui-même. */
+  { typeName: "INPUT", category: "input", labelKey: "block.INPUT", ins: 0, outs: 1, defaultParams: { type: "contact", channel: "Entrée 1", front: "rising" }, fields: [
+    { key: "type", labelKey: "field.input_type", kind: "select", options: [
+      { value: "contact", labelKey: "field.input_type.contact" },
+      { value: "photogate", labelKey: "field.input_type.photogate" },
+      { value: "trigger", labelKey: "field.input_type.trigger" },
+      { value: "piezo", labelKey: "field.input_type.piezo" },
+    ] },
+    channel(),
+    { key: "front", labelKey: "field.edge", kind: "select", options: [
+      { value: "rising", labelKey: "field.edge.rising" },
+      { value: "falling", labelKey: "field.edge.falling" },
+    ] },
+  ] },
 
   // ---- Sortie ----
   { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Sortie 1", state: "on", safeState: "off", duration: 100, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },

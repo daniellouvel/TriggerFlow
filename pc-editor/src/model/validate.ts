@@ -62,18 +62,26 @@ function findCycles(nodes: BlockNode[], edges: Edge[]): Set<string>[] {
 }
 
 export function validateGraph(nodes: BlockNode[], edges: Edge[]): ValidationResult {
-  const start = nodes.find((n) => n.data.blockType === "START");
+  /* Racines de l'atteignabilité (2026-09-18, refonte "schéma logique") :
+   * tout bloc sans port d'entrée est une source de flux, pas seulement
+   * Départ. INPUT (§11.2) en est le premier exemple -- une entrée
+   * physique n'a pas besoin d'être câblée depuis Départ pour être
+   * "vivante", elle EST l'entrée. Généralisé depuis `ins === 0` plutôt
+   * que codé en dur sur "START", pour ne pas avoir à revenir ici chaque
+   * fois qu'un nouveau bloc-source apparaît. */
+  const roots = nodes.filter((n) => (BLOCK_BY_TYPE[n.data.blockType]?.ins ?? 1) === 0);
   const reached = new Set<string>();
-  if (start) {
-    const queue = [start.id];
-    reached.add(start.id);
-    while (queue.length) {
-      const current = queue.shift()!;
-      for (const e of edges) {
-        if (e.source === current && !reached.has(e.target)) {
-          reached.add(e.target);
-          queue.push(e.target);
-        }
+  const queue: string[] = [];
+  for (const root of roots) {
+    reached.add(root.id);
+    queue.push(root.id);
+  }
+  while (queue.length) {
+    const current = queue.shift()!;
+    for (const e of edges) {
+      if (e.source === current && !reached.has(e.target)) {
+        reached.add(e.target);
+        queue.push(e.target);
       }
     }
   }

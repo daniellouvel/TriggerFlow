@@ -126,6 +126,10 @@ function summarize(descriptor: BlockDescriptor, params: Record<string, unknown>)
   if (descriptor.typeName === "VARIABLE") {
     return params.mode === "constant" ? `= ${params.value}` : String(params.channel ?? "");
   }
+  if (descriptor.typeName === "INPUT") {
+    const arrow = params.front === "falling" ? "↓" : "↑";
+    return `${params.channel} ${arrow}`;
+  }
   /* Impulsion (2026-09-18) : les 4 sorties à niveau maintenu ont
    * toujours duration/unit dans leurs params (même hors mode impulsion,
    * pour que le champ ait une valeur par défaut sûre dès l'apparition

@@ -15,16 +15,14 @@ import type { BlockNode } from "./graphAdapter";
  * matériel direct jusqu'au 2026-09-17, puis sont passés aux opérandes
  * câblés et n'ont plus de champ canal du tout (AND/OR ont en plus été
  * fusionnés dans LOGIC). SENSOR/LASER/SOLENOID/STROBE ont été retirés du
- * catalogue le même jour comme doublons purs. VARIABLE en mode capture
- * est le seul lecteur direct restant -- il est traité à part ci-dessous,
- * son pool dépendant de son propre champ Mode. */
-const DIGITAL_READER_TYPES = new Set([
-  "PHOTOGATE",
-  "DIGITAL_INPUT",
-  "INPUT_EDGE",
-  "TRIGGER",
-  "PIEZO",
-]);
+ * catalogue le même jour comme doublons purs. Les cinq anciens blocs
+ * d'entrée (PHOTOGATE/DIGITAL_INPUT/INPUT_EDGE/TRIGGER/PIEZO) ont
+ * ensuite été remplacés par le bloc INPUT unique de la refonte "schéma
+ * logique" -- son champ canal reste classé pareil, quel que soit son
+ * Type. VARIABLE en mode capture est le seul autre lecteur direct
+ * restant -- traité à part ci-dessous, son pool dépendant de son propre
+ * champ Mode. */
+const DIGITAL_READER_TYPES = new Set(["INPUT"]);
 const OUTPUT_TYPES = new Set([
   "DIGITAL_OUTPUT",
   "VALVE",

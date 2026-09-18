@@ -48,9 +48,14 @@ export const CHANNEL_POOLS: Record<ChannelPoolId, ChannelPool> = {
  * décision de repli n'a encore été prise (2026-09-17). Son champ canal
  * reste donc en texte libre tant que ce n'est pas tranché.
  *
- * IF/AND/OR/NOT/COMPARE n'ont plus d'entrée ici depuis le 2026-09-17 :
+ * IF/COMPARE/LOGIC/NOT n'ont plus d'entrée ici depuis le 2026-09-17 :
  * ils lisent maintenant un fil de valeur câblé (VARIABLE ou un autre
- * bloc logique), plus un canal matériel direct -- voir docs/11 §11.1/§11.2. */
+ * bloc logique), plus un canal matériel direct -- voir docs/11 §11.1/§11.2.
+ *
+ * INPUT (2026-09-18, refonte "schéma logique") n'a pas d'entrée ici non
+ * plus -- son pool dépend de son propre champ Type, pas seulement de son
+ * type de bloc, même mécanisme que VARIABLE ci-dessous. Il remplace les
+ * anciennes entrées PHOTOGATE/TRIGGER/DIGITAL_INPUT/INPUT_EDGE. */
 export const BLOCK_TYPE_TO_POOL: Partial<Record<string, ChannelPoolId>> = {
   VALVE: "vanne",
   FLASH_TRIGGER: "flash",
@@ -58,10 +63,6 @@ export const BLOCK_TYPE_TO_POOL: Partial<Record<string, ChannelPoolId>> = {
   DIGITAL_OUTPUT: "generic_out",
   PULSE_OUTPUT: "generic_out",
   PWM: "generic_out",
-  PHOTOGATE: "photogate",
-  TRIGGER: "trigger",
-  DIGITAL_INPUT: "generic_in",
-  INPUT_EDGE: "generic_in",
 };
 
 function channelNames(pool: ChannelPool): string[] {
@@ -79,6 +80,15 @@ export function channelOptionsFor(blockType: string, params?: Record<string, unk
     if (params?.mode === "capture_analog") return channelNames(CHANNEL_POOLS.analog);
     if (params?.mode === "capture_digital") return channelNames(CHANNEL_POOLS.generic_in);
     return null;
+  }
+  if (blockType === "INPUT") {
+    if (params?.type === "photogate") return channelNames(CHANNEL_POOLS.photogate);
+    if (params?.type === "trigger") return channelNames(CHANNEL_POOLS.trigger);
+    /* "piezo" : docs/03 §3.6 ne lui réserve plus de pool dédié -- texte
+     * libre, même statut que l'ancien bloc PIEZO. "contact" (le
+     * préréglage générique) utilise le pool d'entrées numériques. */
+    if (params?.type === "piezo") return null;
+    return channelNames(CHANNEL_POOLS.generic_in);
   }
   const poolId = BLOCK_TYPE_TO_POOL[blockType];
   if (!poolId) return null;
