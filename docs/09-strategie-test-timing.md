@@ -48,6 +48,9 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | Deux vannes parallèles (déphasage 20 ms vs 35 ms) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | GPIO standard vs GPIO dédié (latence front→réaction) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
+| Impulsion longue 1 s (train de symboles RMT, ajoutée 2026-09-18) | Largeur électrique réelle en sortie, pas la valeur journalisée | Oscilloscope obligatoire | — | — | — | — | — | **TBD** |
+| Niveau de la broche après `hal_pulse_abort()` (STOP en cours d'impulsion) | Vérifier que la sortie retombe bien au repos | Oscilloscope obligatoire | — | — | — | — | — | **TBD** |
+| Latence d'avancement du moteur depuis la tâche Core 1 (au lieu de l'ISR, bascule 2026-09-18) | Écart entre l'échéance armée et l'exécution effective du bloc suivant | *(à compléter)* | — | — | — | — | — | **TBD** |
 
 ## 9.5 Critère de sortie de Phase 7
 

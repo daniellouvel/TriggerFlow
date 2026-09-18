@@ -14,6 +14,7 @@ void test_io_and_log(TestResult *r);
 void test_pwm(TestResult *r);
 void test_variable(TestResult *r);
 void test_merge_join(TestResult *r);
+void test_valve_pulse(TestResult *r);
 
 int main(void) {
     TestResult r = {0, 0};
@@ -31,6 +32,7 @@ int main(void) {
     test_pwm(&r);
     test_variable(&r);
     test_merge_join(&r);
+    test_valve_pulse(&r);
 
     printf("\n%d passed, %d failed\n", r.passed, r.failed);
     return r.failed == 0 ? 0 : 1;

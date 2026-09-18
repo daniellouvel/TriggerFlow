@@ -32,10 +32,10 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
 
         if (node->in_edge_count > 1 && !node->descriptor->counting_gate) {
             /* Explicit join point (docs/08-synchronisation.md §8.3): park
-             * every arrival except the last one, which carries on. LOOP/
-             * COUNTER also have in_edge_count > 1 (upstream + back-edge)
-             * but are excluded here -- they run exec() on every arrival
-             * instead of waiting for all of them (see counting_gate). */
+             * every arrival except the last one, which carries on. LOOP
+             * also has in_edge_count > 1 (upstream + back-edge) but is
+             * excluded here -- it runs exec() on every arrival instead
+             * of waiting for all of them (see counting_gate). */
             uint8_t *arrivals = &s->join_arrivals[ctx->node_index];
             (*arrivals)++;
             if (node->descriptor->join_race) {
@@ -102,9 +102,9 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
             return;
 
         case EXEC_BRANCH: {
-            /* Exclusive conditional branch (IF/COMPARE/AND/OR/NOT/LOOP/
-             * COUNTER): take exactly the chosen port, never fan out to the
-             * others (docs decision 2026-09-16). */
+            /* Exclusive conditional branch (IF/COMPARE/LOGIC/NOT/LOOP):
+             * take exactly the chosen port, never fan out to the others
+             * (docs decision 2026-09-16). */
             uint16_t target = node->out_edges[ctx->chosen_port];
             if (target == TF_NO_EDGE) {
                 free_context(ctx);
@@ -188,6 +188,14 @@ void scheduler_stop_all(Scheduler *s) {
 
     if (s->graph != NULL) {
         for (int ch = 0; ch < TF_MAX_CHANNELS; ch++) {
+            if (s->graph->channel_is_pulse[ch]) {
+                /* No safe *state* to restore -- just cut the transmission
+                 * short (2026-09-18, see Graph.channel_is_pulse). Checked
+                 * before channel_has_safe_state on purpose: a pulse channel
+                 * never gets one, and this way the loop visits it anyway. */
+                hal_pulse_abort((uint16_t)ch);
+                continue;
+            }
             if (!s->graph->channel_has_safe_state[ch]) continue;
             if (s->graph->channel_is_pwm[ch]) {
                 /* No duty/freq to recall for a PWM safe state -- fine for

@@ -37,7 +37,7 @@ typedef enum {
      * freed back to the pool. */
     EXEC_HALT,
 
-    /* Exclusive conditional branch (IF/COMPARE/AND/OR/NOT/LOOP/COUNTER,
+    /* Exclusive conditional branch (IF/COMPARE/LOGIC/NOT/LOOP,
      * decided 2026-09-16): exec() has set ctx->chosen_port to the index of
      * the ONE output port to take. Unlike EXEC_CONTINUE, this never fans
      * out to the other ports -- a condition's untaken branch is simply not
@@ -80,7 +80,7 @@ typedef struct {
      * trusting the client to have enforced this already. */
     bool join_capable;
 
-    /* LOOP/COUNTER only (decided 2026-09-16): this node may have >1
+    /* LOOP only (decided 2026-09-16; its COUNTER alias was removed 2026-09-18): this node may have >1
      * incoming edge (upstream entry + the loop body's back-edge) WITHOUT
      * behaving as a barrier join -- every arrival runs exec() and bumps a
      * per-node iteration counter (scheduler_bump_counter), instead of

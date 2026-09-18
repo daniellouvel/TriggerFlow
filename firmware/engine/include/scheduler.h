@@ -36,7 +36,7 @@
 /* One entry per node in the compiled graph. A node with in_edge_count > 1
  * is either an explicit join point (docs/08-synchronisation.md §8.3,
  * descriptor->counting_gate == false: the scheduler won't run exec()
- * until that many distinct arrivals have been observed) or a LOOP/COUNTER
+ * until that many distinct arrivals have been observed) or a LOOP
  * re-entry point (descriptor->counting_gate == true: every arrival runs
  * exec() immediately, no barrier -- see scheduler_bump_counter). A node
  * with out_edge_count > 1 is a fan-out: the extra branches are spawned as
@@ -48,10 +48,11 @@ typedef struct NodeIR {
     uint32_t duration_ticks;               /* TIME-category blocks */
     uint16_t channel;                      /* IO / OUTPUT / SPECIALIZED blocks; VARIABLE's capture source */
     uint8_t  out_state;                    /* OUTPUT-category: level to write */
+    bool     out_pulse;                     /* VALVE/DIGITAL_OUTPUT: state=="pulse" -- fire via hal_pulse_output(duration_ticks) instead of holding out_state as a level */
     uint8_t  compare_op;                   /* COMPARE: 0..5 for ==,!=,<,>,<=,>= */
     int32_t  compare_value;                /* COMPARE: threshold to compare the reading against */
     uint8_t  logic_formula;                /* LOGIC: 0=AND (all wired values non-zero), 1=OR (at least one) */
-    uint16_t repeat_count;                 /* LOOP/COUNTER: target iteration count */
+    uint16_t repeat_count;                 /* LOOP: target iteration count */
     uint16_t pwm_duty_pct;                 /* PWM: duty cycle, 0..100 */
     uint32_t pwm_freq_hz;                  /* PWM: carrier frequency in Hz */
     uint8_t  variable_mode;                /* VARIABLE: 0=capture_digital, 1=capture_analog, 2=constant */
@@ -69,7 +70,7 @@ typedef struct NodeIR {
  * happened to be. Populated by the compiler (program_compiler.c) from
  * each output block's optional "safeState" param, indexed by the same
  * interned channel index as NodeIR.channel -- only channels that are
- * actually driven by a level-holding output block (VALVE/LASER/SOLENOID/
+ * actually driven by a level-holding output block (VALVE/
  * DIGITAL_OUTPUT/PWM, the last added 2026-09-17 since a PWM carrier is a
  * continuous signal, not a one-shot pulse) get an entry; a channel only
  * ever read (an input, or a
@@ -83,8 +84,8 @@ typedef struct NodeIR {
  * channel name it sees into a small index -- these tables just keep the
  * name (for human-readable responses/logs) and how the channel is used,
  * indexed the same way. channel_is_input is set for any channel read by
- * a WAIT/PHOTOGATE/DIGITAL_INPUT/TRIGGER/SENSOR/PIEZO/INPUT_EDGE/IF/AND/
- * OR/NOT block; channel_is_analog additionally for COMPARE. A channel
+ * a PHOTOGATE/DIGITAL_INPUT/TRIGGER/PIEZO/INPUT_EDGE block, or a
+ * VARIABLE in capture mode; channel_is_analog additionally for COMPARE. A channel
  * can be both (nothing stops a program from misusing one), in which case
  * these tables just reflect whatever the program actually did -- no
  * extra validation here.
@@ -95,6 +96,20 @@ typedef struct NodeIR {
  * to call hal_pwm_write(ch, false, 0, 0) instead of hal_digital_write()
  * for that channel's safe state, since forcing a plain GPIO level would
  * leave the MCPWM operator still oscillating underneath it.
+ *
+ * channel_is_pulse (2026-09-18): set for any channel written by a pulse
+ * -- the PULSE_OUTPUT/FLASH_TRIGGER/CAMERA_TRIGGER family, and a
+ * VALVE/DIGITAL_OUTPUT node in "pulse" mode. Exactly the
+ * same reason as channel_is_pwm: the level is driven by an autonomous
+ * peripheral (RMT), not by a GPIO register, so scheduler_stop_all() has
+ * to call hal_pulse_abort() rather than hal_digital_write() -- forcing a
+ * GPIO level would be overridden by the RMT transmission still running
+ * underneath. Only became necessary once a pulse could last seconds
+ * (see hal_pulse_output()'s long-pulse path): a momentary microsecond
+ * pulse was over before STOP could ever matter, a VALVE held open for
+ * 5s is a real load that STOP must be able to cut. These channels
+ * deliberately have no channel_has_safe_state entry -- there is no
+ * stable level to restore, only a transmission to stop.
  *
  * channel_edge_falling (2026-09-17): which edge a real GPIO interrupt
  * should be configured for on this input channel -- false (default,
@@ -122,6 +137,7 @@ typedef struct {
     bool channel_is_input[TF_MAX_CHANNELS];
     bool channel_is_analog[TF_MAX_CHANNELS];
     bool channel_is_pwm[TF_MAX_CHANNELS];
+    bool channel_is_pulse[TF_MAX_CHANNELS];
     bool channel_edge_falling[TF_MAX_CHANNELS];
     uint16_t channel_count;
 } Graph;
@@ -184,7 +200,7 @@ int scheduler_active_context_count(const Scheduler *s);
  * *out_tick untouched) if nothing is waiting on a timer right now. */
 bool scheduler_next_wakeup(const Scheduler *s, uint32_t *out_tick);
 
-/* LOOP/COUNTER support: increments and returns this node's iteration
+/* LOOP support: increments and returns this node's iteration
  * counter. Called from within exec_loop/exec_counter (block_registry.c),
  * never from the scheduler's own dispatch loop -- the exec function
  * decides continue-vs-done by comparing the returned value against

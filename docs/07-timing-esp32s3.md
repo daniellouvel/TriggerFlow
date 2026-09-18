@@ -6,7 +6,7 @@
 
 | Bloc | Périphérique candidat | Pourquoi |
 |---|---|---|
-| DELAY / TIMER / TIMEOUT | GPTimer | Alarme matérielle one-shot/périodique, réveil du scheduler par IRQ (§7.2) |
+| DELAY (TIMER/TIMEOUT retirés, doublons) | GPTimer | Alarme matérielle one-shot/périodique, réveil du scheduler par IRQ (§7.2) |
 | PULSE / sortie flash/caméra courte | RMT (TX) | Génère une forme d'onde temporisée de façon autonome, sans re-service CPU (§7.3) |
 | PWM (bloc PWM générique) | MCPWM | Générateur PWM matériel dédié, dead-time géré en matériel (§7.4) |
 | PHOTOGATE / capture de front précis | Module de capture MCPWM, ou RMT en réception | Horodatage matériel du front, indépendant de la latence d'ISR (§7.4/§7.3) |
@@ -35,8 +35,10 @@ Faits documentés :
 - Chaque canal dispose d'un bloc mémoire dédié dont la taille (`mem_block_symbols`) est configurable, avec un minimum recommandé de 48 symboles.
 - Usage prévu par Espressif : génération de signaux infrarouges/protocoles arbitraires, mais explicitement documenté comme "générateur de séquences à usage général" — pertinent pour générer une impulsion calibrée (FLASH, CAMERA TRIGGER) sans intervention CPU pendant la durée de l'impulsion.
 - Côté réception, le RMT horodate les fronts en matériel dans sa mémoire dédiée, ce qui en fait un candidat pour capturer un front PHOTOGATE sans dépendre de la latence d'une ISR logicielle classique.
+- Les deux champs de durée d'un `rmt_symbol_word_t` font **15 bits chacun** : un symbole isolé plafonne donc à 32 767 ticks (≈ 32,7 ms à 1 MHz) par niveau. Ce n'est pas une limite d'impulsion pour autant — une impulsion plus longue s'obtient en émettant un **train de symboles dont les deux moitiés sont hautes**, la sortie restant simplement assertée d'un symbole au suivant ; le driver réalimente le bloc mémoire en cours d'émission (ping-pong), donc le CPU n'intervient pas pendant la durée de l'impulsion. C'est ce que fait `hal_pulse_output()` depuis le 2026-09-18 ; auparavant la largeur était tronquée en silence à 32,7 ms, ce qui rendait une impulsion de vanne de 5 s totalement fictive. Le plafond restant (10 s, `TF_ESP32S3_PULSE_MAX_TICKS`) est un choix produit qui borne le tampon statique de symboles, pas une contrainte matérielle, et un dépassement est signalé (`ESP_LOGW`) au lieu d'être tronqué silencieusement.
+- Il n'existe pas d'annulation par transaction : interrompre une impulsion en cours (`hal_pulse_abort()`, utilisé par STOP/RESET) passe par `rmt_disable()`/`rmt_enable()`, ce qui vide aussi ce qui était encore en file.
 
-⚠️ À mesurer : résolution/jitter réels obtenus en pratique pour une impulsion RMT de 100 µs (cas d'usage FLASH de l'exemple gouttes d'eau), et précision de l'horodatage RX comparée à une capture GPIO/MCPWM classique.
+⚠️ À mesurer : résolution/jitter réels obtenus en pratique pour une impulsion RMT de 100 µs (cas d'usage FLASH de l'exemple gouttes d'eau), et précision de l'horodatage RX comparée à une capture GPIO/MCPWM classique. À mesurer également, ajouté le 2026-09-18 : la largeur électrique réelle d'une impulsion longue en train de symboles (une demande de 1 s donne-t-elle bien 1 s en sortie ?) et le niveau auquel la broche se stabilise après `hal_pulse_abort()`. Les deux demandent un oscilloscope ; côté logiciel, seul le fait que le driver accepte ces séquences sans erreur est vérifié.
 
 ## 7.4 MCPWM (Motor Control PWM)
 

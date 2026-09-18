@@ -14,24 +14,40 @@
  * hal_esp32s3.c: never run against a real USB host, no board yet.
  */
 
+/* Hooks the caller supplies so this transport can cooperate with the
+ * engine without knowing anything about it -- same principle as
+ * hal_esp32s3_register_input_callback(): the transport stays HAL/engine-
+ * agnostic and main.c provides the glue. All three run on the TinyUSB
+ * task (Core 0), and any may be NULL.
+ *
+ * `lock`/`unlock` bracket the tf_dispatch_command() call. They matter
+ * because a command mutates the very Scheduler/Graph that the engine
+ * task on Core 1 is concurrently advancing: UPLOAD_PROGRAM replaces the
+ * whole node table underneath it, STOP frees every context. That race
+ * existed unguarded from the first day this transport ran on real
+ * hardware; it was only survivable because the engine used to run in an
+ * ISR that couldn't be preempted by this task on the same core.
+ *
+ * `after_dispatch` is called once the command has been dispatched and
+ * the lock released -- its job is re-arming the real GPTimer alarm after
+ * a command that can change what the scheduler waits on (UPLOAD_PROGRAM,
+ * START, RESUME, ...). Found missing on real hardware 2026-09-17: only
+ * main.c's hardcoded boot-time demo ever armed the first alarm, so a
+ * program uploaded and started for real over USB would run its first
+ * block (logged fine) then sit on its first DELAY forever. */
+typedef struct {
+    void (*lock)(void *ctx);
+    void (*unlock)(void *ctx);
+    void (*after_dispatch)(void *ctx);
+    void *ctx;
+} usb_transport_hooks_t;
+
 /* Installs the TinyUSB CDC-ACM stack and wires it to `dev`: every
  * complete incoming frame is handed to tf_dispatch_command() and the
  * response is framed and written back. All of this runs from the TinyUSB
  * device task, pinned to Core 0 per docs/08-synchronisation.md's
- * comms/engine core split -- never call tf_dispatch_command for this
- * device from the engine's own task/ISR while this is installed.
- *
- * `on_dispatch`, if non-NULL, is called after every dispatched command
- * (from the same TinyUSB task). This transport has no idea what a
- * scheduler or a hardware timer is -- it stays HAL/engine-agnostic like
- * hal_esp32s3_register_input_callback()'s pattern -- so re-arming the
- * real GPTimer alarm after a command that can change what the scheduler
- * is waiting on (UPLOAD_PROGRAM, START, RESUME, ...) is the caller's
- * job. Found missing on real hardware 2026-09-17: only main.c's
- * hardcoded boot-time demo ever armed the first alarm; a program
- * uploaded and started for real over USB would run its first block
- * (logged fine) then sit on its first DELAY forever, because nothing
- * told the GPTimer to actually fire for it. */
-void usb_transport_init(tf_device_t *dev, void (*on_dispatch)(void));
+ * comms/engine core split. `hooks` may be NULL for a build with no
+ * engine task to coordinate with. */
+void usb_transport_init(tf_device_t *dev, const usb_transport_hooks_t *hooks);
 
 #endif /* TF_USB_TRANSPORT_H */

@@ -2,39 +2,47 @@
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "tf_commands.h"
 #include "hal.h"
 #include "hal_esp32s3.h"
 #include "usb_transport.h"
 
 /*
- * Compile-only verification of the real ESP32-S3 HAL (hal_esp32s3.c)
- * against the real ESP-IDF esp32s3 target -- written 2026-09-17, before
- * the project's ESP32-S3-DevKitC-1 arrived, so NEVER flashed or run.
- * `idf.py --preview set-target esp32s3 build` (or without --preview,
- * depending on ESP-IDF version) is the only verification this has had.
+ * Real integration of the ESP32-S3 HAL: a dedicated engine task on Core 1
+ * owns the scheduler, and the USB CDC transport runs comms on Core 0 --
+ * the split docs/08-synchronisation.md §8.1 describes.
  *
- * Demonstrates the intended real integration pattern: a GPTimer one-shot
- * alarm ISR drives the scheduler (scheduler_on_timer_tick), which then
- * re-arms the next alarm via scheduler_next_wakeup() -- the "arm and
- * forget" pattern from docs/06-moteur-de-blocs.md §6.2, properly
- * hardware-interrupt-driven this time (unlike firmware/hal/esp32c3_poc/'s
- * busy-wait, which had no ISR plumbing).
+ * The ISRs (GPTimer alarm, GPIO edge) do NOT run the engine. They post a
+ * small event onto a static queue and return; engine_task drains it.
  *
- * Also installs the real USB CDC transport (usb_transport.c, added
- * 2026-09-17) so a real PC editor's UPLOAD_PROGRAM/START/etc. could
- * drive `dev` over USB -- same never-run-on-real-hardware status as
- * everything else here. The UPLOAD_PROGRAM/START calls below stay
- * hardcoded regardless, purely to demonstrate the GPTimer-driven loop
- * without needing a host connected.
+ * That was rewritten 2026-09-18 after a hard, reproducible board hang.
+ * Before it, on_gptimer_alarm() called scheduler_on_timer_tick() ->
+ * scheduler_advance() -> exec() -> hal_pulse_output() -> rmt_transmit()
+ * directly from the GPTimer ISR. A single pulse survived that; two
+ * chained pulses on the same channel, reached after a fan-out and a 2s
+ * delay, wedged the board completely -- no command answered again until
+ * a physical RESET. The RMT driver's transmit path simply isn't ISR-safe
+ * when the channel is still busy. The same arrangement also left the
+ * Scheduler/Graph mutated by the TinyUSB task (Core 0) while an ISR
+ * advanced it, with no lock anywhere, and made every lazy
+ * ensure_*_configured() allocate from interrupt context -- which
+ * docs/08 §8.6 forbids outright.
  *
- * Also registers a GPIO-ISR input callback for every input channel the
- * compiled program uses (same day) -- closing a real gap this demo
- * exposed: nothing in hal_esp32s3.c ever called
- * scheduler_on_input_event() before, so WAIT/PHOTOGATE/etc. blocks
- * would never have woken up on real hardware even though every mock-HAL
- * test passes. TEST_JSON's PHOTOGATE branch exists specifically to give
- * this something to register.
+ * Note what could and could not catch this: hal_esp32s3.c compiles
+ * cleanly, and every one of the 242 mock-HAL host tests passes, because
+ * the mock's hal_pulse_output() just appends to an array and the host
+ * tests have no interrupt context at all. Same family as the GPTimer
+ * state-machine crash of 2026-09-17 -- a real runtime contract, invisible
+ * to compile-time and mock-level verification.
+ *
+ * The hardcoded UPLOAD_PROGRAM/START below stay purely so the board does
+ * something demonstrable with no host connected; the real path is the
+ * editor driving `dev` over USB.
+ *
+ * TEST_JSON's PHOTOGATE branch exists specifically to give
+ * hal_esp32s3_register_input_callback() an input channel to register.
  */
 
 /* Second, parallel branch (node 5/6) exists purely to give the compiled
@@ -60,53 +68,156 @@ static const char *TEST_JSON =
 
 static tf_device_t dev;
 
-static bool on_gptimer_alarm(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx);
+/* ---- engine task plumbing (2026-09-18) ---- */
 
-/* Arms the GPTimer for whatever CTX_WAITING_TIMER context is due next,
- * if any. Called both after the ISR advances the scheduler and after
- * any USB command that can change what the scheduler is waiting on
- * (UPLOAD_PROGRAM/START/RESUME/... -- see usb_transport_init's
- * on_dispatch). Safe to call from either a task or an ISR:
- * hal_esp32s3_arm_alarm() only touches gptimer_set_alarm_action(), which
- * the driver documents as callable from both contexts. If nothing is
- * waiting (sequence finished, or nothing started yet), this is a no-op
- * -- no stale alarm is left armed for a program that already moved on,
- * since scheduler_next_wakeup() only reports currently-live contexts. */
-static void IRAM_ATTR rearm_next_alarm(void) {
-    uint32_t next_tick;
-    if (scheduler_next_wakeup(&dev.scheduler, &next_tick)) {
-        hal_esp32s3_arm_alarm(next_tick, on_gptimer_alarm, NULL);
-    }
+#define ENGINE_EV_TIMER 0
+#define ENGINE_EV_INPUT 1
+
+typedef struct {
+    uint8_t kind;
+    uint16_t channel; /* ENGINE_EV_INPUT only */
+} engine_event_t;
+
+#define ENGINE_QUEUE_LEN 16
+
+/* Everything below is statically allocated on purpose: docs/08 §8.6
+ * forbids any dynamic allocation between an interrupt firing and the
+ * next alarm being armed, and an ISR that posts to this queue sits
+ * squarely on that path. */
+static StaticQueue_t s_engine_queue_struct;
+static uint8_t s_engine_queue_storage[ENGINE_QUEUE_LEN * sizeof(engine_event_t)];
+static QueueHandle_t s_engine_queue;
+
+static StaticSemaphore_t s_engine_mutex_struct;
+static SemaphoreHandle_t s_engine_mutex; /* priority-inheriting: the engine task must not be held off by the lower-priority USB task */
+
+static StackType_t s_engine_stack[4096];
+static StaticTask_t s_engine_task_struct;
+
+static void engine_lock(void *ctx) {
+    (void)ctx;
+    xSemaphoreTake(s_engine_mutex, portMAX_DELAY);
 }
 
-/* Runs in ISR context (GPTimer's own contract) -- see hal_esp32s3.h's
- * ISR-safety note. Advances the scheduler for whatever just became due,
- * then re-arms for whatever is due next, if anything still is. */
+static void engine_unlock(void *ctx) {
+    (void)ctx;
+    xSemaphoreGive(s_engine_mutex);
+}
+
+static bool on_gptimer_alarm(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx);
+
+/* Arms the GPTimer for whatever CTX_WAITING_TIMER context is due next.
+ * Returns true if that deadline is ALREADY in the past, in which case
+ * the caller must advance the scheduler again immediately instead of
+ * waiting: a GPTimer alarm set behind the running counter doesn't fire
+ * until the counter wraps (~71 minutes at 1MHz), which would look
+ * exactly like a hung sequence. That window is real now that the engine
+ * runs in a task -- the scheduler is advanced some microseconds after
+ * the deadline rather than inside the interrupt itself.
+ *
+ * Caller must hold s_engine_mutex (it reads scheduler state). If nothing
+ * is waiting -- sequence finished, or nothing started yet -- this is a
+ * no-op, leaving no stale alarm armed for a program that moved on. */
+static bool rearm_next_alarm_locked(void) {
+    uint32_t next_tick;
+    if (!scheduler_next_wakeup(&dev.scheduler, &next_tick)) {
+        return false;
+    }
+    hal_esp32s3_arm_alarm(next_tick, on_gptimer_alarm, NULL);
+    /* Signed difference so this stays correct across counter wrap. */
+    return (int32_t)(next_tick - hal_now_ticks()) <= 0;
+}
+
+/* The hook usb_transport.c calls after each dispatched command, from the
+ * TinyUSB task. Takes the lock itself -- the transport released it
+ * before getting here. */
+static void rearm_after_command(void *ctx) {
+    (void)ctx;
+    engine_lock(NULL);
+    while (rearm_next_alarm_locked()) {
+        scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
+    }
+    engine_unlock(NULL);
+}
+
+/* Both ISRs do nothing but hand the event over. No scheduler call, no
+ * HAL call, no allocation -- see this file's header comment for what
+ * happened when they did. A full queue means the engine task is
+ * genuinely behind, and dropping the event is better than blocking in
+ * an interrupt; the timer case self-corrects because the engine task
+ * re-reads hal_now_ticks() and catches up every waiting context at once. */
 static bool IRAM_ATTR on_gptimer_alarm(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx) {
     (void)timer;
     (void)edata;
     (void)user_ctx;
-    scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
-    rearm_next_alarm();
-    return false; /* no high-priority task woken directly from here */
+    BaseType_t higher_woken = pdFALSE;
+    engine_event_t ev = { .kind = ENGINE_EV_TIMER, .channel = 0 };
+    xQueueSendFromISR(s_engine_queue, &ev, &higher_woken);
+    return higher_woken == pdTRUE; /* let the driver yield straight to the engine task */
 }
 
-/* Runs in ISR context (gpio_isr_handler_add()'s own contract) -- see
- * hal_esp32s3.h's ISR-safety note. */
 static void IRAM_ATTR on_gpio_input(uint16_t channel, void *user_ctx) {
     (void)user_ctx;
-    scheduler_on_input_event(&dev.scheduler, channel);
+    BaseType_t higher_woken = pdFALSE;
+    engine_event_t ev = { .kind = ENGINE_EV_INPUT, .channel = channel };
+    xQueueSendFromISR(s_engine_queue, &ev, &higher_woken);
+    if (higher_woken == pdTRUE) {
+        portYIELD_FROM_ISR();
+    }
+}
+
+/* Sole owner of the Scheduler's execution path, pinned to Core 1. Fine
+ * timing still belongs to the peripherals (GPTimer/RMT/MCPWM) -- this
+ * task only decides what happens next, so the cost of leaving the ISR is
+ * one context switch on a core that has nothing else to do. */
+static void engine_task(void *arg) {
+    (void)arg;
+    for (;;) {
+        engine_event_t ev;
+        if (xQueueReceive(s_engine_queue, &ev, portMAX_DELAY) != pdTRUE) {
+            continue;
+        }
+        engine_lock(NULL);
+        if (ev.kind == ENGINE_EV_INPUT) {
+            scheduler_on_input_event(&dev.scheduler, ev.channel);
+        } else {
+            scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
+        }
+        while (rearm_next_alarm_locked()) {
+            scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
+        }
+        engine_unlock(NULL);
+    }
 }
 
 void app_main(void) {
     hal_esp32s3_init();
     tf_device_init(&dev);
-    usb_transport_init(&dev, rearm_next_alarm);
 
+    s_engine_queue = xQueueCreateStatic(ENGINE_QUEUE_LEN, sizeof(engine_event_t),
+                                        s_engine_queue_storage, &s_engine_queue_struct);
+    s_engine_mutex = xSemaphoreCreateMutexStatic(&s_engine_mutex_struct);
+    /* Highest practical priority on Core 1, which is reserved for the
+     * engine -- a timer deadline must not queue behind anything. */
+    xTaskCreateStaticPinnedToCore(engine_task, "tf_engine", sizeof(s_engine_stack) / sizeof(StackType_t),
+                                  NULL, configMAX_PRIORITIES - 2, s_engine_stack, &s_engine_task_struct, 1);
+
+    static const usb_transport_hooks_t hooks = {
+        .lock = engine_lock,
+        .unlock = engine_unlock,
+        .after_dispatch = rearm_after_command,
+        .ctx = NULL,
+    };
+    usb_transport_init(&dev, &hooks);
+
+    /* The boot demo touches the same device the engine task and the USB
+     * task do, so it takes the same lock as everyone else. */
     char upload_cmd[768]; /* TEST_JSON grew past 512 bytes once the PHOTOGATE branch was added */
     snprintf(upload_cmd, sizeof(upload_cmd), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", TEST_JSON);
     char resp[512];
+    engine_lock(NULL);
     tf_dispatch_command(&dev, upload_cmd, strlen(upload_cmd), resp, sizeof(resp));
+    engine_unlock(NULL);
     printf("upload: %s\n", resp);
 
     /* Arms a GPIO ISR for every input channel the compiled program
@@ -114,19 +225,23 @@ void app_main(void) {
      * (channel_edge_falling) -- the real integration point for
      * scheduler_on_input_event(), which nothing called on real hardware
      * before this. */
+    engine_lock(NULL);
     for (uint16_t ch = 0; ch < dev.graph.channel_count; ch++) {
         if (dev.graph.channel_is_input[ch]) {
             hal_esp32s3_register_input_callback(ch, dev.graph.channel_edge_falling[ch], on_gpio_input, NULL);
         }
     }
+    engine_unlock(NULL);
 
     const char *start_cmd = "{\"cmd\":\"START\"}";
+    engine_lock(NULL);
     tf_dispatch_command(&dev, start_cmd, strlen(start_cmd), resp, sizeof(resp));
-    rearm_next_alarm();
+    engine_unlock(NULL);
+    rearm_after_command(NULL);
 
-    /* The real work happens in on_gptimer_alarm() above (the engine) and
-     * in usb_transport.c's RX callback (comms, its own TinyUSB task) --
-     * this task just stays alive. */
+    /* The real work happens in engine_task() on Core 1 and in
+     * usb_transport.c's RX callback (comms, its own TinyUSB task on Core
+     * 0) -- this task just stays alive. */
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(1000));
     }

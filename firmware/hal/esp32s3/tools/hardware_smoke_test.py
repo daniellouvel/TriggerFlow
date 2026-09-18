@@ -210,7 +210,9 @@ def test_loop_counter(ser):
         "version": 1, "name": "t_loop",
         "nodes": [
             {"id": 1, "type": "START", "params": {}},
-            {"id": 2, "type": "COUNTER", "params": {"count": 3}},
+            # Was "COUNTER" until 2026-09-18 -- a pure duplicate of LOOP,
+            # removed from the catalog. Same back-edge/counting-gate path.
+            {"id": 2, "type": "LOOP", "params": {"count": 3}},
             {"id": 3, "type": "VALVE", "params": {"channel": "OUT 1", "state": "on"}},
             {"id": 4, "type": "VALVE", "params": {"channel": "OUT 1", "state": "off"}},
         ],
@@ -524,6 +526,117 @@ def test_merge_join(ser):
     assert len(outs) == 1 and outs[0]["value"] == 1, outs  # OUT 1 turned on exactly once
 
 
+def test_valve_pulse(ser):
+    # VALVE "Impulsion" mode (2026-09-18): state=="pulse" reuses the
+    # same hal_pulse_output() mechanism as PULSE_OUTPUT etc. -- see
+    # firmware/tests/test_valve_pulse.c for the same scenario against
+    # the mock HAL. Must produce a "pulse" log kind, never "output".
+    program = {
+        "version": 1, "name": "t_valve_pulse",
+        "nodes": [
+            {"id": 1, "type": "START", "params": {}},
+            {"id": 2, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "pulse", "duration": 5, "unit": "ms"}},
+        ],
+        "connections": [
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
+        ],
+    }
+    assert upload(ser, program)["ok"]
+    assert cmd(ser, {"cmd": "START"})["ok"]
+    time.sleep(0.1)
+    events = log_events(ser)
+    pulses = [e for e in events if e["kind"] == "pulse"]
+    outs = [e for e in events if e["kind"] == "output"]
+    assert len(pulses) == 1, events  # fired via hal_pulse_output, not hal_digital_write
+    assert len(outs) == 0, events    # never went through the plain level-write path
+
+
+def test_chained_pulses_after_delay_no_hang(ser):
+    # Regression guard for the hard board hang of 2026-09-18. This exact
+    # shape -- fan-out, a 2s delay, then two pulses chained on the SAME
+    # channel -- wedged the board completely: no command ever answered
+    # again, physical RESET required. Cause: the GPTimer ISR ran the
+    # scheduler directly, so exec() called rmt_transmit() from interrupt
+    # context, and the second transmit on a still-busy RMT channel took a
+    # path that isn't ISR-safe. Fixed by moving the engine onto its own
+    # Core 1 task (example_app/main/main.c) with the ISRs only posting to
+    # a queue.
+    #
+    # Nothing here is subtle: if the fix regresses, the board stops
+    # answering and every assertion below fails at the transport level.
+    # The bisection that found it showed the pulse COUNT is what matters
+    # (1 pulse after the delay was fine, 2 was not), so keep at least two.
+    program = {
+        "version": 1, "name": "t_chained_pulses",
+        "nodes": [
+            {"id": 1, "type": "START", "params": {}},
+            {"id": 2, "type": "DELAY", "params": {"duration": 2, "unit": "s"}},
+            {"id": 3, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "pulse", "duration": 20, "unit": "ms"}},
+            {"id": 4, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "pulse", "duration": 20, "unit": "ms"}},
+            {"id": 5, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "pulse", "duration": 20, "unit": "ms"}},
+            {"id": 6, "type": "END", "params": {}},
+            # The fan-out branch the original failing graph had -- it is
+            # what put a second context in play alongside the delayed one.
+            {"id": 7, "type": "DELAY", "params": {"duration": 100, "unit": "ms"}},
+            {"id": 8, "type": "END", "params": {}},
+        ],
+        "connections": [
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 7, "port": "in"}},
+            {"from": {"node": 2, "port": "out"}, "to": {"node": 3, "port": "in"}},
+            {"from": {"node": 3, "port": "out"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 4, "port": "out"}, "to": {"node": 5, "port": "in"}},
+            {"from": {"node": 5, "port": "out"}, "to": {"node": 6, "port": "in"}},
+            {"from": {"node": 7, "port": "out"}, "to": {"node": 8, "port": "in"}},
+        ],
+    }
+    assert upload(ser, program)["ok"]
+    assert cmd(ser, {"cmd": "START"})["ok"]
+    time.sleep(2.6)
+    # The board answering at all is the real assertion here.
+    status = cmd(ser, {"cmd": "GET_STATUS"})
+    assert status["state"] == "IDLE", status
+
+    events = log_events(ser)
+    pulses = [e for e in events if e["kind"] == "pulse"]
+    assert len(pulses) == 3, events
+
+
+def test_long_pulse(ser):
+    # A pulse wider than one RMT symbol can hold (2026-09-18). Until this
+    # was fixed, hal_pulse_output() clamped to 32767us, so a 1s VALVE
+    # impulsion actually lasted 32.7ms while the journal cheerfully
+    # reported 1000000 -- the width is now spread over a train of
+    # symbols. What this test can check over USB is that the long pulse
+    # is accepted, logged at its real width, and doesn't wedge anything;
+    # the ACTUAL electrical width still needs a scope (Phase 7,
+    # docs/09-strategie-test-timing.md) and is not asserted here.
+    program = {
+        "version": 1, "name": "t_long_pulse",
+        "nodes": [
+            {"id": 1, "type": "START", "params": {}},
+            {"id": 2, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "pulse", "duration": 1, "unit": "s"}},
+            {"id": 3, "type": "END", "params": {}},
+        ],
+        "connections": [
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
+            {"from": {"node": 2, "port": "out"}, "to": {"node": 3, "port": "in"}},
+        ],
+    }
+    assert upload(ser, program)["ok"]
+    assert cmd(ser, {"cmd": "START"})["ok"]
+    time.sleep(0.2)
+    events = log_events(ser)
+    pulses = [e for e in events if e["kind"] == "pulse"]
+    assert len(pulses) == 1, events
+    assert pulses[0]["value"] == 1000000, pulses  # full width reached the HAL, not a clamped one
+
+    # STOP must be able to cut a long pulse short: unlike a microsecond
+    # flash trigger, this one holds a real load open for a whole second.
+    assert cmd(ser, {"cmd": "STOP"})["ok"]
+    assert cmd(ser, {"cmd": "GET_STATUS"})["state"] == "IDLE"
+
+
 TESTS = [
     test_connect_and_info,
     test_linear_timing_and_node_exec,
@@ -536,6 +649,9 @@ TESTS = [
     test_get_inputs_and_manual_set_output,
     test_variable_and_value_wiring,
     test_merge_join,
+    test_valve_pulse,
+    test_chained_pulses_after_delay_no_hang,
+    test_long_pulse,
 ]
 
 

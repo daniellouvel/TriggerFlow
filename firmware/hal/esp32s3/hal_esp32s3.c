@@ -6,6 +6,8 @@
 #include "esp_adc/adc_oneshot.h"
 #include "esp_check.h"
 #include "esp_attr.h"
+#include "esp_log.h"
+#include <inttypes.h>
 #include <string.h>
 
 /* Logical channel -> GPIO. GPIO4..11: none are strapping (0/3/45/46),
@@ -29,8 +31,25 @@ static adc_oneshot_unit_handle_t s_adc_unit;
 static bool s_adc_configured[TF_ESP32S3_MAX_CHANNELS];
 static adc_channel_t s_adc_channel[TF_ESP32S3_MAX_CHANNELS];
 
+/* One RMT symbol carries two 15-bit durations (a real hardware layout,
+ * docs/07-timing-esp32s3.md §7.3): 32767 ticks = 32.767ms each, so a
+ * single symbol tops out at ~65.5ms of HIGH. Anything longer is sent as
+ * a train of symbols instead of being silently truncated -- which is
+ * what this HAL did until 2026-09-18, making a VALVE's 5s impulsion
+ * actually last 32.7ms while the journal reported 5000000. The 10s
+ * ceiling below is a chosen, documented product limit (nothing in this
+ * project opens a valve longer) that bounds the static per-channel
+ * buffer -- not a hardware one. */
+#define TF_ESP32S3_RMT_MAX_TICKS    32767u
+#define TF_ESP32S3_PULSE_MAX_TICKS  10000000u /* 10s */
+#define TF_ESP32S3_PULSE_MAX_SYMBOLS ((TF_ESP32S3_PULSE_MAX_TICKS / (2u * TF_ESP32S3_RMT_MAX_TICKS)) + 2u)
+
 static rmt_channel_handle_t s_rmt_channel[TF_ESP32S3_MAX_CHANNELS];
 static rmt_encoder_handle_t s_rmt_copy_encoder;
+/* Per-channel, because rmt_transmit() is asynchronous: the payload must
+ * stay valid until that channel's transmission completes, so channels
+ * can't share one scratch buffer. ~4.9KB of static RAM in total. */
+static rmt_symbol_word_t s_rmt_symbols[TF_ESP32S3_MAX_CHANNELS][TF_ESP32S3_PULSE_MAX_SYMBOLS];
 
 /* 2 MCPWM groups x 3 operators/timers each (docs/07-timing-esp32s3.md
  * §7.4) -- a real hardware ceiling on concurrent PWM channels, not a
@@ -194,33 +213,106 @@ static void ensure_rmt_configured(uint16_t channel) {
         .clk_src = RMT_CLK_SRC_DEFAULT,
         .resolution_hz = 1000000, /* 1 tick = 1us, same convention as the GPTimer above */
         .mem_block_symbols = 48,  /* Espressif's own documented minimum, docs/07-timing-esp32s3.md §7.3 */
-        .trans_queue_depth = 1,
+        /* Raised from 1 to 4 on 2026-09-18: a depth of 1 meant a second
+         * pulse on a still-busy channel had nowhere to go. Two or more
+         * chained pulses on one channel is an ordinary thing for a
+         * program to do (it is exactly what hung the board before the
+         * engine moved out of the timer ISR), so give the driver room to
+         * queue them back to back instead of failing. */
+        .trans_queue_depth = 4,
     };
     ESP_ERROR_CHECK(rmt_new_tx_channel(&chan_cfg, &s_rmt_channel[channel]));
     ESP_ERROR_CHECK(rmt_enable(s_rmt_channel[channel]));
 }
 
-/* Fire-and-forget: one RMT symbol, HIGH for width_ticks then LOW, handed
- * to the autonomous peripheral (docs/06-moteur-de-blocs.md §6.2). Caps at
- * 32767 ticks (~32.7ms) -- rmt_symbol_word_t's duration fields are 15
- * bits each (real hardware layout, not a made-up limit). No block in the
- * current catalog asks for more, but there is no runtime guard here yet
- * if one did -- a real gap to close before this leaves "compile-verified
- * only" status. */
+/* Fire-and-forget calibrated pulse handed to the autonomous peripheral
+ * (docs/06-moteur-de-blocs.md §6.2): HIGH for width_ticks, then LOW.
+ *
+ * Up to ~65.5ms that is one RMT symbol. Beyond it, the width is spread
+ * over a train of symbols whose halves are BOTH high, so the output
+ * simply stays asserted across symbol boundaries -- the copy encoder
+ * streams them into the 48-symbol memory block as it drains (the
+ * driver's standard ping-pong refill), so a 5s impulsion costs the CPU
+ * nothing beyond building the buffer once. Widths above
+ * TF_ESP32S3_PULSE_MAX_TICKS are clamped, which is a real truncation and
+ * therefore logged rather than silent.
+ *
+ * Must not be called from an ISR: the RMT driver's transmit path isn't
+ * ISR-safe, and calling it from the GPTimer alarm is exactly what hung
+ * the board before the engine moved onto its own task (see
+ * example_app/main/main.c). */
 void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
     ensure_rmt_configured(channel);
     if (channel >= TF_ESP32S3_MAX_CHANNELS || s_rmt_channel[channel] == NULL) {
         return;
     }
-    uint16_t clamped = (width_ticks > 32767) ? 32767 : (uint16_t)width_ticks;
-    rmt_symbol_word_t pulse = {
-        .duration0 = clamped,
-        .level0 = 1,
-        .duration1 = 1,
-        .level1 = 0,
-    };
+    if (width_ticks == 0) {
+        return;
+    }
+    if (width_ticks > TF_ESP32S3_PULSE_MAX_TICKS) {
+        ESP_LOGW("tf_hal", "pulse width %" PRIu32 "us on channel %u clamped to %uus",
+                 width_ticks, (unsigned)channel, (unsigned)TF_ESP32S3_PULSE_MAX_TICKS);
+        width_ticks = TF_ESP32S3_PULSE_MAX_TICKS;
+    }
+
+    rmt_symbol_word_t *symbols = s_rmt_symbols[channel];
+    size_t count = 0;
+    uint32_t remaining = width_ticks;
+    while (remaining > 0 && count < TF_ESP32S3_PULSE_MAX_SYMBOLS) {
+        uint16_t first = (remaining > TF_ESP32S3_RMT_MAX_TICKS) ? (uint16_t)TF_ESP32S3_RMT_MAX_TICKS
+                                                                : (uint16_t)remaining;
+        remaining -= first;
+        symbols[count].duration0 = first;
+        symbols[count].level0 = 1;
+        if (remaining > 0) {
+            uint16_t second = (remaining > TF_ESP32S3_RMT_MAX_TICKS) ? (uint16_t)TF_ESP32S3_RMT_MAX_TICKS
+                                                                    : (uint16_t)remaining;
+            remaining -= second;
+            symbols[count].duration1 = second;
+            symbols[count].level1 = 1;
+        } else {
+            /* Last symbol: a minimal LOW tail is what actually drives the
+             * output back to rest at the end of the train. */
+            symbols[count].duration1 = 1;
+            symbols[count].level1 = 0;
+        }
+        count++;
+    }
+    if (count > 0 && symbols[count - 1].level1 != 0) {
+        symbols[count - 1].duration1 = 1;
+        symbols[count - 1].level1 = 0;
+    }
+
     rmt_transmit_config_t tx_cfg = { .loop_count = 0 };
-    rmt_transmit(s_rmt_channel[channel], s_rmt_copy_encoder, &pulse, sizeof(pulse), &tx_cfg);
+    esp_err_t err = rmt_transmit(s_rmt_channel[channel], s_rmt_copy_encoder, symbols,
+                                 count * sizeof(rmt_symbol_word_t), &tx_cfg);
+    if (err != ESP_OK) {
+        /* Used to be discarded outright. A dropped pulse is a real
+         * missed shot for this project, so make it visible in the
+         * monitor rather than leaving the next investigation blind. */
+        ESP_LOGW("tf_hal", "rmt_transmit failed on channel %u: %s", (unsigned)channel, esp_err_to_name(err));
+    }
+}
+
+/* Cancel whatever is in flight and leave the output at rest. disable/
+ * enable is the driver's documented way to drop a pending transmission
+ * (there is no per-transaction cancel), and it also clears anything
+ * still queued behind it. Same non-ISR constraint as hal_pulse_output().
+ *
+ * Verified on the real board 2026-09-18 against a 3s pulse aborted at
+ * 1s: the driver accepts the sequence mid-transmission and logs nothing
+ * -- which is the part worth checking, since an invalid call against a
+ * driver state machine is exactly what crashed the GPTimer on the very
+ * first hardware run. What is NOT verified is the resulting pad LEVEL;
+ * that needs a scope (Phase 7, docs/09-strategie-test-timing.md). If it
+ * turns out not to settle LOW, this needs an explicit all-low symbol
+ * transmitted after re-enabling. */
+void hal_pulse_abort(uint16_t channel) {
+    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_rmt_channel[channel] == NULL) {
+        return; /* nothing ever pulsed on this channel -- no-op, by contract */
+    }
+    ESP_ERROR_CHECK_WITHOUT_ABORT(rmt_disable(s_rmt_channel[channel]));
+    ESP_ERROR_CHECK_WITHOUT_ABORT(rmt_enable(s_rmt_channel[channel]));
 }
 
 static void ensure_pwm_configured(uint16_t channel) {

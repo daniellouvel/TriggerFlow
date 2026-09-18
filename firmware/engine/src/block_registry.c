@@ -13,9 +13,9 @@
  * docs/06-moteur-de-blocs.md §6.3 (which category behaves as a timer-wait
  * vs an input-wait vs a plain output write).
  *
- * IF/COMPARE/AND/OR/NOT and LOOP/COUNTER were added 2026-09-16 after
+ * IF/COMPARE/LOGIC/NOT and LOOP were added 2026-09-16 after
  * three explicit decisions: LOOP repeats its body N times via a back-edge
- * then falls through; there is no general VARIABLE storage (LOOP/COUNTER
+ * then falls through; there is no general VARIABLE storage (LOOP
  * keep their own counter internally); and conditions read hardware
  * directly, with no value-carrying wire model at all.
  *
@@ -33,7 +33,7 @@
  * operand a gate needs to mean anything is not the same kind of "legal
  * dead end" as an unwired EXEC_BRANCH port (TF_NO_EDGE).
  *
- * Extended 2026-09-18: DIGITAL_OUTPUT/VALVE/LASER/SOLENOID/PWM also set
+ * Extended 2026-09-18: DIGITAL_OUTPUT/VALVE/PWM also set
  * `produces_value` now (exec_digital_output/exec_pwm), so a gate can
  * read what a *specific* one of these nodes last commanded -- "Vanne 1
  * OU Vanne 2 -> déclenche Vanne 3" needs the value of a particular VALVE
@@ -85,7 +85,7 @@ static exec_result_t exec_delay(Scheduler *s, ExecContext *ctx, const NodeIR *no
     return EXEC_WAIT_TIMER;
 }
 
-/* Generic digital output. VALVE/LASER/SOLENOID select ON/OFF via
+/* Generic digital output. VALVE selects ON/OFF via
  * out_state -- docs/03-architecture-materielle.md §3.3. Also records its
  * own commanded state as a value (2026-09-18, extending the 2026-09-17
  * value-wiring decision): "Vanne 1 OU Vanne 2 -> déclenche Vanne 3" needs
@@ -95,6 +95,22 @@ static exec_result_t exec_delay(Scheduler *s, ExecContext *ctx, const NodeIR *no
  * not a live pin read-back). */
 static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)ctx;
+    /* Impulsion mode (2026-09-18, state=="pulse"): fires once via the
+     * exact same autonomous-peripheral mechanism as exec_pulse_output
+     * below, instead of holding a level -- no new HAL primitive, no new
+     * behavior, just this one block reusing that existing one-shot
+     * path for a single execution. Deliberately does NOT call
+     * scheduler_set_node_value() here: a pulse has no stable end state
+     * to report (same reasoning that already excludes PULSE_OUTPUT/
+     * FLASH_TRIGGER/etc. from produces_value entirely) -- this node's
+     * value simply stays at its default (0) while pulsing, an accepted
+     * simplification rather than a new per-instance produces_value
+     * concept. */
+    if (node->out_pulse) {
+        hal_pulse_output(node->channel, node->duration_ticks);
+        tf_log_push(TF_LOG_PULSE, hal_now_ticks(), node->channel, node->duration_ticks);
+        return EXEC_CONTINUE;
+    }
     hal_digital_write(node->channel, node->out_state != 0);
     tf_log_push(TF_LOG_OUTPUT_WRITE, hal_now_ticks(), node->channel, node->out_state != 0);
     scheduler_set_node_value(s, ctx->node_index, node->out_state != 0 ? 1 : 0);
@@ -115,7 +131,7 @@ static exec_result_t exec_pwm(Scheduler *s, ExecContext *ctx, const NodeIR *node
     return EXEC_CONTINUE;
 }
 
-/* DIGITAL_INPUT / INPUT_EDGE / TRIGGER / SENSOR / PIEZO / PHOTOGATE:
+/* DIGITAL_INPUT / INPUT_EDGE / TRIGGER / PIEZO / PHOTOGATE:
  * every "Entrée" block in docs/06-moteur-de-blocs.md §6.3 is documented as
  * "ISR GPIO ou capture matérielle, contexte en WAITING_INPUT" -- they are
  * all the same wait-for-this-channel's-event behavior underneath. (WAIT
@@ -128,7 +144,7 @@ static exec_result_t exec_wait_input(Scheduler *s, ExecContext *ctx, const NodeI
     return EXEC_WAIT_INPUT;
 }
 
-/* FLASH_TRIGGER / PULSE_OUTPUT / STROBE / CAMERA_TRIGGER: hands the whole
+/* FLASH_TRIGGER / PULSE_OUTPUT / CAMERA_TRIGGER: hands the whole
  * pulse to an autonomous peripheral and returns immediately -- the "arm
  * and forget" pattern from hal.h and docs/06-moteur-de-blocs.md §6.2. */
 static exec_result_t exec_pulse_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
@@ -223,7 +239,7 @@ static exec_result_t exec_not(Scheduler *s, ExecContext *ctx, const NodeIR *node
     return EXEC_BRANCH;
 }
 
-/* LOOP/COUNTER: counting_gate == true means the scheduler runs this on
+/* LOOP: counting_gate == true means the scheduler runs this on
  * every arrival (upstream entry AND every back-edge return) instead of
  * barrier-joining them. out_ports are ["continue","done"]: chosen_port 0
  * (back into the loop body) while the counter is below repeat_count,
@@ -240,8 +256,9 @@ static exec_result_t exec_loop(Scheduler *s, ExecContext *ctx, const NodeIR *nod
 /* join_capable is true for every block below that can receive an
  * incoming edge (everything except START, ins == 0). Decided 2026-09-17:
  * originally only a handful of block types (END/STOP, WAIT/PHOTOGATE at
- * the time -- WAIT has since been removed, PHOTOGATE remains, LOOP/
- * COUNTER) allowed more than one incoming edge, an arbitrary subset
+ * the time -- WAIT and the STOP *block* have since been removed,
+ * PHOTOGATE remains, LOOP) allowed more than one incoming edge, an
+ * arbitrary subset
  * that contradicted docs/08-synchronisation.md §8.3's own framing of
  * joins as "first-class" -- users kept hitting blocks where converging
  * branches was silently rejected (TF_COMPILE_ILLEGAL_JOIN) for no
@@ -249,40 +266,41 @@ static exec_result_t exec_loop(Scheduler *s, ExecContext *ctx, const NodeIR *nod
  * (`in_edge_count > 1`) is entirely generic: it parks every early
  * arrival and only actually runs exec() once, on the last one, whatever
  * that block does. There is no block type for which that's wrong, so
- * every ins==1 block is join-capable now. LOOP/COUNTER keep their
- * separate counting_gate instead (every arrival runs exec(), not just
- * the last) -- a real behavioral difference, not an arbitrary one. */
+ * every ins==1 block is join-capable now. LOOP keeps its separate
+ * counting_gate instead (every arrival runs exec(), not just the last)
+ * -- a real behavioral difference, not an arbitrary one.
+ *
+ * Deliberately NOT in this table (2026-09-18): PULSE, TIMEOUT, COUNTER
+ * and the STOP *block*, removed as pure duplicates -- each was
+ * byte-for-byte the same descriptor as DELAY (x2), LOOP and END
+ * respectively, differing only in palette label. The STOP block was the
+ * worst of them: its name promised the STOP *command*'s safe-state
+ * forcing, which exec_end() has never done. Same treatment as TIMER in
+ * 2026-09-17. The STOP/RESET *command* is untouched -- see tf_commands.c. */
 /* Column order: type_name, exec, ins, outs, out_ports, join_capable,
  * counting_gate, value_ins, produces_value, join_race. value_ins: 0 = no
  * value input, 1 = exactly one required, -1 = dynamic
- * (1..TF_MAX_VALUE_INPUTS, AND/OR only). join_race: MERGE only (2026-09-18)
+ * (1..TF_MAX_VALUE_INPUTS, LOGIC only). join_race: MERGE only (2026-09-18)
  * -- first arrival runs exec(), the rest of that pass are absorbed; see
  * block.h. */
 static const BlockDescriptor REGISTRY[] = {
     { "START",           exec_start,          0, 1, { "out", NULL, NULL, NULL },             false, false, 0,  false, false },
     { "END",             exec_end,            1, 0, { NULL, NULL, NULL, NULL },               true,  false, 0,  false, false },
-    { "STOP",            exec_end,            1, 0, { NULL, NULL, NULL, NULL },               true,  false, 0,  false, false },
 
     { "DELAY",           exec_delay,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
-    { "PULSE",           exec_delay,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
-    { "TIMEOUT",         exec_delay,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
 
     { "DIGITAL_OUTPUT",  exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
     { "VALVE",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
-    { "LASER",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
-    { "SOLENOID",        exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
     { "PWM",             exec_pwm,            1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
 
     { "PHOTOGATE",       exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
     { "DIGITAL_INPUT",   exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
     { "INPUT_EDGE",      exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
     { "TRIGGER",         exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
-    { "SENSOR",          exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
     { "PIEZO",           exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
 
     { "PULSE_OUTPUT",    exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
     { "FLASH_TRIGGER",   exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
-    { "STROBE",          exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
     { "CAMERA_TRIGGER",  exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
 
     { "VARIABLE",        exec_variable,       1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
@@ -294,7 +312,6 @@ static const BlockDescriptor REGISTRY[] = {
     { "NOT",             exec_not,            1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false },
 
     { "LOOP",            exec_loop,           1, 2, { "continue", "done", NULL, NULL },      true,  true,  0,  false, false },
-    { "COUNTER",         exec_loop,           1, 2, { "continue", "done", NULL, NULL },      true,  true,  0,  false, false },
 };
 
 #define REGISTRY_COUNT (sizeof(REGISTRY) / sizeof(REGISTRY[0]))

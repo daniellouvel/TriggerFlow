@@ -9,8 +9,9 @@
 /*
  * IF/COMPARE/LOGIC/NOT (real value operands, decided 2026-09-17, unified
  * onto ordinary control-flow wiring 2026-09-18 -- see
- * tf_program_compiler.c's top comment) and LOOP/COUNTER (counting gate +
- * back-edge, decided 2026-09-16). A VARIABLE node captures the real
+ * tf_program_compiler.c's top comment) and LOOP (counting gate +
+ * back-edge, decided 2026-09-16; its COUNTER alias was removed
+ * 2026-09-18). A VARIABLE node captures the real
  * channel and feeds the condition simply by being wired into its "in" --
  * no separate value port exists anymore, the same wire is both the
  * sequence edge and the operand. LOGIC additionally needs its VARIABLE
@@ -321,26 +322,22 @@ void test_conditionals(TestResult *r) {
         TF_CHECK(r, scheduler_active_context_count(&s) == 0);
     }
 
-    /* COUNTER is the exact same mechanism (aliased to exec_loop) -- one
-     * pass proves the alias, not a full re-test of the behavior above. */
+    /* COUNTER used to be tested here as an alias of LOOP (same
+     * exec_loop, same descriptor field for field). It was removed from
+     * the catalog on 2026-09-18 as a pure duplicate, so what's worth
+     * asserting now is that it really is gone -- a program still naming
+     * it must be rejected outright rather than silently compiling into
+     * something else. Same treatment as TIMER/WAIT/AND/OR before it. */
     {
         static const char *COUNTER_JSON =
             "{\"version\":1,\"nodes\":["
             "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-            "{\"id\":2,\"type\":\"COUNTER\",\"params\":{\"count\":2}},"
-            "{\"id\":3,\"type\":\"FLASH_TRIGGER\",\"params\":{\"channel\":\"OUT 5\",\"duration\":10,\"unit\":\"us\"}},"
-            "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}}"
+            "{\"id\":2,\"type\":\"COUNTER\",\"params\":{\"count\":2}}"
             "],\"connections\":["
-            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":2,\"port\":\"continue\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":2,\"port\":\"done\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}"
             "]}";
-        NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
-        mock_hal_reset();
-        run(COUNTER_JSON, nodes, &g, &s, &start);
-        scheduler_start(&s, start);
-        TF_CHECK(r, mock_hal_pulse_count() == 2);
-        TF_CHECK(r, mock_hal_get_output(1) == true);
+        NodeIR nodes[16]; Graph g; uint16_t start;
+        tf_compile_result_t res = tf_compile_program(COUNTER_JSON, strlen(COUNTER_JSON), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_UNKNOWN_BLOCK_TYPE);
     }
 }

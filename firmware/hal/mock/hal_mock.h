@@ -37,6 +37,11 @@ void mock_hal_set_analog(uint16_t channel, uint16_t value);
 int mock_hal_pulse_count(void);
 const MockPulseEvent *mock_hal_pulse(int index);
 
+/* How many times hal_pulse_abort() was called for `channel` since the
+ * last mock_hal_reset() -- lets a test assert that STOP actually cuts a
+ * long VALVE pulse short (see Graph.channel_is_pulse). */
+int mock_hal_pulse_abort_count(uint16_t channel);
+
 /* PWM state as last set by hal_pwm_write() -- duty/freq hold whatever
  * they were last set to even after being turned off (mirrors what a real
  * MCPWM operator register would still contain, for testability). */

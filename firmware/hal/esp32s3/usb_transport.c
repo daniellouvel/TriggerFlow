@@ -20,7 +20,7 @@
 static tf_device_t *s_dev;
 static uint8_t s_rx_buf[RX_BUF_CAP];
 static size_t s_rx_len;
-static void (*s_on_dispatch)(void);
+static usb_transport_hooks_t s_hooks;
 
 /* One-shot: CONFIG_TINYUSB_CDC_TX_BUFSIZE (4096, sdkconfig.defaults)
  * comfortably exceeds RESP_FRAME_CAP, the largest response this
@@ -47,16 +47,28 @@ static void usb_write_all(const uint8_t *data, size_t len) {
 
 static void dispatch_and_reply(const uint8_t *payload, size_t payload_len) {
     char resp_json[RESP_JSON_CAP];
+    /* The lock is held only across the dispatch itself, not the USB
+     * write: framing and flushing touch nothing the engine task owns,
+     * and holding a lock the real-time engine needs while talking to a
+     * USB endpoint would be exactly the wrong trade. */
+    if (s_hooks.lock != NULL) {
+        s_hooks.lock(s_hooks.ctx);
+    }
     size_t resp_len = tf_dispatch_command(s_dev, (const char *)payload, payload_len, resp_json, sizeof(resp_json));
+    if (s_hooks.unlock != NULL) {
+        s_hooks.unlock(s_hooks.ctx);
+    }
 
     uint8_t frame[RESP_FRAME_CAP];
     size_t frame_len = tf_frame_encode(frame, sizeof(frame), TF_FRAME_JSON, (const uint8_t *)resp_json, resp_len);
-    if (frame_len == 0) {
-        return; /* response too large for the frame buffer -- dropped, not corrupted */
+    if (frame_len > 0) {
+        usb_write_all(frame, frame_len);
     }
-    usb_write_all(frame, frame_len);
-    if (s_on_dispatch != NULL) {
-        s_on_dispatch();
+    /* Even when the reply was too large to frame (dropped, not
+     * corrupted), the command itself already ran -- so the caller still
+     * has to re-arm for whatever it changed. */
+    if (s_hooks.after_dispatch != NULL) {
+        s_hooks.after_dispatch(s_hooks.ctx);
     }
 }
 
@@ -98,10 +110,14 @@ static void on_cdc_rx(int itf, cdcacm_event_t *event) {
     drain_frames();
 }
 
-void usb_transport_init(tf_device_t *dev, void (*on_dispatch)(void)) {
+void usb_transport_init(tf_device_t *dev, const usb_transport_hooks_t *hooks) {
     s_dev = dev;
     s_rx_len = 0;
-    s_on_dispatch = on_dispatch;
+    if (hooks != NULL) {
+        s_hooks = *hooks;
+    } else {
+        memset(&s_hooks, 0, sizeof(s_hooks));
+    }
 
     tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG();
     /* The component's own default pins its task to Core 1 in multicore

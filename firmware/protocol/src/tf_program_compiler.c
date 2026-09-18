@@ -139,23 +139,32 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 node.channel = (uint16_t)ch;
             }
 
+            /* Impulsion mode (2026-09-18): state=="pulse" reuses the
+             * exact one-shot mechanism PULSE_OUTPUT etc. already use
+             * (out_pulse, checked by exec_digital_output) instead of
+             * holding a level -- out_state is left at its default (0)
+             * in that case, it's simply not consulted. */
             int state_idx = tf_json_object_get(js, toks, params_idx, "state");
             if (state_idx >= 0) {
                 char state_buf[8];
                 tf_json_string(js, &toks[state_idx], state_buf, sizeof(state_buf));
-                node.out_state = (strcmp(state_buf, "on") == 0) ? 1 : 0;
+                if (strcmp(state_buf, "pulse") == 0) {
+                    node.out_pulse = true;
+                } else {
+                    node.out_state = (strcmp(state_buf, "on") == 0) ? 1 : 0;
+                }
             }
 
             /* STOP/RESET safe state (decided 2026-09-16, docs/04 §4.4):
              * only meaningful for level-holding outputs -- a momentary
-             * pulse (FLASH_TRIGGER etc.) already returns to idle on its
+             * pulse (FLASH_TRIGGER etc., and now a VALVE-family node in
+             * impulsion mode, 2026-09-18) already returns to idle on its
              * own once the autonomous peripheral finishes. Defaults to
              * "off" (de-energized) when the param is absent, matching the
              * electrical-safety convention in docs/03 §3.4. */
             bool is_pwm_output = strcmp(type_buf, "PWM") == 0;
-            bool is_level_output = strcmp(type_buf, "VALVE") == 0 || strcmp(type_buf, "LASER") == 0 ||
-                                   strcmp(type_buf, "SOLENOID") == 0 || strcmp(type_buf, "DIGITAL_OUTPUT") == 0 ||
-                                   is_pwm_output; /* PWM added 2026-09-17: a continuous carrier, not a one-shot pulse */
+            bool is_level_output = (strcmp(type_buf, "VALVE") == 0 || strcmp(type_buf, "DIGITAL_OUTPUT") == 0 ||
+                                   is_pwm_output) && !node.out_pulse; /* PWM added 2026-09-17: a continuous carrier, not a one-shot pulse */
             if (is_level_output && channel_idx >= 0) {
                 bool safe_on = false;
                 int safe_idx = tf_json_object_get(js, toks, params_idx, "safeState");
@@ -167,6 +176,21 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 out_graph->channel_has_safe_state[node.channel] = true;
                 out_graph->channel_safe_state[node.channel] = safe_on;
             }
+
+            /* Pulse-driven channels (2026-09-18): the level is held by the
+             * RMT transmission, not by a GPIO register, so STOP/RESET has
+             * to abort the transmission instead of writing a safe level --
+             * see Graph.channel_is_pulse and scheduler_stop_all(). Covers
+             * both the always-momentary family and a VALVE-family node put
+             * in impulsion mode, since a long impulsion holds a real load
+             * open for its whole width. */
+            bool is_pulse_output = strcmp(type_buf, "PULSE_OUTPUT") == 0 || strcmp(type_buf, "FLASH_TRIGGER") == 0 ||
+                                   strcmp(type_buf, "CAMERA_TRIGGER") == 0 ||
+                                   node.out_pulse;
+            if (is_pulse_output && channel_idx >= 0) {
+                out_graph->channel_is_pulse[node.channel] = true;
+            }
+
             if (is_pwm_output && channel_idx >= 0) {
                 out_graph->channel_is_pwm[node.channel] = true;
 
@@ -197,7 +221,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
             }
             bool is_digital_reader = strcmp(type_buf, "PHOTOGATE") == 0 ||
                                       strcmp(type_buf, "DIGITAL_INPUT") == 0 || strcmp(type_buf, "INPUT_EDGE") == 0 ||
-                                      strcmp(type_buf, "TRIGGER") == 0 || strcmp(type_buf, "SENSOR") == 0 ||
+                                      strcmp(type_buf, "TRIGGER") == 0 ||
                                       strcmp(type_buf, "PIEZO") == 0 ||
                                       (is_variable && strcmp(mode_buf, "capture_digital") == 0);
             bool is_analog_reader = is_variable && strcmp(mode_buf, "capture_analog") == 0;
@@ -268,7 +292,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 else return error_result(TF_COMPILE_BAD_JSON, i, "unknown LOGIC formula");
             }
 
-            /* LOOP/COUNTER's target iteration count. */
+            /* LOOP's target iteration count. */
             int count_idx = tf_json_object_get(js, toks, params_idx, "count");
             if (count_idx >= 0) {
                 node.repeat_count = (uint16_t)tf_json_number(js, &toks[count_idx]);
@@ -327,7 +351,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         }
 
         if (from_desc->outs > 1) {
-            /* Exclusive named ports (IF/COMPARE/AND/OR/NOT/LOOP/COUNTER):
+            /* Exclusive named ports (IF/COMPARE/LOGIC/NOT/LOOP):
              * each port is its own out_edges slot, chosen at runtime by
              * exec() via EXEC_BRANCH -- never fan-out. A second wire on
              * the same port would be ambiguous (which one fires?), so

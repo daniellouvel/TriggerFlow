@@ -24,7 +24,7 @@
  * normalized to this unit at compile time (docs/05-format-programme.md §5.4). */
 uint32_t hal_now_ticks(void);
 
-/* Generic digital output. VALVE/LASER/SOLENOID and friends are software
+/* Generic digital output. VALVE and friends are software
  * abstractions over this single call, never a separate hardware path
  * (docs/03-architecture-materielle.md §3.3). */
 void hal_digital_write(uint16_t channel, bool level);
@@ -49,6 +49,16 @@ uint16_t hal_analog_read(uint16_t channel);
  * why a block using it returns EXEC_CONTINUE, not EXEC_WAIT_TIMER: from the
  * scheduler's point of view the action is already done once armed. */
 void hal_pulse_output(uint16_t channel, uint32_t width_ticks);
+
+/* Cancels a pulse still in flight on `channel` and leaves the output at
+ * rest (2026-09-18). Only meaningful since pulses became able to last
+ * seconds rather than microseconds: a VALVE in "pulse" mode holds a real
+ * load open for its whole width, so STOP/RESET must be able to cut it
+ * short -- see scheduler_stop_all() and Graph.channel_is_pulse. Calling
+ * this on a channel with nothing in flight is a no-op, which is why
+ * momentary blocks (FLASH_TRIGGER etc.) can go through the same path
+ * without a special case. */
+void hal_pulse_abort(uint16_t channel);
 
 /* Continuous PWM carrier (MCPWM on ESP32-S3, docs/07-timing-esp32s3.md
  * §7.4) -- unlike hal_pulse_output(), this is not a one-shot: the signal
