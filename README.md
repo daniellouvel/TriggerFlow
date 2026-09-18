@@ -29,7 +29,8 @@ Principe : on programme un graphe de blocs sur PC (type éditeur de flux), on le
 
 ## Référence (post-implémentation)
 
-- [docs/11-reference-blocs.md](docs/11-reference-blocs.md) — ce que fait réellement chaque bloc du catalogue (pas seulement ce que son nom suggère), écrit et vérifié contre le code le 2026-09-17 : familles de blocs strictement identiques, distinction entre le bloc STOP et la commande STOP, champs actuellement sans effet (Mode, Front), limites réelles (canaux/nœuds/branches).
+- [docs/11-reference-blocs.md](docs/11-reference-blocs.md) — ce que fait réellement chaque bloc du catalogue (pas seulement ce que son nom suggère), écrit et vérifié contre le code le 2026-09-17 : familles de blocs strictement identiques, blocs retirés parce que redondants, limites réelles (canaux/nœuds/branches).
+- [docs/12-procedure-test-manuel.md](docs/12-procedure-test-manuel.md) — procédure à suivre au banc pour passer les 21 blocs en revue sur la carte de développement, avec des LED et des boutons câblés à la main : correspondance canal → broche (le principal piège), sécurité électrique, limites à ne pas confondre avec un bug.
 
 ## Maquette de l'éditeur (aperçu visuel)
 
