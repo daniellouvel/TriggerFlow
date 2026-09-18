@@ -10,7 +10,9 @@ Ce document est fait pour être suivi au banc, dans l'ordre. Chaque test dit quo
 
 **Elle prouve** : que chaque type de bloc s'exécute réellement sur le matériel, dans le bon ordre, et agit sur la bonne broche.
 
-**Elle ne prouve rien sur la précision temporelle.** Un œil humain et une LED ne mesurent rien en dessous de ~50 ms. Toutes les mesures de timing réelles appartiennent à la Phase 7, à l'oscilloscope ([09-strategie-test-timing.md](09-strategie-test-timing.md)). Si un test ci-dessous dit « 500 ms », c'est une durée choisie pour être *visible*, pas une tolérance vérifiée.
+**Elle ne prouve rien sur la précision temporelle.** Un œil humain et une LED ne mesurent rien en dessous de ~50 ms. Toutes les mesures de timing réelles appartiennent à la Phase 7, à l'oscilloscope ([09-strategie-test-timing.md](09-strategie-test-timing.md)).
+
+> ⚠️ **Les durées des tests ci-dessous (300 ms, 2 s, 4 s…) sont choisies pour être *visibles à l'œil*, pas parce que le moteur serait lent.** Les blocs eux-mêmes coûtent des microsecondes : mesuré sur la carte le 2026-09-18 via les horodatages internes, enchaîner un bloc au suivant prend **~7 µs**, une Convergence ajoute **~41 µs**, et un délai de 300 ms s'exécute en 300 036–300 041 µs (soit **+38 µs** au nominal, 5 µs de dispersion sur 5 passages). Si un test dit « la LED s'allume après ~4 s », c'est parce que le graphe contient un bloc Délai de 4 s — retire-le et ce sera instantané. Ces chiffres sont des mesures **internes** (l'instant où le moteur exécute chaque bloc) ; la sortie électrique réelle à la broche reste à mesurer à l'oscilloscope.
 
 **Elle ne teste pas la carte définitive.** Le brochage de [03-architecture-materielle.md](03-architecture-materielle.md) §3.6 (driver MOSFET, opto-isolation, expandeur I2C) n'existe pas encore. La carte de développement expose 8 GPIO nus — voir §12.4, c'est le principal piège.
 
@@ -128,7 +130,7 @@ Ensuite, dans l'éditeur :
 | 6 | **Comparer** | Potentiomètre sur GPIO4. Départ → Variable (Capturer entrée analogique, `Analogique 1`) → Comparer (`>`, Seuil 2000) —`true`→ Sortie numérique (Activé) | Potentiomètre à fond → LED allumée. Au minimum → éteinte. Cherche le point de bascule en tournant doucement. |
 | 7 | **Logique** (ET puis OU) | Départ → (branche A) Vanne 1 (Activé) ; (branche B) Vanne 2 (**Désactivé**) ; les deux → Logique → Sortie numérique (Activé) | Formule = **ET** → LED de sortie éteinte. Bascule sur **OU**, renvoie → allumée. ⚠️ Mets bien une vanne à Activé et l'autre à **Désactivé** : avec les deux à Activé, ET et OU donnent le même résultat et le test ne prouve rien. |
 | 8 | **Non** | Départ → Variable (Constante, 0) → Non —`true`→ Vanne (Activé) | LED allumée (car NON(0) = vrai). Passe la constante à 1 : éteinte. |
-| 9 | **Convergence** | Départ → (branche A) Délai 500 ms ; (branche B) Délai 4 s ; les deux → Convergence → Vanne (Activé) → Fin | La LED s'allume après **~0,5 s**, pas 4 s. C'est toute la différence avec une jonction ordinaire, qui attendrait les deux. |
+| 9 | **Convergence** | Départ → (branche A) Délai 500 ms ; (branche B) Délai 4 s ; les deux → Convergence → Vanne (Activé) → Fin | La LED s'allume après **~0,5 s**, pas 4 s. C'est toute la différence avec une jonction ordinaire, qui attendrait les deux. (Les 0,5 s et 4 s sont les deux blocs Délai du graphe ; la Convergence elle-même coûte ~41 µs.) |
 | 10 | Jonction ordinaire (comparaison) | Le même graphe mais Convergence remplacée par la Vanne directement (les deux branches arrivent sur la Vanne) | La LED s'allume après **~4 s**. À faire juste après le test 9 : c'est la comparaison qui rend la sémantique évidente. |
 
 ### Entrée

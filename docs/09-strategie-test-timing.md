@@ -16,7 +16,7 @@ Conformément à la demande (§13), le firmware doit exposer un mode de test gé
 - impulsion unique de largeur configurable (pour valider spécifiquement le cas FLASH 100 µs de l'exemple gouttes d'eau) ;
 - train d'impulsions à intervalle configurable (pour mesurer le jitter d'une temporisation répétée, ex. DELAY).
 
-Ce mode doit être implémenté **au-dessus des mêmes blocs/HAL que l'exécution normale** (mêmes exécuteurs `PULSE OUTPUT`/`TIMER` que ceux utilisés par un programme utilisateur), afin que la mesure caractérise le chemin réel et non un firmware de test séparé qui donnerait des résultats non représentatifs.
+Ce mode doit être implémenté **au-dessus des mêmes blocs/HAL que l'exécution normale** (mêmes exécuteurs `PULSE_OUTPUT`/`DELAY` que ceux utilisés par un programme utilisateur -- `TIMER` a été retiré du catalogue le 2026-09-17 comme doublon de `DELAY`), afin que la mesure caractérise le chemin réel et non un firmware de test séparé qui donnerait des résultats non représentatifs.
 
 ## 9.3 Catégories de mesure et méthode
 
@@ -38,6 +38,8 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 
 ## 9.4 Gabarit de résultats (à remplir en Phase 7)
 
+**Mesures internes du 2026-09-18 (ESP32-S3, vraie cible)** : les trois dernières lignes du tableau viennent des horodatages `TF_LOG_NODE_EXEC` du firmware lui-même (compteur GPTimer, 1 tick = 1 µs), relevés après la bascule du moteur sur sa tâche Core 1. Elles bornent la **contribution logicielle** et rien d'autre : elles disent quand le moteur a *décidé* d'exécuter un bloc, pas quand la broche a réellement changé d'état. La colonne "Instrument" est donc vide à dessein, et ces lignes ne closent aucune exigence de Phase 7 -- elles servent surtout à écarter l'hypothèse "le moteur est lent" sans avoir à sortir un oscilloscope. Le script de relevé n'est pas versionné (usage ponctuel) ; il reproduit trois programmes triviaux et lit `GET_LOG`.
+
 **Première ligne réelle (2026-09-17), à titre indicatif seulement** : mesurée sur un **ESP32-C3** (carte de développement disponible en attendant l'ESP32-S3 du projet), pas la cible finale, et via `esp_rom_delay_us` (attente logicielle bornée par `hal_now_ticks()`/`esp_timer`), pas une alarme matérielle GPTimer arrimée à une IRQ. Elle prouve que le moteur `engine/`+`protocol/` (aucune modification) s'exécute correctement sur du vrai silicium et donne un premier ordre de grandeur, mais **ne remplace pas** la vraie campagne de Phase 7 sur ESP32-S3 avec instrument externe (colonne "Instrument" volontairement vide ici : mesuré en interne par le firmware lui-même, pas à l'oscilloscope). Voir [firmware/hal/esp32c3_poc/](../firmware/hal/esp32c3_poc/) pour le code exact.
 
 | Bloc / périphérique testé | Conditions | Instrument | N | Min | Max | Moyenne | Écart-type | Résultat |
@@ -50,7 +52,9 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 | GPIO standard vs GPIO dédié (latence front→réaction) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | Impulsion longue 1 s (train de symboles RMT, ajoutée 2026-09-18) | Largeur électrique réelle en sortie, pas la valeur journalisée | Oscilloscope obligatoire | — | — | — | — | — | **TBD** |
 | Niveau de la broche après `hal_pulse_abort()` (STOP en cours d'impulsion) | Vérifier que la sortie retombe bien au repos | Oscilloscope obligatoire | — | — | — | — | — | **TBD** |
-| Latence d'avancement du moteur depuis la tâche Core 1 (au lieu de l'ISR, bascule 2026-09-18) | Écart entre l'échéance armée et l'exécution effective du bloc suivant | *(à compléter)* | — | — | — | — | — | **TBD** |
+| Latence d'avancement du moteur depuis la tâche Core 1 (au lieu de l'ISR, bascule 2026-09-18) | Écart entre l'échéance armée et l'exécution effective du bloc suivant | Aucun (auto-mesuré par le firmware via les horodatages `node_exec`) | 5 | +36 µs | +41 µs | +39 µs | ~2 µs | **Indicatif — mesure interne, pas à l'oscilloscope** |
+| Enchaînement d'un bloc au suivant (aucun délai) | Chaîne de 10 sorties consécutives, mêmes conditions | Aucun (idem) | 10 | 6 µs | 45 µs* | 7 µs (médiane) | — | **Indicatif — \*les 2 premiers écarts (23/45 µs) couvrent la configuration paresseuse du GPIO au premier usage** |
+| Surcoût d'une Convergence (MERGE) | Branche gagnante sans délai contre branche à 200 ms | Aucun (idem) | 1 | — | — | 41 µs | — | **Indicatif — mesure interne** |
 
 ## 9.5 Critère de sortie de Phase 7
 
