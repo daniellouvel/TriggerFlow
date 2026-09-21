@@ -52,7 +52,7 @@ Aucun CMake/ESP-IDF nécessaire pour cette étape — un simple `gcc` hôte suff
 firmware/tests/run.sh
 ```
 
-(254 vérifications actuellement, sur 14 fichiers de test — moteur, tokenizer JSON, trames binaires, compilateur programme (dont la direction de front par canal et la formule libre de Logique), dispatch de commandes, blocs conditionnels/boucle, état sûr au STOP, PAUSE/RESUME, GET_INPUTS/SET_OUTPUT/DOWNLOAD_PROGRAM/GET_LOG, PWM, VARIABLE, MERGE, impulsion VALVE.)
+(255 vérifications actuellement, sur 14 fichiers de test — moteur, tokenizer JSON, trames binaires, compilateur programme (dont la direction de front par canal et la formule libre de Logique), dispatch de commandes, blocs conditionnels/boucle, état sûr au STOP, PAUSE/RESUME, GET_INPUTS/SET_OUTPUT/DOWNLOAD_PROGRAM/GET_LOG, PWM, VARIABLE, MERGE, impulsion VALVE.)
 
 ## Valider un programme avant envoi (sans matériel)
 

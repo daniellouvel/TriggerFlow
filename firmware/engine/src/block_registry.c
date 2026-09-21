@@ -174,18 +174,6 @@ static exec_result_t exec_variable(Scheduler *s, ExecContext *ctx, const NodeIR 
     return EXEC_CONTINUE;
 }
 
-/* IF: branches on its single wired value input. out_ports are
- * ["true","false"] -- chosen_port 0 when the value is nonzero. Also
- * records its own 0/1 result (same value it was fed, but as its own
- * node's slot) so it can feed another gate. */
-static exec_result_t exec_if(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    int32_t value = scheduler_get_node_value(s, node->value_sources[0]);
-    bool result = value != 0;
-    scheduler_set_node_value(s, ctx->node_index, result ? 1 : 0);
-    ctx->chosen_port = result ? 0 : 1;
-    return EXEC_BRANCH;
-}
-
 /* COMPARE: compares its single wired value input against a literal
  * threshold with the chosen operator (0..5 for ==,!=,<,>,<=,>=); also
  * records its own 0/1 result so it can feed another gate. */
@@ -335,7 +323,14 @@ static const BlockDescriptor REGISTRY[] = {
     { "VARIABLE",        exec_variable,       1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
     { "MERGE",           exec_merge,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, true , { NULL, NULL, NULL, NULL } },
 
-    { "IF",              exec_if,             1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false, { NULL, NULL, NULL, NULL } },
+    /* IF removed 2026-09-21: pure duplicate of LOGIC with a
+     * single-variable formula "a" (exec_if read value_sources[0],
+     * branched nonzero/zero, recorded its own 0/1 -- byte-for-byte what
+     * exec_logic now does for RPN [VAR_A]). No field, no channel pool of
+     * its own -- the redundancy test from the 2026-09-18 SOLENOID/LASER/
+     * STROBE/SENSOR removal applies identically here. Old programs
+     * naming "IF" are rejected (TF_COMPILE_UNKNOWN_BLOCK_TYPE), same
+     * tolerance as every other removed block. */
     { "COMPARE",         exec_compare,        1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false, { NULL, NULL, NULL, NULL } },
     /* value_port_names (2026-09-21): named a/b/c/d, not positional --
      * see exec_logic and tf_program_compiler.c's parse_formula. */

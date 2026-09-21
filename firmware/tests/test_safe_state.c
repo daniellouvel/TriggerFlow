@@ -47,18 +47,20 @@ void test_safe_state(TestResult *r) {
     TF_CHECK(r, mock_hal_get_output(1) == true);  /* forced to its configured safe state */
     TF_CHECK(r, scheduler_active_context_count(&s) == 0);
 
-    /* A channel that's never an output (e.g. one only read by IF/COMPARE)
-     * has no declared safe state and must be left alone. */
+    /* A channel that's never an output (e.g. one only read by LOGIC/COMPARE)
+     * has no declared safe state and must be left alone. (LOGIC here was
+     * IF until its removal 2026-09-21 -- see docs/11-reference-blocs.md
+     * §11.2.) */
     static const char *JSON_INPUT_ONLY =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
         "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 1\"}},"
-        "{\"id\":3,\"type\":\"IF\",\"params\":{}},"
+        "{\"id\":3,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a\"}},"
         "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
         "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"a\"}},"
         "{\"from\":{\"node\":3,\"port\":\"true\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
         "{\"from\":{\"node\":3,\"port\":\"false\"},\"to\":{\"node\":5,\"port\":\"in\"}}"
         "]}";

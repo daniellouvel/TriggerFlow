@@ -33,16 +33,22 @@ static void run(const char *json, NodeIR *nodes, Graph *g, Scheduler *s, uint16_
 void test_conditionals(TestResult *r) {
     printf("test_conditionals\n");
 
+    /* IF removed 2026-09-21 -- pure duplicate of LOGIC with a
+     * single-variable formula "a" (see exec_if vs exec_logic,
+     * block_registry.c, byte-for-byte identical outcome). Kept as a
+     * LOGIC-formula test rather than dropped, since branching on exactly
+     * one wired value is still a real, common case -- just no longer a
+     * separate block type. */
     static const char *IF_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
         "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 1\"}},"
-        "{\"id\":3,\"type\":\"IF\",\"params\":{}},"
+        "{\"id\":3,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a\"}},"
         "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
         "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"a\"}},"
         "{\"from\":{\"node\":3,\"port\":\"true\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
         "{\"from\":{\"node\":3,\"port\":\"false\"},\"to\":{\"node\":5,\"port\":\"in\"}}"
         "]}";
@@ -387,32 +393,36 @@ void test_conditionals(TestResult *r) {
         TF_CHECK(r, mock_hal_get_output(1) == true);
     }
 
-    /* Cascading gates (2026-09-17): VARIABLE(constant=1) -> NOT -> IF,
+    /* Cascading gates (2026-09-17): VARIABLE(constant=1) -> NOT -> LOGIC,
      * proving produces_value chains end-to-end -- NOT reads a VARIABLE's
-     * value and IF reads NOT's own result, not a channel. */
+     * value and LOGIC reads NOT's own result, not a channel. (Was ->IF
+     * until IF's removal 2026-09-21 -- LOGIC(formula:"a") is the exact
+     * same check, just via a named port instead of the old anonymous
+     * "in".) */
     static const char *CASCADE_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
         "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
         "{\"id\":3,\"type\":\"NOT\",\"params\":{}},"
-        "{\"id\":4,\"type\":\"IF\",\"params\":{}},"
+        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a\"}},"
         "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
         "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
         "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":3,\"port\":\"false\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"false\"},\"to\":{\"node\":4,\"port\":\"a\"}},"
         "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
         "{\"from\":{\"node\":4,\"port\":\"false\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
         "]}";
     {
-        /* VARIABLE=1 -> NOT(1)=false (chosen_port 1, "false") -> IF reads
-         * NOT's *value* (0), not a fresh read of the channel -- the single
-         * "false" wire into IF is both the control-flow path taken AND
-         * the source of IF's operand (unified wire model, 2026-09-18). IF
-         * then takes its own false branch (OUT 2). NOT's unused "true"
-         * port stays unwired -- a legitimate dead end, same as any other
-         * EXEC_BRANCH port nothing connects to. */
+        /* VARIABLE=1 -> NOT(1)=false (chosen_port 1, "false") -> LOGIC
+         * reads NOT's *value* (0), not a fresh read of the channel -- the
+         * single "false" wire into LOGIC's port "a" is both the
+         * control-flow path taken AND the source of its operand (unified
+         * wire model, 2026-09-18). LOGIC then takes its own false branch
+         * (OUT 2). NOT's unused "true" port stays unwired -- a legitimate
+         * dead end, same as any other EXEC_BRANCH port nothing connects
+         * to. */
         NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
         mock_hal_reset();
         run(CASCADE_JSON, nodes, &g, &s, &start);
@@ -463,6 +473,22 @@ void test_conditionals(TestResult *r) {
             "]}";
         NodeIR nodes[16]; Graph g; uint16_t start;
         tf_compile_result_t res = tf_compile_program(COUNTER_JSON, strlen(COUNTER_JSON), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_UNKNOWN_BLOCK_TYPE);
+    }
+
+    /* IF removed 2026-09-21: pure duplicate of LOGIC with a
+     * single-variable formula "a" (see block_registry.c). Same treatment
+     * as COUNTER above -- a program still naming it must be rejected. */
+    {
+        static const char *IF_REJECTED_JSON =
+            "{\"version\":1,\"nodes\":["
+            "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"IF\",\"params\":{}}"
+            "],\"connections\":["
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}"
+            "]}";
+        NodeIR nodes[16]; Graph g; uint16_t start;
+        tf_compile_result_t res = tf_compile_program(IF_REJECTED_JSON, strlen(IF_REJECTED_JSON), nodes, 16, &g, &start);
         TF_CHECK(r, res.status == TF_COMPILE_UNKNOWN_BLOCK_TYPE);
     }
 }

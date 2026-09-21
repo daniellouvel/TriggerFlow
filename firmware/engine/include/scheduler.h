@@ -43,7 +43,7 @@
 #define TF_RPN_NOT   6
 
 /* Sentinel for "this output port was never wired" -- distinguishes an
- * intentionally-unconnected branch (e.g. IF's "false" left unwired) from
+ * intentionally-unconnected branch (e.g. LOGIC's "false" left unwired) from
  * a legitimate edge to compiled node index 0. Only meaningful for
  * EXEC_BRANCH; fan-out nodes (EXEC_CONTINUE) use out_edge_count instead
  * and never read past it. */

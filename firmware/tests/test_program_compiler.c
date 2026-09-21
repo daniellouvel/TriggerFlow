@@ -190,10 +190,12 @@ void test_program_compiler(TestResult *r) {
 
     {
         /* Value wiring (2026-09-17, unified onto ordinary "in" wiring
-         * 2026-09-18): IF requires exactly one wired operand -- leaving
-         * "in" completely unwired is a hard compile error, unlike an
-         * unwired EXEC_BRANCH port (a legitimate dead end). No edge into
-         * IF at all (not even from START) is the only way left to get
+         * 2026-09-18): LOGIC requires at least one wired operand -- (was
+         * IF, requiring exactly one, until IF's removal 2026-09-21; same
+         * TF_COMPILE_VALUE_INPUT_COUNT_MISMATCH either way) leaving every
+         * named port unwired is a hard compile error, unlike an unwired
+         * EXEC_BRANCH port (a legitimate dead end). No edge into LOGIC at
+         * all (not even from START) is the only way left to get
          * value_source_count == 0 -- any wired source is now also
          * checked against produces_value, so a bad-but-present source
          * would hit TF_COMPILE_UNKNOWN_VALUE_SOURCE instead (covered by
@@ -202,7 +204,7 @@ void test_program_compiler(TestResult *r) {
             "{\"version\":1,"
             "\"nodes\":["
             "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-            "{\"id\":2,\"type\":\"IF\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a\"}},"
             "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}}"
             "],"
             "\"connections\":["
@@ -249,11 +251,11 @@ void test_program_compiler(TestResult *r) {
             "\"nodes\":["
             "{\"id\":1,\"type\":\"START\",\"params\":{}},"
             "{\"id\":2,\"type\":\"MERGE\",\"params\":{}},"
-            "{\"id\":3,\"type\":\"IF\",\"params\":{}}"
+            "{\"id\":3,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a\"}}"
             "],"
             "\"connections\":["
             "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}}"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"a\"}}"
             "]}";
         tf_compile_result_t res = tf_compile_program(bad_value_source, strlen(bad_value_source), nodes, 16, &g, &start);
         TF_CHECK(r, res.status == TF_COMPILE_UNKNOWN_VALUE_SOURCE);
@@ -305,10 +307,10 @@ void test_program_compiler(TestResult *r) {
             "\"nodes\":["
             "{\"id\":1,\"type\":\"START\",\"params\":{}},"
             "{\"id\":2,\"type\":\"INPUT\",\"params\":{\"type\":\"photogate\",\"channel\":\"Photogate 1\",\"front\":\"falling\"}},"
-            "{\"id\":3,\"type\":\"IF\",\"params\":{}}"
+            "{\"id\":3,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a\"}}"
             "],"
             "\"connections\":["
-            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}}"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"a\"}}"
             "]}";
         tf_compile_result_t res = tf_compile_program(input_block, strlen(input_block), nodes, 16, &g, &start);
         TF_CHECK(r, res.status == TF_COMPILE_OK);

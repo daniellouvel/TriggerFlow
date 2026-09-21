@@ -185,7 +185,6 @@ export const BLOCKS: BlockDescriptor[] = [
     { ...channel(), showIf: (p) => p.mode === "capture_digital" || p.mode === "capture_analog" },
     { key: "value", labelKey: "field.value", kind: "number", showIf: (p) => p.mode === "constant" },
   ] },
-  { typeName: "IF", category: "control", labelKey: "block.IF", ins: 1, outs: 2, outPorts: ["true", "false"], joinCapable: true, valueIns: 1, valueOut: true, defaultParams: {}, fields: [] },
   { typeName: "COMPARE", category: "control", labelKey: "block.COMPARE", ins: 1, outs: 2, outPorts: ["true", "false"], joinCapable: true, valueIns: 1, valueOut: true, defaultParams: { operator: "gt", threshold: 500 }, fields: [{ key: "operator", labelKey: "field.operator", kind: "select", options: COMPARE_OPERATORS }, { key: "threshold", labelKey: "field.threshold", kind: "number" }] },
   /* Formule libre (2026-09-21, remplace le sélecteur ET/OU) : variables
    * a-d, "." = ET, "+" = OU, "!" = NON, parenthèses, précédence

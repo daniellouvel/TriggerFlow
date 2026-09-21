@@ -17,7 +17,6 @@ export const fr: Record<string, string> = {
   "block.END": "Fin",
   "block.LOOP": "Boucle",
   "block.VARIABLE": "Variable",
-  "block.IF": "Si",
   "block.COMPARE": "Comparer",
   "block.LOGIC": "Logique",
   "block.NOT": "Non",

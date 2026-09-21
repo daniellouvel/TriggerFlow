@@ -410,14 +410,18 @@ def test_variable_and_value_wiring(ser):
             {"id": 1, "type": "START", "params": {}},
             {"id": 2, "type": "VARIABLE", "params": {"mode": "constant", "value": 1}},
             {"id": 3, "type": "NOT", "params": {}},
-            {"id": 4, "type": "IF", "params": {}},
+            # IF removed 2026-09-21 (pure duplicate of LOGIC with a
+            # single-variable formula "a" -- see docs/11-reference-blocs.md
+            # §11.2). LOGIC's value input is a NAMED port here (not the
+            # old anonymous "in"), so the wire below targets port "a".
+            {"id": 4, "type": "LOGIC", "params": {"formula": "a"}},
             {"id": 5, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "on"}},
             {"id": 6, "type": "VALVE", "params": {"channel": "Vanne 2", "state": "on"}},
         ],
         "connections": [
             {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
             {"from": {"node": 2, "port": "out"}, "to": {"node": 3, "port": "in"}},
-            {"from": {"node": 3, "port": "false"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 3, "port": "false"}, "to": {"node": 4, "port": "a"}},
             {"from": {"node": 4, "port": "true"}, "to": {"node": 5, "port": "in"}},
             {"from": {"node": 4, "port": "false"}, "to": {"node": 6, "port": "in"}},
         ],
@@ -461,15 +465,18 @@ def test_variable_and_value_wiring(ser):
     assert ("Vanne 3", 1) in outs, outs  # Vanne1(1) OU Vanne2(0) -> true
 
     # Unwired value input must be rejected outright, not silently
-    # default to 0 -- IF has zero incoming edges at all (not even from
+    # default to 0 -- LOGIC has zero incoming edges at all (not even from
     # START), the only way to get value_source_count == 0 under the
     # unified wire model (any wired-but-bad source hits
     # TF_COMPILE_UNKNOWN_VALUE_SOURCE instead, at the source's index).
+    # Was an IF node until IF's removal 2026-09-21 (see cascade_program
+    # above) -- same "at least one wired value input" check applies to
+    # LOGIC's dynamic arity.
     bad_program = {
         "version": 1, "name": "t_variable_unwired",
         "nodes": [
             {"id": 1, "type": "START", "params": {}},
-            {"id": 2, "type": "IF", "params": {}},
+            {"id": 2, "type": "LOGIC", "params": {"formula": "a"}},
             {"id": 3, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "on"}},
         ],
         "connections": [
