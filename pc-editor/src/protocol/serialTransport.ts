@@ -11,7 +11,12 @@ import { decodeFrame } from "./framing";
  * One request in flight assumes one response back before the next
  * request -- true for every command in docs/04 §4.4 (all synchronous
  * request/response), so a simple FIFO queue of pending promises is
- * enough; there is no need for request IDs yet.
+ * enough; there is no need for request IDs yet. That assumption is
+ * actively enforced, not just hoped for -- sendFrame() serializes every
+ * call through `writeChain` (2026-09-21) so two callers polling at once
+ * (App.tsx's GET_STATUS/GET_LOG, IoMonitorPanel's GET_INPUTS/SET_OUTPUT)
+ * can never have more than one request genuinely in flight; see
+ * sendFrame's own doc comment for the desync bug that motivated this.
  */
 
 type PendingReply = {
@@ -30,6 +35,9 @@ export class SerialTransport {
   private buffer = new Uint8Array(0);
   private pending: PendingReply[] = [];
   private readLoopPromise: Promise<void> | null = null;
+  /** Serializes sendFrame() calls (2026-09-21 fix -- see its doc comment):
+   * each call chains onto this instead of writing immediately. */
+  private writeChain: Promise<unknown> = Promise.resolve();
 
   get connected(): boolean {
     return this.port !== null;
@@ -83,8 +91,37 @@ export class SerialTransport {
    * `timeoutMs` if nothing does -- without this, a device that never
    * replies (no firmware on the other end, a wrong/silent port) hangs
    * this call forever, with no way for the caller to recover short of
-   * reloading the page. */
+   * reloading the page.
+   *
+   * Serialized via `writeChain` (2026-09-21): `pending` is matched
+   * strictly FIFO with no request ID on the wire (see the class doc
+   * comment's "one request in flight" assumption), which App.tsx's own
+   * polling broke -- GET_STATUS (poll()) and GET_LOG (pollLog()) both
+   * fire every second, uncoordinated, and IoMonitorPanel/PropertiesPanel
+   * can add a third caller (GET_INPUTS/SET_OUTPUT) on top. With two+
+   * requests genuinely in flight, one single dropped/garbled/late reply
+   * (the timeout path below removes its entry via splice, not shift)
+   * permanently shifts every later reply onto the wrong promise -- e.g.
+   * GET_STATUS's poll() would keep resolving with GET_LOG's `{events:
+   * [...]}` shape forever after, silently failing its `typeof reply.state
+   * === "string"` check every tick, which reads exactly like "the engine
+   * never reaches IDLE" from the UI even once the real device already
+   * has. Chaining every call onto the previous one's settlement (not just
+   * its write) restores the "one in flight" invariant the FIFO actually
+   * needs, regardless of how many independent pollers call this. */
   sendFrame(frame: Uint8Array, timeoutMs = 3000): Promise<{ ok: boolean; [key: string]: unknown }> {
+    if (!this.writer) {
+      return Promise.reject(new Error("Non connecté."));
+    }
+    const attempt = this.writeChain.then(
+      () => this.sendFrameNow(frame, timeoutMs),
+      () => this.sendFrameNow(frame, timeoutMs),
+    );
+    this.writeChain = attempt.catch(() => undefined);
+    return attempt;
+  }
+
+  private sendFrameNow(frame: Uint8Array, timeoutMs: number): Promise<{ ok: boolean; [key: string]: unknown }> {
     if (!this.writer) {
       return Promise.reject(new Error("Non connecté."));
     }
