@@ -54,6 +54,14 @@ firmware/tests/run.sh
 
 (185 vérifications actuellement, sur 11 fichiers de test — moteur, tokenizer JSON, trames binaires, compilateur programme (dont la direction de front par canal), dispatch de commandes, blocs conditionnels/boucle, état sûr au STOP, PAUSE/RESUME, GET_INPUTS/SET_OUTPUT/DOWNLOAD_PROGRAM/GET_LOG, PWM.)
 
+## Valider un programme avant envoi (sans matériel)
+
+```bash
+firmware/tools/validate.sh mon_programme.json   # ou "-" pour lire depuis stdin
+```
+
+Fait tourner le JSON exporté par l'éditeur à travers le vrai `tf_compile_program()` (`protocol/src/tf_program_compiler.c`, le même code que celui embarqué sur l'ESP32-S3) et rapporte si `UPLOAD_PROGRAM` l'accepterait — type de bloc inconnu, jointure illégale, port mal câblé, etc. N'exécute et ne planifie rien : ce n'est pas la simulation logicielle du contrôleur que CLAUDE.md exclut (voir son entrée "No software simulation of the controller"), juste l'étape de compilation que le firmware fait de toute façon avant de toucher à l'ordonnanceur (docs/05 §5.4/§5.5).
+
 ## Ce qui est couvert
 
 - `engine/scheduler.c` : contextes d'exécution (`ExecContext`), sémantique fan-out (une branche originale + une branche créée par appel de pool par sortie supplémentaire), sémantique de jonction fan-in (`in_edge_count > 1`, ne laisse passer que la dernière arrivée — [docs/08-synchronisation.md](../docs/08-synchronisation.md) §8.3), le principe "armer et laisser faire le matériel" (`EXEC_WAIT_TIMER`/`EXEC_WAIT_INPUT` vs `EXEC_CONTINUE`), le branchement exclusif `EXEC_BRANCH` (IF/COMPARE/AND/OR/NOT/LOOP/COUNTER, décidé le 2026-09-16 : un port choisi, jamais de fan-out vers les autres) et les portes à compteur (`counting_gate`, LOOP/COUNTER : `in_edge_count > 1` sans barrière, chaque arrivée incrémente un compteur par nœud).
