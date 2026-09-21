@@ -244,8 +244,14 @@ export const BLOCKS: BlockDescriptor[] = [
 
   // ---- Spécialisé ----
   { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Vanne 1", state: "on", safeState: "off", duration: 100, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
-  { typeName: "FLASH_TRIGGER", category: "special", labelKey: "block.FLASH_TRIGGER", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Flash 1", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
-  { typeName: "CAMERA_TRIGGER", category: "special", labelKey: "block.CAMERA_TRIGGER", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Caméra 1", duration: 5, unit: "ms" }, fields: [channel(), duration("duration", "field.duration")] },
+  /* Mêmes réglages que Vanne (2026-09-21, demande explicite) : champ État
+   * on/off/Impulsion au lieu d'être toujours en impulsion fixe -- même
+   * exécuteur firmware que Vanne/Sortie numérique (`exec_digital_output`)
+   * désormais, plus `exec_pulse_output`. `state` par défaut à "pulse"
+   * pour ne rien changer au comportement des programmes existants (avant
+   * ce changement, ces deux blocs étaient *toujours* en impulsion). */
+  { typeName: "FLASH_TRIGGER", category: "special", labelKey: "block.FLASH_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Flash 1", state: "pulse", safeState: "off", duration: 100, unit: "us" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
+  { typeName: "CAMERA_TRIGGER", category: "special", labelKey: "block.CAMERA_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Caméra 1", state: "pulse", safeState: "off", duration: 5, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
 ];
 
 export const BLOCK_BY_TYPE: Record<string, BlockDescriptor> = Object.fromEntries(

@@ -43,7 +43,12 @@ static void build_graph(Graph *g) {
                           .duration_ticks = 8250,
                           .out_edges = {6}, .out_edge_count = 1 };
     nodes[6] = (NodeIR){ .descriptor = block_registry_find("FLASH_TRIGGER"),
-                          .channel = CH_FLASH, .duration_ticks = 100,
+                          .channel = CH_FLASH, .duration_ticks = 100, .out_pulse = true,
+                          /* out_pulse (2026-09-21): FLASH_TRIGGER gained on/off/pulse
+                           * settings today (same as VALVE) -- a hand-built NodeIR (never
+                           * through tf_program_compiler.c's default-to-pulse fallback for
+                           * this type) must set this explicitly now, or exec_digital_output
+                           * holds a level instead of firing a pulse. */
                           .out_edge_count = 0 };
     g->nodes = nodes;
     g->node_count = 7;

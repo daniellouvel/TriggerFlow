@@ -54,7 +54,9 @@ static void build_graph(Graph *g) {
                           .duration_ticks = 8250,
                           .out_edges = {9}, .out_edge_count = 1 };
     nodes[9] = (NodeIR){ .descriptor = block_registry_find("FLASH_TRIGGER"),
-                          .channel = CH_FLASH, .duration_ticks = 100,
+                          .channel = CH_FLASH, .duration_ticks = 100, .out_pulse = true,
+                          /* out_pulse (2026-09-21): see test_linear_sequence.c's identical
+                           * comment -- FLASH_TRIGGER is no longer unconditionally a pulse. */
                           .out_edge_count = 0 };
     g->nodes = nodes;
     g->node_count = 10;

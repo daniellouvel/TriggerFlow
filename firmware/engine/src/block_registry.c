@@ -317,8 +317,15 @@ static const BlockDescriptor REGISTRY[] = {
     { "INPUT",            exec_wait_input,     0, 1, { "out", NULL, NULL, NULL },             false, false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
 
     { "PULSE_OUTPUT",    exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
-    { "FLASH_TRIGGER",   exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
-    { "CAMERA_TRIGGER",  exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
+    /* Same settings as VALVE, decided 2026-09-21 (user request): state
+     * on/off/pulse instead of always-pulse, so exec_digital_output
+     * (shared with DIGITAL_OUTPUT/VALVE/PWM) replaces exec_pulse_output
+     * here -- see that function's out_pulse branch for the pulse path,
+     * still hal_pulse_output() underneath either way. produces_value
+     * follows, matching the rest of that family. PULSE_OUTPUT itself is
+     * untouched -- still always a pulse, no state field in the editor. */
+    { "FLASH_TRIGGER",   exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
+    { "CAMERA_TRIGGER",  exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
 
     { "VARIABLE",        exec_variable,       1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
     { "MERGE",           exec_merge,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, true , { NULL, NULL, NULL, NULL } },

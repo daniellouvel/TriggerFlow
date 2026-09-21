@@ -230,6 +230,19 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 } else {
                     node.out_state = (strcmp(state_buf, "on") == 0) ? 1 : 0;
                 }
+            } else if (strcmp(type_buf, "FLASH_TRIGGER") == 0 || strcmp(type_buf, "CAMERA_TRIGGER") == 0) {
+                /* 2026-09-21: these two gained on/off/pulse settings (same
+                 * as VALVE) today, replacing their old always-pulse-only
+                 * behavior. A program saved before today never had a
+                 * reason to send "state" at all -- silently switching it
+                 * to a held-off level in that case (out_pulse's ordinary
+                 * zero-init default) would be exactly the kind of silent
+                 * behavior change this project has repeatedly caught and
+                 * fixed as real bugs. Defaulting to pulse here preserves
+                 * every existing program's actual behavior; only an
+                 * explicit "state" (which the editor now always sends,
+                 * default "pulse") opts into on/off. */
+                node.out_pulse = true;
             }
 
             /* STOP/RESET safe state (decided 2026-09-16, docs/04 §4.4):
@@ -241,7 +254,10 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
              * electrical-safety convention in docs/03 §3.4. */
             bool is_pwm_output = strcmp(type_buf, "PWM") == 0;
             bool is_level_output = (strcmp(type_buf, "VALVE") == 0 || strcmp(type_buf, "DIGITAL_OUTPUT") == 0 ||
-                                   is_pwm_output) && !node.out_pulse; /* PWM added 2026-09-17: a continuous carrier, not a one-shot pulse */
+                                   strcmp(type_buf, "FLASH_TRIGGER") == 0 || strcmp(type_buf, "CAMERA_TRIGGER") == 0 ||
+                                   is_pwm_output) && !node.out_pulse; /* PWM added 2026-09-17: a continuous carrier, not a one-shot pulse.
+                                   FLASH_TRIGGER/CAMERA_TRIGGER added 2026-09-21: same settings as VALVE now (see block_registry.c),
+                                   so a channel left "on" (not pulse mode) needs a safe state forced at STOP same as any other level output. */
             if (is_level_output && channel_idx >= 0) {
                 bool safe_on = false;
                 int safe_idx = tf_json_object_get(js, toks, params_idx, "safeState");
@@ -260,9 +276,13 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
              * see Graph.channel_is_pulse and scheduler_stop_all(). Covers
              * both the always-momentary family and a VALVE-family node put
              * in impulsion mode, since a long impulsion holds a real load
-             * open for its whole width. */
-            bool is_pulse_output = strcmp(type_buf, "PULSE_OUTPUT") == 0 || strcmp(type_buf, "FLASH_TRIGGER") == 0 ||
-                                   strcmp(type_buf, "CAMERA_TRIGGER") == 0 ||
+             * open for its whole width. PULSE_OUTPUT is the only type left
+             * that's unconditionally a pulse by name -- FLASH_TRIGGER/
+             * CAMERA_TRIGGER dropped out of this list 2026-09-21 (same
+             * settings as VALVE now: state on/off/pulse, not always
+             * pulse), so they fall through to the node.out_pulse check
+             * below like VALVE/DIGITAL_OUTPUT/PWM already do. */
+            bool is_pulse_output = strcmp(type_buf, "PULSE_OUTPUT") == 0 ||
                                    node.out_pulse;
             if (is_pulse_output && channel_idx >= 0) {
                 out_graph->channel_is_pulse[node.channel] = true;

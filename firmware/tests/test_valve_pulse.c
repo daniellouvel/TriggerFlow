@@ -83,4 +83,58 @@ void test_valve_pulse(TestResult *r) {
         TF_CHECK(r, mock_hal_get_output(0) == false);
         TF_CHECK(r, mock_hal_pulse_abort_count(0) == 0);
     }
+
+    /* FLASH_TRIGGER/CAMERA_TRIGGER gained the same on/off/pulse settings
+     * as VALVE (2026-09-21, user request: "déclencheur flash et caméra
+     * doivent avoir les mêmes réglages possibles que vanne"). Two things
+     * to prove, since this changed their default meaning:
+     * (a) an old-style program with no "state" param at all (impossible
+     *     to have written before today, since these types had no state
+     *     field) must still pulse -- tf_program_compiler.c defaults
+     *     out_pulse=true specifically for these two types when "state"
+     *     is absent, precisely to avoid a silent behavior change. */
+    static const char *FLASH_NO_STATE_JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"FLASH_TRIGGER\",\"params\":{\"channel\":\"Flash 1\",\"duration\":100,\"unit\":\"us\"}}"
+        "],\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}"
+        "]}";
+    {
+        NodeIR nodes3[16]; Graph g3; Scheduler s3; uint16_t start3;
+        mock_hal_reset();
+        tf_compile_result_t res3 = tf_compile_program(FLASH_NO_STATE_JSON, strlen(FLASH_NO_STATE_JSON), nodes3, 16, &g3, &start3);
+        TF_CHECK(r, res3.status == TF_COMPILE_OK);
+        TF_CHECK(r, g3.channel_has_safe_state[0] == false); /* still not a level output */
+        TF_CHECK(r, g3.channel_is_pulse[0] == true);
+        scheduler_init(&s3, &g3);
+        scheduler_start(&s3, start3);
+        TF_CHECK(r, mock_hal_pulse_count() == 1); /* fired as a pulse, not held off */
+        TF_CHECK(r, mock_hal_get_output(0) == false);
+    }
+
+    /* (b) the new capability itself: explicit "state":"on" now holds a
+     * level and participates in STOP/RESET safe state, same as VALVE. */
+    static const char *FLASH_ON_JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"FLASH_TRIGGER\",\"params\":{\"channel\":\"Flash 1\",\"state\":\"on\",\"safeState\":\"off\"}}"
+        "],\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}"
+        "]}";
+    {
+        NodeIR nodes4[16]; Graph g4; Scheduler s4; uint16_t start4;
+        mock_hal_reset();
+        tf_compile_result_t res4 = tf_compile_program(FLASH_ON_JSON, strlen(FLASH_ON_JSON), nodes4, 16, &g4, &start4);
+        TF_CHECK(r, res4.status == TF_COMPILE_OK);
+        TF_CHECK(r, g4.channel_has_safe_state[0] == true); /* now a level output */
+        TF_CHECK(r, g4.channel_is_pulse[0] == false);
+        scheduler_init(&s4, &g4);
+        scheduler_start(&s4, start4);
+        TF_CHECK(r, mock_hal_get_output(0) == true);
+        TF_CHECK(r, mock_hal_pulse_count() == 0);
+        scheduler_stop_all(&s4);
+        TF_CHECK(r, mock_hal_get_output(0) == false); /* forced to its safe state, not left on */
+        TF_CHECK(r, mock_hal_pulse_abort_count(0) == 0);
+    }
 }
