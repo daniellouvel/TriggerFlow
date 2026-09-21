@@ -4,13 +4,19 @@ import { t } from "../i18n";
 
 interface Props {
   hiddenBlocks: Set<string>;
+  /** Types de bloc déjà présents sur le canevas (2026-09-22) -- sert
+   * uniquement à griser les blocs `singleton` (START) une fois qu'un
+   * exemplaire existe déjà, pour empêcher au dépôt le piège silencieux
+   * "deux Départ, seul le premier compte" plutôt que de laisser
+   * l'utilisateur le découvrir après coup. */
+  presentTypes: Set<string>;
 }
 
 /** Palette de blocs, glissable sur le canevas (docs/06-moteur-de-blocs.md §6.1).
  * Filtrée par les blocs masqués (préférence locale, voir SettingsPanel) et
  * par la recherche texte -- les deux réduisent la liste affichée, aucune
  * des deux ne touche au modèle de données. */
-export function Palette({ hiddenBlocks }: Props) {
+export function Palette({ hiddenBlocks, presentTypes }: Props) {
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -36,19 +42,27 @@ export function Palette({ hiddenBlocks }: Props) {
               {t(CATEGORY_LABEL_KEY[cat])}
             </div>
             <div className="cat-items">
-              {items.map((b) => (
-                <div
-                  key={b.typeName}
-                  className="block-chip"
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData("application/tf-block-type", b.typeName);
-                    e.dataTransfer.effectAllowed = "move";
-                  }}
-                >
-                  {t(b.labelKey)}
-                </div>
-              ))}
+              {items.map((b) => {
+                const disabled = b.singleton === true && presentTypes.has(b.typeName);
+                return (
+                  <div
+                    key={b.typeName}
+                    className={disabled ? "block-chip block-chip-disabled" : "block-chip"}
+                    draggable={!disabled}
+                    title={disabled ? t("panel.palette.singleton_placed") : undefined}
+                    onDragStart={(e) => {
+                      if (disabled) {
+                        e.preventDefault();
+                        return;
+                      }
+                      e.dataTransfer.setData("application/tf-block-type", b.typeName);
+                      e.dataTransfer.effectAllowed = "move";
+                    }}
+                  >
+                    {t(b.labelKey)}
+                  </div>
+                );
+              })}
             </div>
           </div>
         );

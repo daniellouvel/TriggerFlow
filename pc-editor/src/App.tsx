@@ -414,6 +414,10 @@ function Editor() {
       const blockType = event.dataTransfer.getData("application/tf-block-type");
       const descriptor = BLOCK_BY_TYPE[blockType];
       if (!descriptor) return;
+      /* Filet de sécurité (2026-09-22) -- la Palette grise déjà le chip
+       * une fois un START posé, mais un drag déjà en cours au moment où
+       * l'état change pourrait quand même aboutir ici. */
+      if (descriptor.singleton && nodesRef.current.some((n) => n.data.blockType === blockType)) return;
       const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
 
       // Les blocs à ports nommés (IF/COMPARER/COMPTEUR) peuvent aussi
@@ -867,6 +871,14 @@ function Editor() {
     return m;
   }, [edges]);
 
+  /* Types de bloc présents sur le canevas (2026-09-22) -- sert à griser
+   * les blocs `singleton` (START) dans la Palette une fois qu'un
+   * exemplaire existe déjà. */
+  const presentBlockTypes = useMemo(
+    () => new Set(nodes.map((n) => n.data.blockType)),
+    [nodes],
+  );
+
   const validation = useMemo(() => validateGraph(nodes, edges), [nodes, edges]);
 
   /* Le surlignage d'erreur de compilation n'est pertinent que tant que
@@ -1025,7 +1037,7 @@ function Editor() {
       </div>
 
       <div className="main-row">
-        <Palette hiddenBlocks={hiddenBlocks} />
+        <Palette hiddenBlocks={hiddenBlocks} presentTypes={presentBlockTypes} />
 
         <div className="canvas-wrap" ref={wrapperRef} onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
           <ReactFlow

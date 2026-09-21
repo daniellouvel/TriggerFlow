@@ -72,6 +72,7 @@ export const fr: Record<string, string> = {
 
   "panel.palette.title": "Blocs",
   "panel.palette.search_placeholder": "Rechercher un bloc…",
+  "panel.palette.singleton_placed": "Déjà présent sur le canevas -- le moteur n'a qu'un seul point de départ réel.",
   "panel.properties.title": "Propriétés du bloc",
   "panel.properties.empty": "Sélectionnez un bloc sur le canevas pour voir ses propriétés.",
   "panel.properties.node_id": "Nœud",

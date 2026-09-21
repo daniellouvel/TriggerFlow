@@ -260,6 +260,8 @@
 }
 .block-chip:hover { border-color: var(--border-strong); }
 .block-chip:active { cursor: grabbing; }
+.block-chip-disabled { opacity: 0.45; cursor: not-allowed; }
+.block-chip-disabled:hover { border-color: var(--border); }
 
 /* panels (properties) */
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 12px; }

@@ -79,6 +79,15 @@ export interface BlockDescriptor {
    * le comptage d'entrées et la validation du compilateur restent
    * identiques à n'importe quel autre bloc joinCapable. */
   joinRace?: boolean;
+  /** START uniquement (2026-09-22) -- le moteur n'a qu'un seul point
+   * d'entrée réel : tf_program_compiler.c s'arrête au premier nœud de
+   * type "START" qu'il rencontre et ignore silencieusement tout autre
+   * bloc Départ (aucune erreur de compilation, la branche qui en part
+   * n'est simplement jamais exécutée -- trouvé en pratique par
+   * l'utilisateur, deux Départ séparés, la seconde branche entière
+   * restait morte). Empêché ici au dépôt plutôt que laissé se compiler
+   * silencieusement de travers -- voir Palette.tsx et App.tsx's onDrop. */
+  singleton?: boolean;
   defaultParams: Record<string, ParamValue>;
   fields: ParamField[];
 }
@@ -173,7 +182,7 @@ const COMPARE_OPERATORS = [
  * Sortie impulsion, qui ont chacun leur propre pool de broches. */
 export const BLOCKS: BlockDescriptor[] = [
   // ---- Contrôle ----
-  { typeName: "START", category: "control", labelKey: "block.START", ins: 0, outs: 1, defaultParams: {}, fields: [] },
+  { typeName: "START", category: "control", labelKey: "block.START", ins: 0, outs: 1, singleton: true, defaultParams: {}, fields: [] },
   { typeName: "END", category: "control", labelKey: "block.END", ins: 1, outs: 0, joinCapable: true, defaultParams: {}, fields: [] },
   { typeName: "LOOP", category: "control", labelKey: "block.LOOP", ins: 1, outs: 2, outPorts: ["continue", "done"], joinCapable: true, defaultParams: { count: 3 }, fields: [{ key: "count", labelKey: "field.count", kind: "number" }] },
   { typeName: "VARIABLE", category: "control", labelKey: "block.VARIABLE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { mode: "constant", channel: "Entrée 1", value: 0 }, fields: [
