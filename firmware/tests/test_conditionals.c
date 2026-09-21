@@ -305,6 +305,39 @@ void test_conditionals(TestResult *r) {
         TF_CHECK(r, scheduler_active_context_count(&s) == 0);
     }
 
+    /* DELAY's own "elapsed" value (2026-09-21): wiring DELAY's "out"
+     * straight into LOGIC's port "a" is both the control-flow
+     * continuation and the value read, same unified-wire pattern as
+     * OR_OF_VALVES_JSON above -- by the time LOGIC's exec() runs, the
+     * timer has necessarily already fired (that's how it got there),
+     * proving scheduler_on_timer_tick() really does set the value before
+     * resuming, not exec_delay() itself (which only ever runs before the
+     * wait starts). */
+    static const char *DELAY_VALUE_JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"DELAY\",\"params\":{\"duration\":20,\"unit\":\"ms\"}},"
+        "{\"id\":3,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a\"}},"
+        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "],\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"a\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"true\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"false\"},\"to\":{\"node\":5,\"port\":\"in\"}}"
+        "]}";
+    {
+        NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
+        mock_hal_reset();
+        run(DELAY_VALUE_JSON, nodes, &g, &s, &start);
+        scheduler_start(&s, start);
+        TF_CHECK(r, scheduler_active_context_count(&s) == 1); /* parked on the 20ms DELAY, LOGIC hasn't run yet */
+        mock_hal_advance_time(20000);
+        scheduler_on_timer_tick(&s, hal_now_ticks());
+        TF_CHECK(r, mock_hal_get_output(0) == true);  /* OUT 1: DELAY elapsed -> LOGIC read 1 -> true branch */
+        TF_CHECK(r, scheduler_active_context_count(&s) == 0);
+    }
+
     static const char *NOT_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"

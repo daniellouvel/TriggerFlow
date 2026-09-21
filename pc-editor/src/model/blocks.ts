@@ -198,7 +198,10 @@ export const BLOCKS: BlockDescriptor[] = [
   { typeName: "MERGE", category: "control", labelKey: "block.MERGE", ins: 1, outs: 1, joinCapable: true, joinRace: true, defaultParams: {}, fields: [] },
 
   // ---- Temporel ----
-  { typeName: "DELAY", category: "time", labelKey: "block.DELAY", ins: 1, outs: 1, joinCapable: true, defaultParams: { duration: 20, unit: "ms" }, fields: [duration("duration", "field.duration")] },
+  /* valueOut (2026-09-21) : "temps atteint" -- posé par scheduler_
+   * on_timer_tick() au réveil du minuteur, pas par exec_delay() lui-même
+   * (qui ne tourne qu'au début de l'attente) -- voir scheduler.c. */
+  { typeName: "DELAY", category: "time", labelKey: "block.DELAY", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { duration: 20, unit: "ms" }, fields: [duration("duration", "field.duration")] },
 
   // ---- Entrée ----
   /** ENTRÉE unifiée (2026-09-18, refonte "schéma logique" -- voir

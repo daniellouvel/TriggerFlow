@@ -85,14 +85,22 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
             continue;
 
         case EXEC_WAIT_TIMER:
-            /* exec() already set ctx->wait_until_tick. Pre-advance to the
-             * successor now: on wake-up, scheduler_on_timer_tick() resumes
-             * this same loop with no special-cased re-entry into node. */
+            /* exec() already set ctx->wait_until_tick. Record which node
+             * this wait belongs to (2026-09-21: DELAY's own "elapsed"
+             * value, set by scheduler_on_timer_tick() on wake-up, not by
+             * exec_delay() itself -- see ExecContext's doc comment)
+             * before pre-advancing to the successor: on wake-up,
+             * scheduler_on_timer_tick() resumes this same loop with no
+             * special-cased re-entry into node. */
+            ctx->waited_node_index = ctx->node_index;
             ctx->node_index = node->out_edges[0];
             ctx->state = CTX_WAITING_TIMER;
             return;
 
         case EXEC_WAIT_INPUT:
+            /* Same reasoning as EXEC_WAIT_TIMER above, for the
+             * WAIT_INPUT-family blocks' own "event happened" value. */
+            ctx->waited_node_index = ctx->node_index;
             ctx->node_index = node->out_edges[0];
             ctx->state = CTX_WAITING_INPUT;
             return;
@@ -135,6 +143,11 @@ void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         ExecContext *ctx = &s->contexts[i];
         if (ctx->state == CTX_WAITING_TIMER && ctx->wait_until_tick <= now_ticks) {
+            /* 2026-09-21: mark the DELAY that owned this wait as "elapsed"
+             * before resuming -- a single array write, same cost class as
+             * the tf_log_push() every node exec already does, negligible
+             * next to anything timing-relevant here. */
+            scheduler_set_node_value(s, ctx->waited_node_index, 1);
             scheduler_advance(s, ctx);
         }
     }
@@ -154,6 +167,10 @@ void scheduler_on_input_event(Scheduler *s, uint16_t channel) {
                 tf_log_push(TF_LOG_INPUT_EVENT, hal_now_ticks(), channel, 1);
                 logged = true;
             }
+            /* 2026-09-21: same reasoning as scheduler_on_timer_tick() --
+             * mark the WAIT_INPUT-family node that owned this wait as
+             * "event happened" before resuming. */
+            scheduler_set_node_value(s, ctx->waited_node_index, 1);
             scheduler_advance(s, ctx);
         }
     }

@@ -239,15 +239,16 @@ void test_program_compiler(TestResult *r) {
 
     {
         /* A value-consuming block (IF) wired from a block that doesn't
-         * produce a value (DELAY) must be rejected, not misread as node
-         * index 0/garbage -- under the unified wire model (2026-09-18)
-         * this is just an ordinary "in" connection now, no separate
-         * value port needed to trigger it. */
+         * produce a value (MERGE -- DELAY stopped being an example of
+         * this 2026-09-21, its own "elapsed" value is real now) must be
+         * rejected, not misread as node index 0/garbage -- under the
+         * unified wire model (2026-09-18) this is just an ordinary "in"
+         * connection now, no separate value port needed to trigger it. */
         const char *bad_value_source =
             "{\"version\":1,"
             "\"nodes\":["
             "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-            "{\"id\":2,\"type\":\"DELAY\",\"params\":{\"duration\":1,\"unit\":\"ms\"}},"
+            "{\"id\":2,\"type\":\"MERGE\",\"params\":{}},"
             "{\"id\":3,\"type\":\"IF\",\"params\":{}}"
             "],"
             "\"connections\":["

@@ -167,6 +167,18 @@ typedef struct ExecContext {
     uint32_t wait_until_tick; /* valid when state == CTX_WAITING_TIMER */
     uint16_t waiting_channel; /* valid when state == CTX_WAITING_INPUT */
     uint8_t  chosen_port;     /* valid after exec() returns EXEC_BRANCH */
+    /* Waited-on value (2026-09-21): the DELAY/WAIT_INPUT-family node that
+     * put this context into CTX_WAITING_TIMER/CTX_WAITING_INPUT --
+     * scheduler_advance() records it right before pre-advancing
+     * node_index to the successor (that node's own exec() only ever runs
+     * BEFORE the wait starts, never again when it ends, so it can't set
+     * its own "elapsed"/"event happened" value itself). Valid whenever
+     * state is one of those two; scheduler_on_timer_tick()/
+     * scheduler_on_input_event() use it to mark that node's value 1
+     * right as they resume the context, so a downstream value consumer
+     * (LOGIC etc.) sees a real "has this fired yet" signal rather than
+     * always reading the pre-wait default of 0. */
+    uint16_t waited_node_index;
 } ExecContext;
 
 typedef struct Scheduler {
