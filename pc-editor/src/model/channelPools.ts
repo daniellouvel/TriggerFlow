@@ -22,6 +22,7 @@ export type ChannelPoolId =
   | "flash"
   | "camera"
   | "generic_out"
+  | "pwm"
   | "photogate"
   | "trigger"
   | "generic_in"
@@ -37,6 +38,13 @@ export const CHANNEL_POOLS: Record<ChannelPoolId, ChannelPool> = {
   flash: { prefix: "Flash", count: 4 }, // GPIO10-13, opto-isolé
   camera: { prefix: "Caméra", count: 1 }, // GPIO14, opto-isolé
   generic_out: { prefix: "Sortie", count: 8 }, // expandeur I2C U2 GPB0-7
+  // Pool séparé de generic_out, pas un sous-ensemble validé à part : MCPWM
+  // n'a que 6 opérateurs au total sur la puce (2 groupes x 3, hal_esp32s3.c
+  // TF_ESP32S3_PWM_MAX_CONCURRENT). Un 7e canal PWM échoue en silence côté
+  // firmware (hal_pwm_write() no-op, aucune erreur ni log) -- corrigé côté
+  // éditeur le 2026-09-21 en limitant la liste fermée à 6 plutôt que de
+  // laisser PWM piocher dans les 8 noms de generic_out.
+  pwm: { prefix: "Sortie", count: 6 },
   photogate: { prefix: "Photogate", count: 2 }, // GPIO6-7, comparateur dédié
   trigger: { prefix: "Trigger", count: 2 }, // GPIO8-9, opto-isolé
   generic_in: { prefix: "Entrée", count: 8 }, // expandeur I2C U2 GPA0-7
@@ -62,7 +70,7 @@ export const BLOCK_TYPE_TO_POOL: Partial<Record<string, ChannelPoolId>> = {
   CAMERA_TRIGGER: "camera",
   DIGITAL_OUTPUT: "generic_out",
   PULSE_OUTPUT: "generic_out",
-  PWM: "generic_out",
+  PWM: "pwm",
 };
 
 function channelNames(pool: ChannelPool): string[] {
