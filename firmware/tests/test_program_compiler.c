@@ -294,14 +294,19 @@ void test_program_compiler(TestResult *r) {
     }
 
     {
-        /* INPUT (unified editor block, wired into the compiler 2026-09-21):
-         * ins:0, no incoming connection needed at all, and its "type"
-         * param (contact/photogate/trigger/piezo -- an editor-only
+        /* INPUT (unified editor block, wired into the compiler 2026-09-21,
+         * ins reverted 0->1 the same day -- see block_registry.c): an
+         * ordinary step wired from START like its five siblings, not a
+         * rootless node (a rootless one would compile fine here too --
+         * the compiler never checks ins -- but would simply never
+         * execute on real hardware, since scheduler_start() only ever
+         * spawns a context at the single compiled START node). Its
+         * "type" param (contact/photogate/trigger/piezo -- an editor-only
          * dropdown preset) is never read here, only "channel" and
-         * "front". Also proves the "front"-vs-"edge" param name fix:
-         * the editor exports "front", not the legacy "edge" that
-         * PHOTOGATE/INPUT_EDGE still use -- this would have silently
-         * stayed on the rising default before today's fix. */
+         * "front". Also proves the "front"-vs-"edge" param name fix: the
+         * editor exports "front", not the legacy "edge" that PHOTOGATE/
+         * INPUT_EDGE still use -- this would have silently stayed on the
+         * rising default before today's fix. */
         const char *input_block =
             "{\"version\":1,"
             "\"nodes\":["
@@ -310,6 +315,7 @@ void test_program_compiler(TestResult *r) {
             "{\"id\":3,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a\"}}"
             "],"
             "\"connections\":["
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
             "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"a\"}}"
             "]}";
         tf_compile_result_t res = tf_compile_program(input_block, strlen(input_block), nodes, 16, &g, &start);

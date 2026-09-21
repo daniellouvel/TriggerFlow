@@ -303,18 +303,20 @@ static const BlockDescriptor REGISTRY[] = {
 
     /* Unified editor block (added to the compiler 2026-09-21, editor side
      * 2026-09-18): replaces the five rows above going forward -- same
-     * exec_wait_input, same produces_value. Its own "type" param
-     * (contact/photogate/trigger/piezo) only ever picks which channel
-     * pool the editor's dropdown offers (pc-editor/src/model/
-     * channelPools.ts) -- the compiler has never needed to know it,
-     * exactly like it's never needed to know which of PHOTOGATE/TRIGGER/
-     * etc a channel came from. ins:0 (not 1, unlike its five siblings
-     * above) mirrors the editor exactly: this block has no incoming
-     * flow port at all, it *is* the physical input -- but note the
-     * compiler doesn't actually enforce "zero incoming edges" for an
-     * ins:0 block today (only in_edge_count > 1 is checked), so this is
-     * accurate documentation of the port shape, not a behavior change. */
-    { "INPUT",            exec_wait_input,     0, 1, { "out", NULL, NULL, NULL },             false, false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
+     * exec_wait_input, same produces_value, same ins:1/join_capable:true
+     * as its five siblings. Its own "type" param (contact/photogate/
+     * trigger/piezo) only ever picks which channel pool the editor's
+     * dropdown offers (pc-editor/src/model/channelPools.ts) -- the
+     * compiler has never needed to know it, exactly like it's never
+     * needed to know which of PHOTOGATE/TRIGGER/etc a channel came from.
+     * Was ins:0 (no incoming flow port -- "it IS the physical input")
+     * until 2026-09-21: found in practice that this was never actually
+     * implemented at the engine level -- scheduler_start() only ever
+     * spawns one context, at the single compiled START node, never one
+     * per ins:0 node, so a rootless INPUT would simply never execute on
+     * real hardware. Reverted to an ordinary "wait for an event on this
+     * channel" step wired into a sequence, per the user's own diagnosis. */
+    { "INPUT",            exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
 
     { "PULSE_OUTPUT",    exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
     /* Same settings as VALVE, decided 2026-09-21 (user request): state

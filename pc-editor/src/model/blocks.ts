@@ -212,18 +212,19 @@ export const BLOCKS: BlockDescriptor[] = [
    * son nom -- tout le reste est un préréglage" ; Type/Canal/Front sont
    * ce préréglage, pas cinq blocs séparés à maintenir en parallèle.
    *
-   * Différence structurelle avec l'ancien modèle, pas seulement
-   * cosmétique : `ins: 0`. Ce bloc N'A PAS de port d'entrée de flux --
-   * il EST l'entrée physique elle-même, et sa sortie est le reflet
-   * continu de cette entrée, câblable comme n'importe quel autre bloc
-   * (schéma logique : un fil porte une information, pas un jeton
-   * d'exécution qui avance de bloc en bloc). Dans l'ancien modèle, ces
-   * blocs étaient plutôt une étape "attendre un événement sur ce canal"
-   * à l'intérieur d'une séquence déclenchée par Départ -- deux
-   * sémantiques différentes sous la même apparence. Un bloc `ins: 0` est
-   * désormais traité comme une racine d'atteignabilité au même titre que
-   * Départ (voir validate.ts), pas seulement Départ lui-même. */
-  { typeName: "INPUT", category: "input", labelKey: "block.INPUT", ins: 0, outs: 1, valueOut: true, defaultParams: { type: "contact", channel: "Entrée 1", front: "rising" }, fields: [
+   * `ins: 0` (2026-09-18) est revenu à `ins: 1` le 2026-09-21 (demande
+   * explicite de l'utilisateur : "le bloc Entrée devrait avoir une
+   * entrée"), après avoir trouvé en pratique que `ins: 0` n'était jamais
+   * réellement implémenté côté moteur -- le firmware ne spawn un contexte
+   * d'exécution qu'à un seul nœud (le DÉPART trouvé par le compilateur),
+   * jamais à chaque nœud `ins: 0` ; un bloc Entrée sans fil entrant ne se
+   * serait donc **jamais exécuté** sur du vrai matériel, malgré la
+   * documentation "racine d'atteignabilité comme Départ" qui ne décrivait
+   * qu'une vérification côté éditeur (validate.ts), pas un vrai
+   * comportement moteur. Redevenu une étape "attendre un événement sur ce
+   * canal" ordinaire à l'intérieur d'une séquence, comme ses cinq
+   * prédécesseurs -- voir docs/11-reference-blocs.md §11.4. */
+  { typeName: "INPUT", category: "input", labelKey: "block.INPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { type: "contact", channel: "Entrée 1", front: "rising" }, fields: [
     { key: "type", labelKey: "field.input_type", kind: "select", options: [
       { value: "contact", labelKey: "field.input_type.contact" },
       { value: "photogate", labelKey: "field.input_type.photogate" },
