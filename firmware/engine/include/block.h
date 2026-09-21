@@ -80,11 +80,15 @@ typedef struct {
      * trusting the client to have enforced this already. */
     bool join_capable;
 
-    /* LOOP only (decided 2026-09-16; its COUNTER alias was removed 2026-09-18): this node may have >1
-     * incoming edge (upstream entry + the loop body's back-edge) WITHOUT
-     * behaving as a barrier join -- every arrival runs exec() and bumps a
-     * per-node iteration counter (scheduler_bump_counter), instead of
-     * waiting for all incoming edges before proceeding. See
+    /* LOOP (decided 2026-09-16; its COUNTER alias was removed 2026-09-18)
+     * and LOGIC (decided 2026-09-21, for short-circuit evaluation -- see
+     * exec_logic's doc comment in block_registry.c): this node may have >1
+     * incoming edge WITHOUT behaving as a barrier join -- every arrival
+     * runs exec() immediately instead of waiting for all incoming edges
+     * before proceeding. LOOP bumps a per-node iteration counter
+     * (scheduler_bump_counter); LOGIC re-evaluates its formula with
+     * 3-valued logic and only actually branches once it's determined,
+     * latching that itself so later same-round arrivals are absorbed. See
      * scheduler.c's join-check for exactly where this matters. */
     bool counting_gate;
 

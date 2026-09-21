@@ -195,34 +195,77 @@ static exec_result_t exec_compare(Scheduler *s, ExecContext *ctx, const NodeIR *
 }
 
 /* LOGIC (2026-09-18: merged from the formerly-separate AND/OR block types;
- * 2026-09-21: AND/OR replaced by a free-form formula over named ports
- * a/b/c/d, since a mixed expression like "a+b+c.d" isn't symmetric --
+ * 2026-09-21 first pass: AND/OR replaced by a free-form formula over named
+ * ports a/b/c/d, since a mixed expression like "a+b+c.d" isn't symmetric --
  * see block.h's value_port_names and tf_program_compiler.c's
- * parse_formula()). Evaluates node->formula_rpn (reverse Polish: a
- * variable token pushes scheduler_get_node_value() of the matching
- * value_sources[] slot -- TF_NO_EDGE there is a port the user didn't
- * wire, same documented default-0 as any unexecuted node -- AND/OR pop
- * two operands, NOT pops one) on a small fixed stack; formula_rpn_len
- * is a compile-time-checked ceiling (TF_LOGIC_MAX_RPN), never a
- * runtime-variable length that could overflow it. Also records its own
- * 0/1 result, same as COMPARE, so gates chain. */
+ * parse_formula(). 2026-09-21 second pass: real short-circuit evaluation --
+ * the barrier join above (in_edge_count > 1, waits for every wired operand
+ * before ever calling exec()) meant an OR fed by two independent branches
+ * always waited for the SLOWER one even when the FASTER one alone already
+ * settled the result -- "on n'a pas un vrai OU", found by direct testing.
+ * Fixed by making LOGIC a counting_gate (REGISTRY row below): every arrival
+ * runs exec_logic() immediately, and the RPN evaluator below uses 3-valued
+ * (Kleene) logic -- UNKNOWN for an operand whose source hasn't reported a
+ * value yet THIS round (Scheduler.value_ready, not yet true), FALSE for a
+ * port that was simply never wired (TF_NO_EDGE, same convention as before --
+ * an intentionally-absent operand, not an unknown one) -- so e.g.
+ * OR(UNKNOWN, TRUE) is already TRUE without waiting for the UNKNOWN operand
+ * to arrive, and AND(UNKNOWN, FALSE) is already FALSE the same way. Once the
+ * formula resolves to a real TRUE/FALSE (never UNKNOWN once every variable
+ * it actually depends on has reported in -- a formula built purely from
+ * AND/OR/NOT of concrete booleans can't stay UNKNOWN once none of its
+ * operands are), this node fires exactly once (EXEC_BRANCH) and latches
+ * that via join_arrivals[node_index], repurposed here as a plain one-shot
+ * "already fired this round" flag -- LOGIC's counting_gate means the normal
+ * barrier code never touches that array for this node, so it's free to
+ * reuse (reset by the same scheduler_stop_all() memset as every other
+ * join_arrivals use). Every arrival still reaching exec_logic() after that
+ * latch is set -- either a not-yet-determined evaluation, or a late arrival
+ * after the node already fired -- returns EXEC_HALT, silently absorbing the
+ * context with no branch taken (the same free-and-return exec_end() gets,
+ * just never logged as "this branch ended" since it's an ordinary internal
+ * absorb, not a real terminal block). */
 static exec_result_t exec_logic(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    int32_t stack[TF_LOGIC_MAX_RPN];
+    if (s->join_arrivals[ctx->node_index]) {
+        return EXEC_HALT; /* already fired this round on an earlier arrival */
+    }
+
+    /* Tri-state: -1 = unknown (wired, not arrived yet), 0 = false, 1 = true. */
+    int8_t stack[TF_LOGIC_MAX_RPN];
     uint8_t sp = 0;
     for (uint8_t i = 0; i < node->formula_rpn_len; i++) {
         uint8_t tok = node->formula_rpn[i];
         if (tok <= TF_RPN_VAR_D) {
             uint16_t src = node->value_sources[tok];
-            stack[sp++] = (src == TF_NO_EDGE) ? 0 : (scheduler_get_node_value(s, src) != 0);
+            if (src == TF_NO_EDGE) {
+                stack[sp++] = 0; /* never wired: fixed false, same as before */
+            } else if (!s->value_ready[src]) {
+                stack[sp++] = -1; /* wired, hasn't reported in this round yet */
+            } else {
+                stack[sp++] = (scheduler_get_node_value(s, src) != 0) ? 1 : 0;
+            }
         } else if (tok == TF_RPN_NOT) {
-            stack[sp - 1] = !stack[sp - 1];
-        } else { /* TF_RPN_AND / TF_RPN_OR */
-            int32_t b = stack[--sp];
-            int32_t a = stack[--sp];
-            stack[sp++] = (tok == TF_RPN_AND) ? (a && b) : (a || b);
+            int8_t a = stack[sp - 1];
+            stack[sp - 1] = (a == -1) ? -1 : (int8_t)!a;
+        } else { /* TF_RPN_AND / TF_RPN_OR, Kleene semantics */
+            int8_t b = stack[--sp];
+            int8_t a = stack[--sp];
+            int8_t r;
+            if (tok == TF_RPN_AND) {
+                r = (a == 0 || b == 0) ? 0 : (a == 1 && b == 1) ? 1 : -1;
+            } else {
+                r = (a == 1 || b == 1) ? 1 : (a == 0 && b == 0) ? 0 : -1;
+            }
+            stack[sp++] = r;
         }
     }
-    bool result = sp > 0 && stack[sp - 1] != 0;
+
+    int8_t final = (sp > 0) ? stack[sp - 1] : (int8_t)0;
+    if (final == -1) {
+        return EXEC_HALT; /* not determined yet -- wait for a future arrival */
+    }
+    s->join_arrivals[ctx->node_index] = 1; /* latch: fired, absorb the rest of this round */
+    bool result = final != 0;
     scheduler_set_node_value(s, ctx->node_index, result ? 1 : 0);
     ctx->chosen_port = result ? 0 : 1;
     return EXEC_BRANCH;
@@ -342,8 +385,11 @@ static const BlockDescriptor REGISTRY[] = {
      * tolerance as every other removed block. */
     { "COMPARE",         exec_compare,        1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false, { NULL, NULL, NULL, NULL } },
     /* value_port_names (2026-09-21): named a/b/c/d, not positional --
-     * see exec_logic and tf_program_compiler.c's parse_formula. */
-    { "LOGIC",           exec_logic,          1, 2, { "true", "false", NULL, NULL },         true,  false, -1, true,  false, { "a", "b", "c", "d" } },
+     * see exec_logic and tf_program_compiler.c's parse_formula.
+     * counting_gate (2026-09-21, second pass): true, not false -- LOGIC
+     * needs exec() on every arrival to short-circuit, not just the last;
+     * see exec_logic's doc comment for how it still only fires once. */
+    { "LOGIC",           exec_logic,          1, 2, { "true", "false", NULL, NULL },         true,  true,  -1, true,  false, { "a", "b", "c", "d" } },
     { "NOT",             exec_not,            1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false, { NULL, NULL, NULL, NULL } },
 
     { "LOOP",            exec_loop,           1, 2, { "continue", "done", NULL, NULL },      true,  true,  0,  false, false, { NULL, NULL, NULL, NULL } },

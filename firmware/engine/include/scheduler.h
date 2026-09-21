@@ -198,6 +198,19 @@ typedef struct Scheduler {
      * something the compiler verifies (same tolerance as
      * channel_safe_state's last-writer-wins). */
     int32_t node_values[TF_MAX_NODES];
+    /* LOGIC short-circuit evaluation (2026-09-21): whether node_values[i]
+     * holds a real computed value yet, distinct from "still the zeroed
+     * default". node_values alone can't tell those apart -- a node that
+     * genuinely computed 0 and a node that has simply never run both read
+     * as 0. scheduler_set_node_value() sets the matching bit; both are
+     * cleared together at scheduler_init()/scheduler_stop_all(), so this
+     * shares node_values's exact same "since the last START" scope,
+     * including its same known gap: a node reused across multiple passes
+     * (e.g. inside a LOOP feeding the same LOGIC node again) keeps
+     * reading as "ready" from its previous pass instead of resetting per
+     * pass. Only exec_logic() (block_registry.c) reads this today -- see
+     * its own doc comment for the tri-state evaluation this enables. */
+    bool value_ready[TF_MAX_NODES];
     bool paused;             /* PAUSE/RESUME, decided 2026-09-16 */
     uint32_t paused_at_tick;
 } Scheduler;

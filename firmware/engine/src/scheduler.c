@@ -188,6 +188,7 @@ int scheduler_active_context_count(const Scheduler *s) {
 
 void scheduler_set_node_value(Scheduler *s, uint16_t node_index, int32_t value) {
     s->node_values[node_index] = value;
+    s->value_ready[node_index] = true;
 }
 
 int32_t scheduler_get_node_value(const Scheduler *s, uint16_t node_index) {
@@ -201,6 +202,7 @@ void scheduler_stop_all(Scheduler *s) {
     memset(s->join_arrivals, 0, sizeof(s->join_arrivals));
     memset(s->loop_counters, 0, sizeof(s->loop_counters));
     memset(s->node_values, 0, sizeof(s->node_values)); /* clean values on restart, same treatment as loop_counters */
+    memset(s->value_ready, 0, sizeof(s->value_ready)); /* same restart treatment, see its own doc comment in scheduler.h */
     s->paused = false;
 
     if (s->graph != NULL) {

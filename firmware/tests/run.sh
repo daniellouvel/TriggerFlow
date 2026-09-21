@@ -29,6 +29,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_variable.c \
     test_merge_join.c \
     test_valve_pulse.c \
+    test_logic_shortcircuit.c \
     main.c \
     -o "$OUT"
 
