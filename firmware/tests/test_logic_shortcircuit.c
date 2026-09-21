@@ -63,11 +63,15 @@ void test_logic_shortcircuit(TestResult *r) {
     /* Short branch (5us, value=1) elapses first -- LOGIC's "a" becomes
      * TRUE while "b" is still UNKNOWN (the long DELAY hasn't fired). Kleene
      * OR(TRUE, UNKNOWN) = TRUE, already determined -- LOGIC must fire the
-     * VALVE right here, without waiting for the 5ms branch at all. */
+     * VALVE right here, without waiting for the 5ms branch at all. The
+     * long branch's still-parked context is now a cancelled sibling
+     * (2026-09-22, scheduler_cancel_siblings_at() called from
+     * exec_logic()) instead of left waiting for a tick that would just be
+     * silently absorbed -- active_context_count is already 0 here. */
     mock_hal_advance_time(5);
     scheduler_on_timer_tick(&s, hal_now_ticks());
     TF_CHECK(r, mock_hal_get_output(0) == true); /* OUT 1 -> channel 0 */
-    TF_CHECK(r, scheduler_active_context_count(&s) == 1); /* only the long branch remains parked */
+    TF_CHECK(r, scheduler_active_context_count(&s) == 0); /* long branch cancelled, not just parked */
 
     {
         tf_log_event_t events[TF_LOG_CAPACITY];
@@ -81,10 +85,10 @@ void test_logic_shortcircuit(TestResult *r) {
         TF_CHECK(r, end_count == 1); /* exactly one branch reached END so far */
     }
 
-    /* Long branch (5ms, value=0) finally elapses -- LOGIC re-evaluates with
-     * both operands now known (OR(TRUE, FALSE) = TRUE, same answer) but
-     * must NOT fire a second time: no second VALVE write, no second EXEC_
-     * BRANCH/END, no double-free. */
+    /* Long branch (5ms, value=0) would have finally elapsed here, but its
+     * context no longer exists (cancelled above) -- advancing time past
+     * its would-be deadline must be a true no-op: no second VALVE write,
+     * no second EXEC_BRANCH/END, no crash scanning for a gone context. */
     mock_hal_advance_time(4995); /* now at tick 5000 */
     scheduler_on_timer_tick(&s, hal_now_ticks());
     TF_CHECK(r, mock_hal_get_output(0) == true); /* unchanged, not re-toggled */
@@ -101,4 +105,67 @@ void test_logic_shortcircuit(TestResult *r) {
         }
         TF_CHECK(r, end_count == 0); /* the second (redundant) arrival never reached END */
     }
+}
+
+/*
+ * Sibling cancellation (2026-09-22): the exact real-world bug this fixes,
+ * found live by the user on real hardware. A LOGIC "a+b+c" fed by a real
+ * INPUT (port a, waiting on a GPIO event with NO timeout at all) and two
+ * DELAYs (ports b/c) used to fire correctly via short-circuit but then
+ * report RUNNING forever afterward, because the INPUT's context just sat
+ * parked in CTX_WAITING_INPUT -- nothing ever cancels a wait that has
+ * become moot. scheduler_cancel_siblings_at() (called from exec_logic())
+ * fixes it: once the DELAY branch determines the result, the still-parked
+ * INPUT sibling is freed immediately, without ever needing the input event
+ * that -- on a bench test with nothing physically wired to that channel --
+ * would otherwise never come.
+ */
+void test_logic_shortcircuit_cancels_unfired_input(TestResult *r) {
+    printf("test_logic_shortcircuit_cancels_unfired_input\n");
+
+    static const char *JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"INPUT\",\"params\":{\"type\":\"contact\",\"channel\":\"Entree 1\"}},"
+        "{\"id\":3,\"type\":\"DELAY\",\"params\":{\"duration\":5,\"unit\":\"us\"}},"
+        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a+b\"}},"
+        "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":6,\"type\":\"END\",\"params\":{}}"
+        "],\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"a\"}},"
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"b\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
+        "]}";
+
+    NodeIR nodes[16];
+    Graph g;
+    Scheduler s;
+    uint16_t start;
+    mock_hal_reset();
+    tf_log_reset();
+
+    tf_compile_result_t res = tf_compile_program(JSON, strlen(JSON), nodes, 16, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_OK);
+
+    scheduler_init(&s, &g);
+    scheduler_start(&s, start);
+    /* One branch parked in CTX_WAITING_INPUT (port a, nothing ever fires
+     * it in this test -- exactly the unwired-sensor bench-test case), the
+     * other in CTX_WAITING_TIMER (port b, 5us). */
+    TF_CHECK(r, scheduler_active_context_count(&s) == 2);
+
+    /* The DELAY branch elapses -- OR(UNKNOWN, TRUE) = TRUE, determined --
+     * LOGIC fires the VALVE. Without sibling cancellation, the INPUT
+     * branch would stay parked forever right here: nothing in this test
+     * ever calls scheduler_on_input_event() for its channel, matching a
+     * real bench session with no sensor physically wired up. */
+    mock_hal_advance_time(5);
+    scheduler_on_timer_tick(&s, hal_now_ticks());
+    /* "Entree 1" (INPUT's channel) interns first -> channel 0; "OUT 1"
+     * (VALVE's channel) interns second -> channel 1. */
+    TF_CHECK(r, mock_hal_get_output(1) == true); /* OUT 1 -> channel 1 */
+    TF_CHECK(r, scheduler_active_context_count(&s) == 0); /* INPUT sibling cancelled, not left waiting forever */
 }

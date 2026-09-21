@@ -56,11 +56,15 @@ void test_merge_join(TestResult *r) {
     TF_CHECK(r, scheduler_active_context_count(&s) == 2); /* both DELAY branches parked */
 
     /* Short branch (5us) elapses first -- MERGE must fire immediately,
-     * driving the VALVE and reaching END, all within this one tick. */
+     * driving the VALVE and reaching END, all within this one tick. The
+     * long branch's still-parked context is now a cancelled sibling
+     * (2026-09-22, scheduler_cancel_siblings_at()) rather than left
+     * waiting for a tick that would just be silently absorbed -- so
+     * active_context_count is already 0 here, not 1. */
     mock_hal_advance_time(5);
     scheduler_on_timer_tick(&s, hal_now_ticks());
     TF_CHECK(r, mock_hal_get_output(0) == true); /* OUT 1 -> channel 0 */
-    TF_CHECK(r, scheduler_active_context_count(&s) == 1); /* only the long branch remains */
+    TF_CHECK(r, scheduler_active_context_count(&s) == 0); /* long branch cancelled, not just parked */
 
     {
         tf_log_event_t events[TF_LOG_CAPACITY];
@@ -74,11 +78,11 @@ void test_merge_join(TestResult *r) {
         TF_CHECK(r, merge_exec_count == 1);
     }
 
-    /* Long branch (20us) arrives at MERGE 15 ticks later -- must be
-     * silently absorbed: no second VALVE write, no second node_exec for
-     * MERGE, no crash from a second EXEC_HALT on the already-freed
-     * context, and the scheduler must end this run with zero active
-     * contexts. */
+    /* Long branch (20us) would have arrived at MERGE 15 ticks later, but
+     * its context no longer exists (cancelled above) -- advancing time
+     * past its would-be deadline must be a true no-op: no crash scanning
+     * for a context that isn't there, no second VALVE write, no second
+     * node_exec for MERGE, still zero active contexts. */
     mock_hal_advance_time(15); /* now at tick 20 */
     scheduler_on_timer_tick(&s, hal_now_ticks());
     TF_CHECK(r, mock_hal_get_output(0) == true); /* unchanged, not re-toggled */
@@ -93,6 +97,6 @@ void test_merge_join(TestResult *r) {
                 merge_exec_count++;
             }
         }
-        TF_CHECK(r, merge_exec_count == 0); /* the loser's arrival never reached exec() */
+        TF_CHECK(r, merge_exec_count == 0); /* the cancelled sibling never reached exec() */
     }
 }

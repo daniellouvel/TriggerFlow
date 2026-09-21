@@ -20,6 +20,21 @@ static void free_context(ExecContext *ctx) {
     ctx->state = CTX_FREE;
 }
 
+/* Sibling cancellation (2026-09-22) -- see scheduler.h's doc comment for
+ * the full reasoning and scope. Frees every OTHER parked context (not
+ * `except`) whose very next stop, once woken, is `node_index`: a direct
+ * sibling of a join that has just been decided and will never contribute
+ * anything once it does resume. */
+void scheduler_cancel_siblings_at(Scheduler *s, uint16_t node_index, const ExecContext *except) {
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        ExecContext *c = &s->contexts[i];
+        if (c == except) continue;
+        if ((c->state == CTX_WAITING_TIMER || c->state == CTX_WAITING_INPUT) && c->node_index == node_index) {
+            free_context(c);
+        }
+    }
+}
+
 /* Runs ctx forward through CONTINUE-type nodes until it parks (waiting on a
  * timer or an input event) or halts. Fan-out spawns additional contexts for
  * every extra outgoing edge and advances each of them the same way -- all
@@ -54,6 +69,14 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                     free_context(ctx);
                     return;
                 }
+                /* 2026-09-22: this arrival is the one that continues --
+                 * any sibling still parked waiting to arrive here too is
+                 * now moot (this pass already has its winner), so free it
+                 * right away instead of leaving it to time out/never fire
+                 * and keep the whole sequence looking "active" forever
+                 * (a real input wait has no timeout at all). See
+                 * scheduler_cancel_siblings_at()'s doc comment. */
+                scheduler_cancel_siblings_at(s, ctx->node_index, ctx);
             } else {
                 if (*arrivals < node->in_edge_count) {
                     free_context(ctx);

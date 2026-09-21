@@ -265,6 +265,13 @@ static exec_result_t exec_logic(Scheduler *s, ExecContext *ctx, const NodeIR *no
         return EXEC_HALT; /* not determined yet -- wait for a future arrival */
     }
     s->join_arrivals[ctx->node_index] = 1; /* latch: fired, absorb the rest of this round */
+    /* 2026-09-22: any sibling still parked waiting on a different wired
+     * port of this same LOGIC node is now moot -- the formula is already
+     * determined and won't change, so a later arrival would just hit the
+     * latch above and get silently absorbed. Free it now instead of
+     * leaving it parked (possibly forever, for a real input wait with no
+     * timeout) -- see scheduler_cancel_siblings_at()'s doc comment. */
+    scheduler_cancel_siblings_at(s, ctx->node_index, ctx);
     bool result = final != 0;
     scheduler_set_node_value(s, ctx->node_index, result ? 1 : 0);
     ctx->chosen_port = result ? 0 : 1;

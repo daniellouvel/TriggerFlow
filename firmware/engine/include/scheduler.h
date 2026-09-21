@@ -259,6 +259,31 @@ uint16_t scheduler_bump_counter(Scheduler *s, uint16_t node_index);
 void    scheduler_set_node_value(Scheduler *s, uint16_t node_index, int32_t value);
 int32_t scheduler_get_node_value(const Scheduler *s, uint16_t node_index);
 
+/* Sibling cancellation (2026-09-22): frees every OTHER context (not
+ * `except`) currently parked (CTX_WAITING_TIMER/CTX_WAITING_INPUT) whose
+ * next stop, once woken, is `node_index` -- a direct sibling of a join
+ * that has just been decided (MERGE's first arrival, LOGIC's
+ * short-circuit determining a result) and will never contribute anything
+ * once it does resume, since the join already fired (and for LOGIC,
+ * latched). Found necessary in practice: a real INPUT wait has no
+ * timeout at all, so a discriminant OR fed by one real sensor input and
+ * two DELAYs used to fire correctly but then sit "RUNNING" forever
+ * waiting for a sensor event that would have been a no-op anyway.
+ *
+ * Deliberately scoped to DIRECT siblings only -- a context still several
+ * hops upstream of the same join (e.g. INPUT -> DELAY -> LOGIC, parked
+ * on the DELAY, not on LOGIC itself) is left alone; it still reaches the
+ * join under its own control flow and gets silently absorbed there as
+ * before, just not as early as this can manage. Doesn't touch any HAL
+ * resource (e.g. a still-registered GPIO interrupt for a canceled input
+ * wait) -- that stays armed for the channel's whole program lifetime
+ * regardless, decided by the compiled graph, not by how many contexts
+ * happen to be waiting on it right now (see hal/esp32s3/example_app/
+ * main.c's sync_input_pins_locked()). Exposed here for exec_logic()
+ * (block_registry.c) to call; MERGE's own use is internal to
+ * scheduler_advance(). */
+void scheduler_cancel_siblings_at(Scheduler *s, uint16_t node_index, const ExecContext *except);
+
 /* Immediately frees every execution context and clears `paused`
  * (STOP/RESET command, docs/04-protocole-communication.md §4.4), then
  * writes graph->channel_safe_state to every channel that has
