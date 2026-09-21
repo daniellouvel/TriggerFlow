@@ -313,6 +313,21 @@ static const BlockDescriptor REGISTRY[] = {
     { "TRIGGER",         exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
     { "PIEZO",           exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
 
+    /* Unified editor block (added to the compiler 2026-09-21, editor side
+     * 2026-09-18): replaces the five rows above going forward -- same
+     * exec_wait_input, same produces_value. Its own "type" param
+     * (contact/photogate/trigger/piezo) only ever picks which channel
+     * pool the editor's dropdown offers (pc-editor/src/model/
+     * channelPools.ts) -- the compiler has never needed to know it,
+     * exactly like it's never needed to know which of PHOTOGATE/TRIGGER/
+     * etc a channel came from. ins:0 (not 1, unlike its five siblings
+     * above) mirrors the editor exactly: this block has no incoming
+     * flow port at all, it *is* the physical input -- but note the
+     * compiler doesn't actually enforce "zero incoming edges" for an
+     * ins:0 block today (only in_edge_count > 1 is checked), so this is
+     * accurate documentation of the port shape, not a behavior change. */
+    { "INPUT",            exec_wait_input,     0, 1, { "out", NULL, NULL, NULL },             false, false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
+
     { "PULSE_OUTPUT",    exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
     { "FLASH_TRIGGER",   exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
     { "CAMERA_TRIGGER",  exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },

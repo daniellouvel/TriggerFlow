@@ -290,4 +290,29 @@ void test_program_compiler(TestResult *r) {
         TF_CHECK(r, g.channel_edge_falling[0] == true);  /* PHOTOGATE 1 -> channel 0, "falling" */
         TF_CHECK(r, g.channel_edge_falling[1] == false); /* IN 1 -> channel 1, no "edge" param -> rising */
     }
+
+    {
+        /* INPUT (unified editor block, wired into the compiler 2026-09-21):
+         * ins:0, no incoming connection needed at all, and its "type"
+         * param (contact/photogate/trigger/piezo -- an editor-only
+         * dropdown preset) is never read here, only "channel" and
+         * "front". Also proves the "front"-vs-"edge" param name fix:
+         * the editor exports "front", not the legacy "edge" that
+         * PHOTOGATE/INPUT_EDGE still use -- this would have silently
+         * stayed on the rising default before today's fix. */
+        const char *input_block =
+            "{\"version\":1,"
+            "\"nodes\":["
+            "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"INPUT\",\"params\":{\"type\":\"photogate\",\"channel\":\"Photogate 1\",\"front\":\"falling\"}},"
+            "{\"id\":3,\"type\":\"IF\",\"params\":{}}"
+            "],"
+            "\"connections\":["
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}}"
+            "]}";
+        tf_compile_result_t res = tf_compile_program(input_block, strlen(input_block), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_OK);
+        TF_CHECK(r, g.channel_is_input[0] == true);
+        TF_CHECK(r, g.channel_edge_falling[0] == true); /* "front":"falling" recorded, not left on the rising default */
+    }
 }

@@ -300,6 +300,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                                       strcmp(type_buf, "DIGITAL_INPUT") == 0 || strcmp(type_buf, "INPUT_EDGE") == 0 ||
                                       strcmp(type_buf, "TRIGGER") == 0 ||
                                       strcmp(type_buf, "PIEZO") == 0 ||
+                                      strcmp(type_buf, "INPUT") == 0 || /* unified editor block, 2026-09-18/21 */
                                       (is_variable && strcmp(mode_buf, "capture_digital") == 0);
             bool is_analog_reader = is_variable && strcmp(mode_buf, "capture_analog") == 0;
             if ((is_digital_reader || is_analog_reader) && channel_idx >= 0) {
@@ -324,11 +325,22 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
             }
 
             /* Edge direction (2026-09-17): only INPUT_EDGE/PHOTOGATE ever
-             * carry this param from the editor; absent means rising
-             * (Graph is memset to 0, and channel_edge_falling's false is
-             * the "rising" state -- see its doc comment in scheduler.h). */
+             * carried this param from the editor, under "edge" -- absent
+             * means rising (Graph is memset to 0, and channel_edge_falling's
+             * false is the "rising" state -- see its doc comment in
+             * scheduler.h). The unified INPUT block (2026-09-18 editor
+             * redesign) renamed the field to "front" without updating this
+             * side to match -- found 2026-09-21 while wiring INPUT into the
+             * compiler: any program built with the new editor silently kept
+             * every channel on the rising-edge default, Front dropdown or
+             * not. Check "front" first (what the current editor actually
+             * exports), "edge" as a fallback for old INPUT_EDGE/PHOTOGATE
+             * saves -- a program only ever has one or the other, never both. */
             if (channel_idx >= 0) {
-                int edge_idx = tf_json_object_get(js, toks, params_idx, "edge");
+                int edge_idx = tf_json_object_get(js, toks, params_idx, "front");
+                if (edge_idx < 0) {
+                    edge_idx = tf_json_object_get(js, toks, params_idx, "edge");
+                }
                 if (edge_idx >= 0) {
                     char edge_buf[8];
                     tf_json_string(js, &toks[edge_idx], edge_buf, sizeof(edge_buf));

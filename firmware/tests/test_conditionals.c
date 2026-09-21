@@ -338,6 +338,35 @@ void test_conditionals(TestResult *r) {
         TF_CHECK(r, scheduler_active_context_count(&s) == 0);
     }
 
+    /* Same proof as DELAY_VALUE_JSON above, for the WAIT_INPUT family's
+     * "event happened" value -- scheduler_on_input_event() is the one
+     * that must set it, not exec_wait_input() (which only ever runs
+     * before the wait starts). Channels intern in node-param order:
+     * PHOTOGATE 1 -> 0 (node 2, declared first), OUT 1 -> 1, OUT 2 -> 2. */
+    static const char *PHOTOGATE_VALUE_JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
+        "{\"id\":3,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a\"}},"
+        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "],\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"a\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"true\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"false\"},\"to\":{\"node\":5,\"port\":\"in\"}}"
+        "]}";
+    {
+        NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
+        mock_hal_reset();
+        run(PHOTOGATE_VALUE_JSON, nodes, &g, &s, &start);
+        scheduler_start(&s, start);
+        TF_CHECK(r, scheduler_active_context_count(&s) == 1); /* parked waiting for PHOTOGATE 1, LOGIC hasn't run yet */
+        scheduler_on_input_event(&s, 0);
+        TF_CHECK(r, mock_hal_get_output(1) == true);  /* OUT 1 (channel 1): event happened -> LOGIC read 1 -> true branch */
+        TF_CHECK(r, scheduler_active_context_count(&s) == 0);
+    }
+
     static const char *NOT_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
