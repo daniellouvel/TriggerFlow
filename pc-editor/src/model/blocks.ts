@@ -62,6 +62,15 @@ export interface BlockDescriptor {
    * jusqu'à 4). valueOut : expose un port de sortie "value" unique. */
   valueIns?: 1 | -1;
   valueOut?: boolean;
+  /** LOGIC uniquement (2026-09-21) -- miroir exact de
+   * BlockDescriptor.value_port_names côté firmware (block.h) : ports
+   * d'entrée NOMMÉS plutôt qu'un unique "in" générique, nécessaire dès
+   * qu'une formule libre (ex. "a+b+c.d") n'est plus symétrique -- l'ordre
+   * de câblage seul ne suffit plus à savoir quel fil est quelle lettre.
+   * BlockNode.tsx rend un handle nommé par entrée listée ici au lieu du
+   * handle "in" générique ; graphAdapter.ts n'a rien à changer, il utilise
+   * déjà targetHandle tel quel. */
+  valuePortNames?: string[];
   /** MERGE uniquement (2026-09-18) -- miroir de join_race côté firmware
    * (block.h) : ce bloc à jonction ne fonctionne pas en barrière (qui
    * attend toutes les branches) mais en course -- la première branche
@@ -140,14 +149,6 @@ const COMPARE_OPERATORS = [
   { value: "ge", labelKey: "field.operator.ge" },
 ];
 
-/** Miroir exact de tf_program_compiler.c's formula mapping (LOGIC,
- * 2026-09-18 -- fusion des anciens blocs séparés Et/Ou en un seul bloc
- * avec ce sélecteur, demandé explicitement plutôt que deviné). */
-const LOGIC_FORMULAS = [
-  { value: "and", labelKey: "field.formula.and" },
-  { value: "or", labelKey: "field.formula.or" },
-];
-
 /** join_capable côté firmware (block_registry.c) est true pour tout bloc
  * ins==1 -- décidé le 2026-09-17 : la jonction (barrière générique,
  * docs/08 §8.3) n'a aucune raison d'être limitée à quelques types, elle
@@ -186,7 +187,13 @@ export const BLOCKS: BlockDescriptor[] = [
   ] },
   { typeName: "IF", category: "control", labelKey: "block.IF", ins: 1, outs: 2, outPorts: ["true", "false"], joinCapable: true, valueIns: 1, valueOut: true, defaultParams: {}, fields: [] },
   { typeName: "COMPARE", category: "control", labelKey: "block.COMPARE", ins: 1, outs: 2, outPorts: ["true", "false"], joinCapable: true, valueIns: 1, valueOut: true, defaultParams: { operator: "gt", threshold: 500 }, fields: [{ key: "operator", labelKey: "field.operator", kind: "select", options: COMPARE_OPERATORS }, { key: "threshold", labelKey: "field.threshold", kind: "number" }] },
-  { typeName: "LOGIC", category: "control", labelKey: "block.LOGIC", ins: 1, outs: 2, outPorts: ["true", "false"], joinCapable: true, valueIns: -1, valueOut: true, defaultParams: { formula: "and" }, fields: [{ key: "formula", labelKey: "field.formula", kind: "select", options: LOGIC_FORMULAS }] },
+  /* Formule libre (2026-09-21, remplace le sélecteur ET/OU) : variables
+   * a-d, "." = ET, "+" = OU, "!" = NON, parenthèses, précédence
+   * ordinaire (ET avant OU) -- mêmes règles que tf_program_compiler.c's
+   * parse_formula(). ins reste 1 dans le schéma de ports firmware (0/1
+   * seulement), mais valuePortNames fait apparaître 4 handles nommés
+   * a/b/c/d à la place du "in" générique -- voir BlockNode.tsx. */
+  { typeName: "LOGIC", category: "control", labelKey: "block.LOGIC", ins: 1, outs: 2, outPorts: ["true", "false"], joinCapable: true, valueIns: -1, valueOut: true, valuePortNames: ["a", "b", "c", "d"], defaultParams: { formula: "a+b" }, fields: [{ key: "formula", labelKey: "field.formula", kind: "text" }] },
   { typeName: "NOT", category: "control", labelKey: "block.NOT", ins: 1, outs: 2, outPorts: ["true", "false"], joinCapable: true, valueIns: 1, valueOut: true, defaultParams: {}, fields: [] },
   { typeName: "MERGE", category: "control", labelKey: "block.MERGE", ins: 1, outs: 1, joinCapable: true, joinRace: true, defaultParams: {}, fields: [] },
 

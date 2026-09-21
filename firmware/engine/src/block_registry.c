@@ -206,26 +206,35 @@ static exec_result_t exec_compare(Scheduler *s, ExecContext *ctx, const NodeIR *
     return EXEC_BRANCH;
 }
 
-/* LOGIC (2026-09-18, merged from the formerly-separate AND/OR block types --
- * mechanically identical in every way except the combining formula, so the
- * user asked for one block with a formula selector instead of two entries
- * in the palette): N-ary over value_sources[0..value_source_count), N
- * determined by however many wires actually landed on the growing
- * "value0/value1/..." ports (validated by the compiler against
- * value_ins == -1's "at least 1" requirement -- see
- * tf_program_compiler.c). node->logic_formula picks the combining rule:
- * 0 = AND (all wired values non-zero), 1 = OR (at least one). Also
- * records its own 0/1 result, same as COMPARE, so gates chain. */
+/* LOGIC (2026-09-18: merged from the formerly-separate AND/OR block types;
+ * 2026-09-21: AND/OR replaced by a free-form formula over named ports
+ * a/b/c/d, since a mixed expression like "a+b+c.d" isn't symmetric --
+ * see block.h's value_port_names and tf_program_compiler.c's
+ * parse_formula()). Evaluates node->formula_rpn (reverse Polish: a
+ * variable token pushes scheduler_get_node_value() of the matching
+ * value_sources[] slot -- TF_NO_EDGE there is a port the user didn't
+ * wire, same documented default-0 as any unexecuted node -- AND/OR pop
+ * two operands, NOT pops one) on a small fixed stack; formula_rpn_len
+ * is a compile-time-checked ceiling (TF_LOGIC_MAX_RPN), never a
+ * runtime-variable length that could overflow it. Also records its own
+ * 0/1 result, same as COMPARE, so gates chain. */
 static exec_result_t exec_logic(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    bool result = (node->logic_formula == 0);
-    for (uint8_t i = 0; i < node->value_source_count; i++) {
-        bool v = scheduler_get_node_value(s, node->value_sources[i]) != 0;
-        if (node->logic_formula == 0) {
-            if (!v) { result = false; break; }
-        } else {
-            if (v) { result = true; break; }
+    int32_t stack[TF_LOGIC_MAX_RPN];
+    uint8_t sp = 0;
+    for (uint8_t i = 0; i < node->formula_rpn_len; i++) {
+        uint8_t tok = node->formula_rpn[i];
+        if (tok <= TF_RPN_VAR_D) {
+            uint16_t src = node->value_sources[tok];
+            stack[sp++] = (src == TF_NO_EDGE) ? 0 : (scheduler_get_node_value(s, src) != 0);
+        } else if (tok == TF_RPN_NOT) {
+            stack[sp - 1] = !stack[sp - 1];
+        } else { /* TF_RPN_AND / TF_RPN_OR */
+            int32_t b = stack[--sp];
+            int32_t a = stack[--sp];
+            stack[sp++] = (tok == TF_RPN_AND) ? (a && b) : (a || b);
         }
     }
+    bool result = sp > 0 && stack[sp - 1] != 0;
     scheduler_set_node_value(s, ctx->node_index, result ? 1 : 0);
     ctx->chosen_port = result ? 0 : 1;
     return EXEC_BRANCH;
@@ -284,34 +293,36 @@ static exec_result_t exec_loop(Scheduler *s, ExecContext *ctx, const NodeIR *nod
  * -- first arrival runs exec(), the rest of that pass are absorbed; see
  * block.h. */
 static const BlockDescriptor REGISTRY[] = {
-    { "START",           exec_start,          0, 1, { "out", NULL, NULL, NULL },             false, false, 0,  false, false },
-    { "END",             exec_end,            1, 0, { NULL, NULL, NULL, NULL },               true,  false, 0,  false, false },
+    { "START",           exec_start,          0, 1, { "out", NULL, NULL, NULL },             false, false, 0,  false, false, { NULL, NULL, NULL, NULL } },
+    { "END",             exec_end,            1, 0, { NULL, NULL, NULL, NULL },               true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
 
-    { "DELAY",           exec_delay,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "DELAY",           exec_delay,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
 
-    { "DIGITAL_OUTPUT",  exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
-    { "VALVE",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
-    { "PWM",             exec_pwm,            1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
+    { "DIGITAL_OUTPUT",  exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
+    { "VALVE",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
+    { "PWM",             exec_pwm,            1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
 
-    { "PHOTOGATE",       exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
-    { "DIGITAL_INPUT",   exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
-    { "INPUT_EDGE",      exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
-    { "TRIGGER",         exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
-    { "PIEZO",           exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "PHOTOGATE",       exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
+    { "DIGITAL_INPUT",   exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
+    { "INPUT_EDGE",      exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
+    { "TRIGGER",         exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
+    { "PIEZO",           exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
 
-    { "PULSE_OUTPUT",    exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
-    { "FLASH_TRIGGER",   exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
-    { "CAMERA_TRIGGER",  exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false },
+    { "PULSE_OUTPUT",    exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
+    { "FLASH_TRIGGER",   exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
+    { "CAMERA_TRIGGER",  exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
 
-    { "VARIABLE",        exec_variable,       1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false },
-    { "MERGE",           exec_merge,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, true  },
+    { "VARIABLE",        exec_variable,       1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
+    { "MERGE",           exec_merge,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, true , { NULL, NULL, NULL, NULL } },
 
-    { "IF",              exec_if,             1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false },
-    { "COMPARE",         exec_compare,        1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false },
-    { "LOGIC",           exec_logic,          1, 2, { "true", "false", NULL, NULL },         true,  false, -1, true,  false },
-    { "NOT",             exec_not,            1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false },
+    { "IF",              exec_if,             1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false, { NULL, NULL, NULL, NULL } },
+    { "COMPARE",         exec_compare,        1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false, { NULL, NULL, NULL, NULL } },
+    /* value_port_names (2026-09-21): named a/b/c/d, not positional --
+     * see exec_logic and tf_program_compiler.c's parse_formula. */
+    { "LOGIC",           exec_logic,          1, 2, { "true", "false", NULL, NULL },         true,  false, -1, true,  false, { "a", "b", "c", "d" } },
+    { "NOT",             exec_not,            1, 2, { "true", "false", NULL, NULL },         true,  false, 1,  true,  false, { NULL, NULL, NULL, NULL } },
 
-    { "LOOP",            exec_loop,           1, 2, { "continue", "done", NULL, NULL },      true,  true,  0,  false, false },
+    { "LOOP",            exec_loop,           1, 2, { "continue", "done", NULL, NULL },      true,  true,  0,  false, false, { NULL, NULL, NULL, NULL } },
 };
 
 #define REGISTRY_COUNT (sizeof(REGISTRY) / sizeof(REGISTRY[0]))

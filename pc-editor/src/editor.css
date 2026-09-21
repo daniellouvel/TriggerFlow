@@ -353,6 +353,18 @@
   align-items: center;
   gap: 2px;
 }
+/* LOGIC's named value-input ports (a/b/c/d, 2026-09-21) -- mirrors
+ * .block-node-out but above the node, label-then-handle instead of
+ * handle-then-label since the handle itself sits on the node's top edge. */
+.block-node-in {
+  position: absolute;
+  top: -18px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
 .port-label { font-size: 9px; color: var(--text-faint); }
 .add-branch-btn {
   width: 16px; height: 16px;

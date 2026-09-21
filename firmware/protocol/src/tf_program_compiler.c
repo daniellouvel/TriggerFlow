@@ -43,6 +43,83 @@ static tf_compile_result_t ok_result(void) {
     return res;
 }
 
+/* LOGIC's free-form formula (2026-09-21). Recursive-descent parser over
+ *   expr   := term ('+' term)*
+ *   term   := factor ('.' factor)*
+ *   factor := '!' factor | '(' expr ')' | [a-d]
+ * emitting reverse Polish directly as each rule returns (postorder), so
+ * '.' (AND) binds tighter than '+' (OR) and '!' (NOT) tighter still --
+ * ordinary boolean-algebra precedence, matching this project's existing
+ * E1.E2/E1+E2 notation (see LOGIC's on-canvas summary). Spaces are
+ * skipped; anything else unrecognized is a syntax error, not a silent
+ * best-effort guess. */
+static bool formula_emit(uint8_t *rpn, uint8_t *len, uint8_t tok) {
+    if (*len >= TF_LOGIC_MAX_RPN) return false;
+    rpn[(*len)++] = tok;
+    return true;
+}
+
+static void formula_skip_ws(const char **p) {
+    while (**p == ' ' || **p == '\t') (*p)++;
+}
+
+static bool formula_parse_expr(const char **p, uint8_t *rpn, uint8_t *len);
+
+static bool formula_parse_factor(const char **p, uint8_t *rpn, uint8_t *len) {
+    formula_skip_ws(p);
+    if (**p == '!') {
+        (*p)++;
+        return formula_parse_factor(p, rpn, len) && formula_emit(rpn, len, TF_RPN_NOT);
+    }
+    if (**p == '(') {
+        (*p)++;
+        if (!formula_parse_expr(p, rpn, len)) return false;
+        formula_skip_ws(p);
+        if (**p != ')') return false;
+        (*p)++;
+        return true;
+    }
+    if (**p >= 'a' && **p <= 'd') {
+        uint8_t tok = (uint8_t)(**p - 'a'); /* TF_RPN_VAR_A..D are 0..3 */
+        (*p)++;
+        return formula_emit(rpn, len, tok);
+    }
+    return false;
+}
+
+static bool formula_parse_term(const char **p, uint8_t *rpn, uint8_t *len) {
+    if (!formula_parse_factor(p, rpn, len)) return false;
+    for (;;) {
+        formula_skip_ws(p);
+        if (**p != '.') return true;
+        (*p)++;
+        if (!formula_parse_factor(p, rpn, len)) return false;
+        if (!formula_emit(rpn, len, TF_RPN_AND)) return false;
+    }
+}
+
+static bool formula_parse_expr(const char **p, uint8_t *rpn, uint8_t *len) {
+    if (!formula_parse_term(p, rpn, len)) return false;
+    for (;;) {
+        formula_skip_ws(p);
+        if (**p != '+') return true;
+        (*p)++;
+        if (!formula_parse_term(p, rpn, len)) return false;
+        if (!formula_emit(rpn, len, TF_RPN_OR)) return false;
+    }
+}
+
+static bool parse_formula(const char *f, uint8_t *rpn, uint8_t *out_len) {
+    const char *p = f;
+    uint8_t len = 0;
+    if (!formula_parse_expr(&p, rpn, &len)) return false;
+    formula_skip_ws(&p);
+    if (*p != '\0') return false; /* trailing garbage after a complete expression */
+    if (len == 0) return false;
+    *out_len = len;
+    return true;
+}
+
 tf_compile_result_t tf_compile_program(const char *js, size_t len,
                                         NodeIR *out_nodes, uint16_t max_nodes,
                                         Graph *out_graph, uint16_t *start_node_index) {
@@ -278,18 +355,21 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 node.compare_value = (int32_t)tf_json_number(js, &toks[threshold_idx]);
             }
 
-            /* LOGIC's combining formula (2026-09-18, merged from the
-             * formerly-separate AND/OR block types). Same tolerant
-             * pattern as COMPARE's operator above: absent means AND
-             * (node.logic_formula's zero-init default from the memset
-             * below), only a present-but-unrecognized value is an error. */
-            int formula_idx = tf_json_object_get(js, toks, params_idx, "formula");
-            if (formula_idx >= 0) {
-                char formula_buf[4];
+            /* LOGIC's free-form formula (2026-09-21, replaces the old
+             * fixed AND/OR selector): variables a-d, '.'=AND, '+'=OR,
+             * '!'=NOT, parentheses, ordinary precedence. Required for a
+             * LOGIC node specifically, unlike COMPARE's operator above --
+             * there's no sensible default expression to fall back to. */
+            if (strcmp(type_buf, "LOGIC") == 0) {
+                int formula_idx = tf_json_object_get(js, toks, params_idx, "formula");
+                if (formula_idx < 0) {
+                    return error_result(TF_COMPILE_BAD_FORMULA, i, "LOGIC requires a \"formula\" param");
+                }
+                char formula_buf[32];
                 tf_json_string(js, &toks[formula_idx], formula_buf, sizeof(formula_buf));
-                if (strcmp(formula_buf, "and") == 0) node.logic_formula = 0;
-                else if (strcmp(formula_buf, "or") == 0) node.logic_formula = 1;
-                else return error_result(TF_COMPILE_BAD_JSON, i, "unknown LOGIC formula");
+                if (!parse_formula(formula_buf, node.formula_rpn, &node.formula_rpn_len)) {
+                    return error_result(TF_COMPILE_BAD_FORMULA, i, "malformed LOGIC formula");
+                }
             }
 
             /* LOOP's target iteration count. */
@@ -375,9 +455,9 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         /* Value consumers (2026-09-18, unified wire model): a block that
          * reads value operands (IF/COMPARE/LOGIC/NOT, value_ins != 0) no
          * longer has a separate "value" port to wire -- every ordinary
-         * source wired into its "in" IS one of its operands, in wiring
-         * order. Same validation/error codes as the old dedicated
-         * from_port=="value" branch, just triggered from here instead. */
+         * source wired into its "in" IS one of its operands. Same
+         * validation/error codes as the old dedicated from_port=="value"
+         * branch, just triggered from here instead. */
         const BlockDescriptor *to_desc = out_nodes[to_node].descriptor;
         if (to_desc->value_ins != 0) {
             if (!from_desc->produces_value) {
@@ -385,7 +465,32 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                                      "this block type doesn't produce a value");
             }
             NodeIR *to_node_ir = &out_nodes[to_node];
-            if (to_desc->value_ins > 0) {
+            if (to_desc->value_port_names[0] != NULL) {
+                /* Named ports (LOGIC's formula, 2026-09-21): resolved by
+                 * matching the connection's to.port string against
+                 * value_port_names, not by wiring order -- operand order
+                 * changes the result once the formula isn't symmetric
+                 * (a+b+c.d != d+c.a+b). */
+                char to_port[16];
+                tf_json_string(js, &toks[to_port_field], to_port, sizeof(to_port));
+                int slot = -1;
+                for (int p = 0; p < TF_MAX_PORTS && to_desc->value_port_names[p] != NULL; p++) {
+                    if (strcmp(to_desc->value_port_names[p], to_port) == 0) {
+                        slot = p;
+                        break;
+                    }
+                }
+                if (slot < 0) {
+                    return error_result(TF_COMPILE_UNKNOWN_PORT, to_node,
+                                         "unknown value input port name for this block type");
+                }
+                if (to_node_ir->value_sources[slot] != TF_NO_EDGE) {
+                    return error_result(TF_COMPILE_TOO_MANY_VALUE_INPUTS, to_node,
+                                         "this value input already has a connection");
+                }
+                to_node_ir->value_sources[slot] = (uint16_t)from_node;
+                to_node_ir->value_source_count++;
+            } else if (to_desc->value_ins > 0) {
                 /* Fixed arity (IF/NOT/COMPARE): exactly one operand. */
                 if (to_node_ir->value_source_count >= 1) {
                     return error_result(TF_COMPILE_TOO_MANY_VALUE_INPUTS, to_node,
@@ -394,8 +499,8 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 to_node_ir->value_sources[0] = (uint16_t)from_node;
                 to_node_ir->value_source_count = 1;
             } else {
-                /* Dynamic arity (LOGIC): positional append, capped at
-                 * TF_MAX_VALUE_INPUTS. */
+                /* Dynamic arity, positional (no other current user):
+                 * append, capped at TF_MAX_VALUE_INPUTS. */
                 if (to_node_ir->value_source_count >= TF_MAX_VALUE_INPUTS) {
                     return error_result(TF_COMPILE_TOO_MANY_VALUE_INPUTS, to_node,
                                          "too many value inputs on this node");

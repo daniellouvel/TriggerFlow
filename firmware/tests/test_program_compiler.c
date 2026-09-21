@@ -214,37 +214,24 @@ void test_program_compiler(TestResult *r) {
     }
 
     {
-        /* LOGIC is dynamic-arity but still capped at TF_MAX_VALUE_INPUTS
-         * (4) -- a 5th wire must be rejected, not silently dropped or
-         * overflowing value_sources[]. Node 5 chains through node 6
-         * (rather than a 5th direct edge from START) purely to stay
-         * under the *unrelated* TF_MAX_OUT_EDGES fan-out cap on START's
-         * own control-flow "out" port. Every VARIABLE (2/3/4/5/6) wires
-         * directly into node 7's "in" -- under the unified wire model
-         * (2026-09-18) that's simultaneously its 5th value operand, no
-         * separate value edge needed. */
+        /* LOGIC's value inputs are named ports (a/b/c/d, 2026-09-21), not
+         * a growing positional list -- so "too many" now means wiring
+         * the SAME named port twice (which one would it read?), not a
+         * 5th append past TF_MAX_VALUE_INPUTS. Node 3 targets port "a"
+         * a second time, after node 2 already claimed it. */
         const char *too_many_value_inputs =
             "{\"version\":1,"
             "\"nodes\":["
             "{\"id\":1,\"type\":\"START\",\"params\":{}},"
             "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
             "{\"id\":3,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
-            "{\"id\":4,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
-            "{\"id\":5,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
-            "{\"id\":6,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
-            "{\"id\":7,\"type\":\"LOGIC\",\"params\":{\"formula\":\"and\"}}"
+            "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a.b\"}}"
             "],"
             "\"connections\":["
             "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
             "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":4,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
-            "{\"from\":{\"node\":6,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}}"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"a\"}},"
+            "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"a\"}}"
             "]}";
         tf_compile_result_t res = tf_compile_program(too_many_value_inputs, strlen(too_many_value_inputs), nodes, 16, &g, &start);
         TF_CHECK(r, res.status == TF_COMPILE_TOO_MANY_VALUE_INPUTS);

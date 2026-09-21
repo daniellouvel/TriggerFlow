@@ -26,6 +26,22 @@
  * limit, same status as every other TF_MAX_* here. */
 #define TF_MAX_VALUE_INPUTS 4
 
+/* LOGIC's free-form formula (2026-09-21, replaces the old fixed AND/OR
+ * selector): compiled to a small reverse-Polish token sequence by
+ * tf_program_compiler.c's parse_formula(), evaluated by exec_logic()
+ * (block_registry.c). 15 tokens comfortably covers any expression over
+ * 4 variables with unary NOT and parentheses that this device class
+ * needs -- a compile-time ceiling for this build, not an architectural
+ * limit, same status as every other TF_MAX_ constant here. */
+#define TF_LOGIC_MAX_RPN 15
+#define TF_RPN_VAR_A 0
+#define TF_RPN_VAR_B 1
+#define TF_RPN_VAR_C 2
+#define TF_RPN_VAR_D 3
+#define TF_RPN_AND   4
+#define TF_RPN_OR    5
+#define TF_RPN_NOT   6
+
 /* Sentinel for "this output port was never wired" -- distinguishes an
  * intentionally-unconnected branch (e.g. IF's "false" left unwired) from
  * a legitimate edge to compiled node index 0. Only meaningful for
@@ -51,7 +67,8 @@ typedef struct NodeIR {
     bool     out_pulse;                     /* VALVE/DIGITAL_OUTPUT: state=="pulse" -- fire via hal_pulse_output(duration_ticks) instead of holding out_state as a level */
     uint8_t  compare_op;                   /* COMPARE: 0..5 for ==,!=,<,>,<=,>= */
     int32_t  compare_value;                /* COMPARE: threshold to compare the reading against */
-    uint8_t  logic_formula;                /* LOGIC: 0=AND (all wired values non-zero), 1=OR (at least one) */
+    uint8_t  formula_rpn[TF_LOGIC_MAX_RPN]; /* LOGIC: compiled formula (a-d, AND/OR/NOT), reverse Polish */
+    uint8_t  formula_rpn_len;
     uint16_t repeat_count;                 /* LOOP: target iteration count */
     uint16_t pwm_duty_pct;                 /* PWM: duty cycle, 0..100 */
     uint32_t pwm_freq_hz;                  /* PWM: carrier frequency in Hz */

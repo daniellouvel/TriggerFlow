@@ -68,9 +68,7 @@ export const fr: Record<string, string> = {
   "field.operator.gt": "> supérieur à",
   "field.operator.le": "≤ inférieur ou égal à",
   "field.operator.ge": "≥ supérieur ou égal à",
-  "field.formula": "Formule",
-  "field.formula.and": "ET (E1.E2)",
-  "field.formula.or": "OU (E1+E2)",
+  "field.formula": "Formule (ex. a+b+c.d)",
   "field.threshold": "Seuil",
 
   "panel.palette.title": "Blocs",

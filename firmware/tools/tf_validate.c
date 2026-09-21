@@ -35,6 +35,7 @@ static const char *status_name(tf_compile_status_t s) {
         case TF_COMPILE_UNKNOWN_VALUE_SOURCE: return "UNKNOWN_VALUE_SOURCE";
         case TF_COMPILE_TOO_MANY_VALUE_INPUTS: return "TOO_MANY_VALUE_INPUTS";
         case TF_COMPILE_VALUE_INPUT_COUNT_MISMATCH: return "VALUE_INPUT_COUNT_MISMATCH";
+        case TF_COMPILE_BAD_FORMULA: return "BAD_FORMULA";
         default: return "?";
     }
 }

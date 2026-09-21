@@ -110,14 +110,14 @@ void test_conditionals(TestResult *r) {
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
         "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 1\"}},"
         "{\"id\":3,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 2\"}},"
-        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"and\"}},"
+        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a.b\"}},"
         "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
         "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"a\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"b\"}},"
         "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
         "{\"from\":{\"node\":4,\"port\":\"false\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
         "]}";
@@ -146,14 +146,14 @@ void test_conditionals(TestResult *r) {
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
         "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 1\"}},"
         "{\"id\":3,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_digital\",\"channel\":\"IN 2\"}},"
-        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"or\"}},"
+        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a+b\"}},"
         "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
         "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"a\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"b\"}},"
         "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
         "{\"from\":{\"node\":4,\"port\":\"false\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
         "]}";
@@ -187,13 +187,13 @@ void test_conditionals(TestResult *r) {
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
         "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 1\",\"state\":\"on\"}},"
         "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 2\",\"state\":\"off\"}},"
-        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"or\"}},"
+        "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a+b\"}},"
         "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 3\",\"state\":\"on\"}}"
         "],\"connections\":["
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"a\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"b\"}},"
         "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}}"
         "]}";
     /* Channels: Vanne 1 -> 0, Vanne 2 -> 1, Vanne 3 -> 2. */
@@ -217,7 +217,7 @@ void test_conditionals(TestResult *r) {
         "{\"id\":3,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
         "{\"id\":4,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
         "{\"id\":5,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":0}},"
-        "{\"id\":6,\"type\":\"LOGIC\",\"params\":{\"formula\":\"and\"}},"
+        "{\"id\":6,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a.b.c.d\"}},"
         "{\"id\":7,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
         "{\"id\":8,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
         "],\"connections\":["
@@ -225,10 +225,10 @@ void test_conditionals(TestResult *r) {
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
         "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":4,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
-        "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"a\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"b\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"c\"}},"
+        "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"d\"}},"
         "{\"from\":{\"node\":6,\"port\":\"true\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
         "{\"from\":{\"node\":6,\"port\":\"false\"},\"to\":{\"node\":8,\"port\":\"in\"}}"
         "]}";
@@ -239,6 +239,69 @@ void test_conditionals(TestResult *r) {
         run(AND4_JSON, nodes, &g, &s, &start);
         scheduler_start(&s, start);
         TF_CHECK(r, mock_hal_get_output(1) == true);  /* OUT 2 (channel 1), false branch */
+        TF_CHECK(r, scheduler_active_context_count(&s) == 0);
+    }
+
+    /* Mixed formula, precedence (2026-09-21): "a+b+c.d" -- AND must bind
+     * tighter than OR (a+b+(c.d)), not evaluate left-to-right as if every
+     * operator were equal precedence ((a+b+c).d). a=0,b=1,c=1,d=0
+     * discriminates the two: correct is 0 OR 1 OR (1 AND 0) = true;
+     * naive left-to-right would be (0 OR 1 OR 1) AND 0 = false. */
+    static const char *MIXED_FORMULA_JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":0}},"
+        "{\"id\":3,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+        "{\"id\":4,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":1}},"
+        "{\"id\":5,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":0}},"
+        "{\"id\":6,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a+b+c.d\"}},"
+        "{\"id\":7,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+        "{\"id\":8,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+        "],\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"a\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"b\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"c\"}},"
+        "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"d\"}},"
+        "{\"from\":{\"node\":6,\"port\":\"true\"},\"to\":{\"node\":7,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":6,\"port\":\"false\"},\"to\":{\"node\":8,\"port\":\"in\"}}"
+        "]}";
+    {
+        NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
+        mock_hal_reset();
+        run(MIXED_FORMULA_JSON, nodes, &g, &s, &start);
+        scheduler_start(&s, start);
+        TF_CHECK(r, mock_hal_get_output(0) == true);  /* OUT 1 (channel 0): a+b+c.d true -> true branch */
+        TF_CHECK(r, scheduler_active_context_count(&s) == 0);
+    }
+    {
+        /* Unwired port defaults to 0 (documented convention, same as any
+         * unexecuted node): only wiring a and b for "a+b+c.d" still
+         * compiles and evaluates c/d as false. */
+        static const char *PARTIAL_JSON =
+            "{\"version\":1,\"nodes\":["
+            "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":0}},"
+            "{\"id\":3,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"constant\",\"value\":0}},"
+            "{\"id\":4,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a+b+c.d\"}},"
+            "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
+            "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"
+            "],\"connections\":["
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"a\"}},"
+            "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"b\"}},"
+            "{\"from\":{\"node\":4,\"port\":\"true\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":4,\"port\":\"false\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
+            "]}";
+        NodeIR nodes[16]; Graph g; Scheduler s; uint16_t start;
+        mock_hal_reset();
+        run(PARTIAL_JSON, nodes, &g, &s, &start);
+        scheduler_start(&s, start);
+        TF_CHECK(r, mock_hal_get_output(1) == true); /* OUT 2 (channel 1): a=b=0, c/d default 0 -> false branch */
         TF_CHECK(r, scheduler_active_context_count(&s) == 0);
     }
 

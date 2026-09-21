@@ -310,13 +310,13 @@ function Editor() {
       if (!targetDescriptor) return true;
 
       /* Fils de valeur unifiés (2026-09-18) : un bloc consommateur de
-       * valeur (Si/Comparer/Logique/Non, valueIns non nul) n'a qu'un
-       * port "in" ordinaire -- mais tout ce qu'on y câble devient aussi
-       * un de ses opérandes, donc la source doit produire une valeur, et
-       * l'arité (1 fixe, ou jusqu'à TF_MAX_VALUE_INPUTS pour Logique)
-       * doit être respectée. Remplace l'ancien port "value" séparé, qui
-       * causait la confusion "deux fils différents à tirer". */
-      if (targetDescriptor.valueIns) {
+       * valeur (Si/Comparer/Non, valueIns non nul) n'a qu'un port "in"
+       * ordinaire -- mais tout ce qu'on y câble devient aussi un de ses
+       * opérandes, donc la source doit produire une valeur, et l'arité (1
+       * fixe, ou jusqu'à TF_MAX_VALUE_INPUTS) doit être respectée.
+       * Remplace l'ancien port "value" séparé, qui causait la confusion
+       * "deux fils différents à tirer". */
+      if (targetDescriptor.valueIns && !targetDescriptor.valuePortNames) {
         const sourceDescriptor = BLOCK_BY_TYPE[
           nodesRef.current.find((n) => n.id === conn.source)?.data.blockType ?? ""
         ];
@@ -324,6 +324,26 @@ function Editor() {
         const wired = edgesRef.current.filter((e) => e.target === conn.target).length;
         const ceiling = targetDescriptor.valueIns === -1 ? TF_MAX_VALUE_INPUTS : 1;
         return wired < ceiling;
+      }
+
+      /* Ports de valeur NOMMÉS (LOGIC, 2026-09-21) : contrairement au cas
+       * générique ci-dessus, l'arité n'est pas "jusqu'à N fils au total"
+       * mais "au plus un fil par lettre" -- l'ordre de câblage seul ne
+       * suffit plus à distinguer a de b une fois la formule non symétrique
+       * (a+b+c.d). Même règle de source que ci-dessus (doit produire une
+       * valeur), même dédoublonnage par targetHandle que le repli
+       * joinCapable plus bas, mais explicite ici car ce bloc est aussi
+       * joinCapable (jointure de contrôle sur le nombre de fils câblés). */
+      if (targetDescriptor.valuePortNames) {
+        const sourceDescriptor = BLOCK_BY_TYPE[
+          nodesRef.current.find((n) => n.id === conn.source)?.data.blockType ?? ""
+        ];
+        if (!sourceDescriptor?.valueOut) return false;
+        if (!conn.targetHandle || !targetDescriptor.valuePortNames.includes(conn.targetHandle)) return false;
+        const alreadyOnThisPort = edgesRef.current.some(
+          (e) => e.target === conn.target && e.targetHandle === conn.targetHandle,
+        );
+        return !alreadyOnThisPort;
       }
 
       if (targetDescriptor.joinCapable) return true;

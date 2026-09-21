@@ -122,6 +122,17 @@ typedef struct {
      * this didn't require touching ~30 unrelated rows -- only MERGE's
      * new row supplies `true` for it. */
     bool join_race;
+
+    /* Named value-input ports (LOGIC's free-form formula, 2026-09-21):
+     * when set, value operands are resolved by matching a connection's
+     * to.port string against this array (index = value_sources[] slot)
+     * instead of positional append -- needed once operand order changes
+     * the result (a+b+c.d isn't symmetric, unlike plain AND/OR).
+     * Deliberately the last field, same trailing-field trick as
+     * join_race: every pre-existing REGISTRY[] row omits it (NULL in
+     * every slot), meaning "positional append", the original behavior
+     * IF/NOT/COMPARE's single unambiguous operand still uses. */
+    const char *value_port_names[TF_MAX_PORTS];
 } BlockDescriptor;
 
 /* Linear lookup is fine here: it only runs once per node, at graph-load

@@ -80,8 +80,27 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
     >
       <div className="block-node-bar" style={{ background: colorVar }} />
       {data.executed && <div className="block-node-executed-dot" />}
-      {descriptor.ins > 0 && (
-        <Handle type="target" position={Position.Top} id="in" className="block-handle" style={{ borderColor: colorVar }} />
+      {descriptor.valuePortNames ? (
+        descriptor.valuePortNames.map((port, i) => (
+          <div
+            key={port}
+            className="block-node-in"
+            style={{ left: `${((i + 1) / (descriptor.valuePortNames!.length + 1)) * 100}%` }}
+          >
+            <Handle
+              type="target"
+              position={Position.Top}
+              id={port}
+              className="block-handle"
+              style={{ borderColor: colorVar, position: "relative", left: 0, top: 0, transform: "none" }}
+            />
+            <span className="port-label mono">{port}</span>
+          </div>
+        ))
+      ) : (
+        descriptor.ins > 0 && (
+          <Handle type="target" position={Position.Top} id="in" className="block-handle" style={{ borderColor: colorVar }} />
+        )
       )}
       <div className="block-node-body">
         <div className="block-node-cat" style={{ color: colorVar }}>
@@ -121,7 +140,7 @@ function summarize(descriptor: BlockDescriptor, params: Record<string, unknown>)
     return "≥ 1";
   }
   if (descriptor.typeName === "LOGIC") {
-    return params.formula === "or" ? "E1+E2" : "E1.E2";
+    return String(params.formula ?? "");
   }
   if (descriptor.typeName === "VARIABLE") {
     return params.mode === "constant" ? `= ${params.value}` : String(params.channel ?? "");
