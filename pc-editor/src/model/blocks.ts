@@ -221,7 +221,7 @@ export const BLOCKS: BlockDescriptor[] = [
    * sémantiques différentes sous la même apparence. Un bloc `ins: 0` est
    * désormais traité comme une racine d'atteignabilité au même titre que
    * Départ (voir validate.ts), pas seulement Départ lui-même. */
-  { typeName: "INPUT", category: "input", labelKey: "block.INPUT", ins: 0, outs: 1, defaultParams: { type: "contact", channel: "Entrée 1", front: "rising" }, fields: [
+  { typeName: "INPUT", category: "input", labelKey: "block.INPUT", ins: 0, outs: 1, valueOut: true, defaultParams: { type: "contact", channel: "Entrée 1", front: "rising" }, fields: [
     { key: "type", labelKey: "field.input_type", kind: "select", options: [
       { value: "contact", labelKey: "field.input_type.contact" },
       { value: "photogate", labelKey: "field.input_type.photogate" },
