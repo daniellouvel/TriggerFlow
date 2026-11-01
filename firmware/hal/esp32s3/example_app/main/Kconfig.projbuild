@@ -1,0 +1,16 @@
+menu "TriggerFlow"
+
+    choice TF_BOARD
+        prompt "Target board"
+        default TF_BOARD_DEVKITC1
+        help
+            Selects the pin map in hal/esp32s3/board_pins.c.
+
+        config TF_BOARD_DEVKITC1
+            bool "ESP32-S3-DevKitC-1 (channel index -> GPIO4..11)"
+
+        config TF_BOARD_TRIGGERFLOW_V3
+            bool "TriggerFlow V3 main board (channel name -> fixed pin)"
+    endchoice
+
+endmenu

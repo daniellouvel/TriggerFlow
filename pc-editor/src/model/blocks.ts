@@ -250,7 +250,7 @@ export const BLOCKS: BlockDescriptor[] = [
   // ---- Sortie ----
   { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Sortie 1", state: "on", safeState: "off", duration: 100, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
   { typeName: "PULSE_OUTPUT", category: "output", labelKey: "block.PULSE_OUTPUT", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Sortie 1", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
-  { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Sortie 1", state: "on", duty: 50, freq: 1000, safeState: "off" }, fields: [channel(), stateField(), { key: "duty", labelKey: "field.duty", kind: "number" }, { key: "freq", labelKey: "field.freq", kind: "number" }, safeStateField()] },
+  { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Servo", state: "on", duty: 50, freq: 1000, safeState: "off" }, fields: [channel(), stateField(), { key: "duty", labelKey: "field.duty", kind: "number" }, { key: "freq", labelKey: "field.freq", kind: "number" }, safeStateField()] },
 
   // ---- Spécialisé ----
   { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Vanne 1", state: "on", safeState: "off", duration: 100, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
@@ -261,7 +261,7 @@ export const BLOCKS: BlockDescriptor[] = [
    * pour ne rien changer au comportement des programmes existants (avant
    * ce changement, ces deux blocs étaient *toujours* en impulsion). */
   { typeName: "FLASH_TRIGGER", category: "special", labelKey: "block.FLASH_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Flash 1", state: "pulse", safeState: "off", duration: 100, unit: "us" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
-  { typeName: "CAMERA_TRIGGER", category: "special", labelKey: "block.CAMERA_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Caméra 1", state: "pulse", safeState: "off", duration: 5, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
+  { typeName: "CAMERA_TRIGGER", category: "special", labelKey: "block.CAMERA_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Déclencheur", state: "pulse", safeState: "off", duration: 5, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
 ];
 
 export const BLOCK_BY_TYPE: Record<string, BlockDescriptor> = Object.fromEntries(

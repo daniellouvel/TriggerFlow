@@ -4,6 +4,7 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#include "sdkconfig.h"
 #include "tf_commands.h"
 #include "hal.h"
 #include "hal_esp32s3.h"
@@ -50,6 +51,7 @@
  * below has something real to register -- otherwise the loop over
  * dev.graph.channel_is_input would iterate zero times and the new
  * function would never actually get exercised, even at compile time. */
+#if !CONFIG_TF_BOARD_TRIGGERFLOW_V3
 static const char *TEST_JSON =
     "{\"version\":1,\"nodes\":["
     "{\"id\":1,\"type\":\"START\",\"params\":{}},"
@@ -65,6 +67,7 @@ static const char *TEST_JSON =
     "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
     "{\"from\":{\"node\":5,\"port\":\"out\"},\"to\":{\"node\":6,\"port\":\"in\"}}"
     "]}";
+#endif
 
 static tf_device_t dev;
 
@@ -136,6 +139,22 @@ static void on_gpio_input(uint16_t channel, void *user_ctx);
 static bool s_input_armed[TF_MAX_CHANNELS];
 static bool s_input_armed_falling[TF_MAX_CHANNELS];
 
+/* Points every channel index of the loaded program at its physical pin
+ * (2026-11-01). Must run before sync_input_pins_locked(): on the V3 board
+ * a channel's pin follows its NAME, so a new program can move index 0
+ * from one pin to another, and the input state tracked below is per
+ * index. The HAL detaches the old pin's interrupt itself when that
+ * happens; this only forgets that one was armed. Cheap enough for the
+ * once-a-second GET_STATUS poll: one name lookup per channel. */
+static void sync_channel_bindings_locked(void) {
+    for (uint16_t ch = 0; ch < TF_MAX_CHANNELS; ch++) {
+        const char *name = (ch < dev.graph.channel_count) ? dev.graph.channel_names[ch] : NULL;
+        if (hal_esp32s3_bind_channel(ch, name)) {
+            s_input_armed[ch] = false;
+        }
+    }
+}
+
 /* Makes the real GPIO interrupts match the currently loaded program.
  *
  * Added 2026-09-18, fixing a gap of exactly the same shape as the
@@ -177,6 +196,7 @@ static void sync_input_pins_locked(void) {
 static void after_command(void *ctx) {
     (void)ctx;
     engine_lock(NULL);
+    sync_channel_bindings_locked();
     sync_input_pins_locked();
     while (rearm_next_alarm_locked()) {
         scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
@@ -254,6 +274,11 @@ void app_main(void) {
     };
     usb_transport_init(&dev, &hooks);
 
+#if CONFIG_TF_BOARD_TRIGGERFLOW_V3
+    /* No boot demo on the real board (2026-11-01): it would drive a real
+     * valve at every power-up. Pins are still bound and parked at rest. */
+    after_command(NULL);
+#else
     /* The boot demo touches the same device the engine task and the USB
      * task do, so it takes the same lock as everyone else. */
     char upload_cmd[768]; /* TEST_JSON grew past 512 bytes once the PHOTOGATE branch was added */
@@ -270,6 +295,7 @@ void app_main(void) {
      * USB path makes after every command, so the boot demo and an
      * uploaded program go through identical code. */
     engine_lock(NULL);
+    sync_channel_bindings_locked();
     sync_input_pins_locked();
     engine_unlock(NULL);
 
@@ -278,6 +304,7 @@ void app_main(void) {
     tf_dispatch_command(&dev, start_cmd, strlen(start_cmd), resp, sizeof(resp));
     engine_unlock(NULL);
     after_command(NULL);
+#endif
 
     /* The real work happens in engine_task() on Core 1 and in
      * usb_transport.c's RX callback (comms, its own TinyUSB task on Core

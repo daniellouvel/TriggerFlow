@@ -1,35 +1,44 @@
 #include "hal.h"
 #include "hal_esp32s3.h"
+#include "board_pins.h"
 #include "driver/gpio.h"
 #include "driver/rmt_tx.h"
 #include "driver/mcpwm_prelude.h"
 #include "esp_adc/adc_oneshot.h"
+#include "esp_timer.h"
 #include "esp_check.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "soc/soc_caps.h"
+#include "sdkconfig.h"
 #include <inttypes.h>
 #include <string.h>
 
-/* Logical channel -> GPIO. GPIO4..11: none are strapping (0/3/45/46),
- * native-USB (19/20), or flash/PSRAM (26-37, the range that matters on
- * the N16R8/octal-PSRAM module this project ordered) pins -- see the
- * board-selection discussion in the project history and
- * docs/03-architecture-materielle.md. Whether a given channel is used as
- * a digital output, a digital input, an analog input, or a pulse output
- * depends only on which hal_* function is first called for it; each is
- * configured lazily below. */
-#define TF_ESP32S3_MAX_CHANNELS 8
-static const gpio_num_t CHANNEL_GPIO[TF_ESP32S3_MAX_CHANNELS] = {
-    GPIO_NUM_4, GPIO_NUM_5, GPIO_NUM_6, GPIO_NUM_7,
-    GPIO_NUM_8, GPIO_NUM_9, GPIO_NUM_10, GPIO_NUM_11,
-};
+/* Logical channel -> GPIO, filled by hal_esp32s3_bind_channel() each time
+ * a program is loaded (2026-11-01). On the DevKit build the name is
+ * ignored and the index picks GPIO4..11, exactly as before; on the
+ * TriggerFlow V3 board the name picks a fixed pin (board_pins.c). Whether
+ * a pin then acts as a digital output, digital input, analog input, pulse
+ * or PWM output depends only on which hal_* function is first called for
+ * it; each is configured lazily below.
+ *
+ * Everything that configures hardware is tracked per GPIO, not per
+ * channel: with name binding, channel 0 of one program and channel 0 of
+ * the next can be two different pins, and a per-channel "already
+ * configured" flag would leave the new pin untouched. */
+#define TF_ESP32S3_MAX_CHANNELS 32 /* = TF_MAX_CHANNELS, scheduler.h */
+#define TF_GPIO_COUNT SOC_GPIO_PIN_COUNT
+
+static const char *TAG = "tf_hal";
+
+static gpio_num_t s_channel_gpio[TF_ESP32S3_MAX_CHANNELS];
 
 static gptimer_handle_t s_gptimer;
-static bool s_digital_configured[TF_ESP32S3_MAX_CHANNELS];
+static bool s_digital_configured[TF_GPIO_COUNT];
 
 static adc_oneshot_unit_handle_t s_adc_unit;
-static bool s_adc_configured[TF_ESP32S3_MAX_CHANNELS];
-static adc_channel_t s_adc_channel[TF_ESP32S3_MAX_CHANNELS];
+static bool s_adc_configured[TF_GPIO_COUNT];
+static adc_channel_t s_adc_channel[TF_GPIO_COUNT];
 
 /* One RMT symbol carries two 15-bit durations (a real hardware layout,
  * docs/07-timing-esp32s3.md §7.3): 32767 ticks = 32.767ms each, so a
@@ -38,36 +47,57 @@ static adc_channel_t s_adc_channel[TF_ESP32S3_MAX_CHANNELS];
  * what this HAL did until 2026-09-18, making a VALVE's 5s impulsion
  * actually last 32.7ms while the journal reported 5000000. The 10s
  * ceiling below is a chosen, documented product limit (nothing in this
- * project opens a valve longer) that bounds the static per-channel
- * buffer -- not a hardware one. */
+ * project opens a valve longer) that bounds the static per-slot buffer
+ * -- not a hardware one. */
 #define TF_ESP32S3_RMT_MAX_TICKS    32767u
 #define TF_ESP32S3_PULSE_MAX_TICKS  10000000u /* 10s */
 #define TF_ESP32S3_PULSE_MAX_SYMBOLS ((TF_ESP32S3_PULSE_MAX_TICKS / (2u * TF_ESP32S3_RMT_MAX_TICKS)) + 2u)
 
-static rmt_channel_handle_t s_rmt_channel[TF_ESP32S3_MAX_CHANNELS];
+/* The ESP32-S3 has exactly 4 RMT TX channels (RMT_LL_TX_CANDIDATES_PER_
+ * INST in esp_hal_rmt). Before 2026-11-01 every pulse channel asked for
+ * its own one with ESP_ERROR_CHECK, so a 5th pulse output would have
+ * aborted the firmware -- harmless on the 8-pin DevKit layout nobody
+ * loaded that far, fatal on the V3 board's 4 flashes + 2 camera lines +
+ * 6 valves. Pins that don't get a slot pulse through the esp_timer
+ * fallback instead (see hal_pulse_output()). */
+#define TF_ESP32S3_RMT_SLOTS 4
+static gpio_num_t s_rmt_slot_gpio[TF_ESP32S3_RMT_SLOTS];
+static rmt_channel_handle_t s_rmt_channel[TF_ESP32S3_RMT_SLOTS];
 static rmt_encoder_handle_t s_rmt_copy_encoder;
-/* Per-channel, because rmt_transmit() is asynchronous: the payload must
- * stay valid until that channel's transmission completes, so channels
- * can't share one scratch buffer. ~4.9KB of static RAM in total. */
-static rmt_symbol_word_t s_rmt_symbols[TF_ESP32S3_MAX_CHANNELS][TF_ESP32S3_PULSE_MAX_SYMBOLS];
+/* Per slot, because rmt_transmit() is asynchronous: the payload must stay
+ * valid until that slot's transmission completes, so slots can't share
+ * one scratch buffer. ~2.5KB of static RAM in total. */
+static rmt_symbol_word_t s_rmt_symbols[TF_ESP32S3_RMT_SLOTS][TF_ESP32S3_PULSE_MAX_SYMBOLS];
+
+/* Fallback pulse: GPIO high now, a one-shot esp_timer drives it low.
+ * Dispatched from the timer interrupt when the build allows it
+ * (CONFIG_ESP_TIMER_SUPPORTS_ISR_DISPATCH_METHOD, sdkconfig.defaults),
+ * otherwise from the esp_timer task. No accuracy figure is claimed for
+ * either: unmeasured, docs/09-strategie-test-timing.md. */
+static esp_timer_handle_t s_soft_pulse_timer[TF_GPIO_COUNT];
 
 /* 2 MCPWM groups x 3 operators/timers each (docs/07-timing-esp32s3.md
  * §7.4) -- a real hardware ceiling on concurrent PWM channels, not a
  * made-up one. */
 #define TF_ESP32S3_PWM_RESOLUTION_HZ 1000000 /* 1 tick = 1us, same convention as everywhere else */
 #define TF_ESP32S3_PWM_MAX_CONCURRENT 6
-static mcpwm_timer_handle_t s_pwm_timer[TF_ESP32S3_MAX_CHANNELS];
-static mcpwm_oper_handle_t s_pwm_oper[TF_ESP32S3_MAX_CHANNELS];
-static mcpwm_cmpr_handle_t s_pwm_cmpr[TF_ESP32S3_MAX_CHANNELS];
-static mcpwm_gen_handle_t s_pwm_gen[TF_ESP32S3_MAX_CHANNELS];
+static mcpwm_timer_handle_t s_pwm_timer[TF_GPIO_COUNT];
+static mcpwm_oper_handle_t s_pwm_oper[TF_GPIO_COUNT];
+static mcpwm_cmpr_handle_t s_pwm_cmpr[TF_GPIO_COUNT];
+static mcpwm_gen_handle_t s_pwm_gen[TF_GPIO_COUNT];
 static int s_pwm_configured_count;
 
 static hal_input_event_cb_t s_input_cb;
 static void *s_input_cb_ctx;
 static bool s_gpio_isr_service_installed;
+static bool s_input_isr_attached[TF_GPIO_COUNT];
 
 static gptimer_alarm_cb_t s_alarm_cb;
 static void *s_alarm_cb_ctx;
+
+static gpio_num_t channel_gpio(uint16_t channel) {
+    return (channel < TF_ESP32S3_MAX_CHANNELS) ? s_channel_gpio[channel] : GPIO_NUM_NC;
+}
 
 /* The real GPTimer ISR handler, registered exactly once (see
  * hal_esp32s3_init() below) -- gptimer_register_event_callbacks() may
@@ -88,6 +118,30 @@ static bool IRAM_ATTR gptimer_trampoline(gptimer_handle_t timer, const gptimer_a
     return false;
 }
 
+/* V3 board only: every named pin gets a defined level at boot, before any
+ * program is loaded -- outputs driven low (the de-energised state of every
+ * driver on the board), inputs as plain inputs. The board's own pull
+ * resistors already hold the loads off through reset; this just stops the
+ * firmware from leaving a pin floating once it is running. */
+static void init_board_pins(void) {
+    size_t count = 0;
+    const tf_board_pin_t *pins = tf_board_pins(&count);
+    for (size_t i = 0; i < count; i++) {
+        gpio_config_t cfg = {
+            .pin_bit_mask = 1ULL << pins[i].gpio,
+            .mode = pins[i].is_input ? GPIO_MODE_INPUT : GPIO_MODE_INPUT_OUTPUT,
+            .pull_up_en = GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        ESP_ERROR_CHECK(gpio_config(&cfg));
+        if (!pins[i].is_input) {
+            gpio_set_level(pins[i].gpio, 0);
+        }
+        s_digital_configured[pins[i].gpio] = true;
+    }
+}
+
 void hal_esp32s3_init(void) {
     gptimer_config_t timer_cfg = {
         .clk_src = GPTIMER_CLK_SRC_DEFAULT,
@@ -102,10 +156,18 @@ void hal_esp32s3_init(void) {
     ESP_ERROR_CHECK(gptimer_enable(s_gptimer));
     ESP_ERROR_CHECK(gptimer_start(s_gptimer));
 
+    for (int ch = 0; ch < TF_ESP32S3_MAX_CHANNELS; ch++) {
+        s_channel_gpio[ch] = GPIO_NUM_NC;
+    }
+    for (int slot = 0; slot < TF_ESP32S3_RMT_SLOTS; slot++) {
+        s_rmt_slot_gpio[slot] = GPIO_NUM_NC;
+    }
     memset(s_digital_configured, 0, sizeof(s_digital_configured));
     memset(s_adc_configured, 0, sizeof(s_adc_configured));
     memset(s_rmt_channel, 0, sizeof(s_rmt_channel));
+    memset(s_soft_pulse_timer, 0, sizeof(s_soft_pulse_timer));
     memset(s_pwm_timer, 0, sizeof(s_pwm_timer));
+    memset(s_input_isr_attached, 0, sizeof(s_input_isr_attached));
     s_adc_unit = NULL;
     s_rmt_copy_encoder = NULL;
     s_pwm_configured_count = 0;
@@ -114,6 +176,48 @@ void hal_esp32s3_init(void) {
     s_gpio_isr_service_installed = false;
     s_alarm_cb = NULL;
     s_alarm_cb_ctx = NULL;
+
+    init_board_pins();
+}
+
+static void detach_input_isr(gpio_num_t gpio) {
+    if (gpio == GPIO_NUM_NC || !s_input_isr_attached[gpio]) {
+        return;
+    }
+    gpio_intr_disable(gpio);
+    gpio_isr_handler_remove(gpio);
+    s_input_isr_attached[gpio] = false;
+    s_digital_configured[gpio] = false; /* next hal_digital_* reconfigures it */
+}
+
+bool hal_esp32s3_bind_channel(uint16_t channel, const char *name) {
+    if (channel >= TF_ESP32S3_MAX_CHANNELS) {
+        return false;
+    }
+    gpio_num_t gpio = GPIO_NUM_NC;
+    if (tf_board_is_named()) {
+        const tf_board_pin_t *pin = tf_board_find(name);
+        if (pin != NULL) {
+            gpio = pin->gpio;
+        }
+    } else {
+        gpio = tf_board_devkit_gpio(channel);
+    }
+    if (gpio == s_channel_gpio[channel]) {
+        return false;
+    }
+    if (gpio == GPIO_NUM_NC && name != NULL && name[0] != '\0') {
+        /* Logged once per binding change, not per access: the editor's
+         * channel lists should make this impossible, so seeing it means
+         * the editor and board_pins.c have drifted apart. */
+        ESP_LOGW(TAG, "channel \"%s\" does not exist on this board, ignored", name);
+    }
+    /* The previous pin may still carry this channel's input interrupt;
+     * left attached, it would keep firing events for a channel index that
+     * now means something else. */
+    detach_input_isr(s_channel_gpio[channel]);
+    s_channel_gpio[channel] = gpio;
+    return true;
 }
 
 void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, void *user_ctx) {
@@ -126,35 +230,56 @@ void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, vo
     ESP_ERROR_CHECK(gptimer_set_alarm_action(s_gptimer, &alarm_cfg));
 }
 
-static void ensure_digital_configured(uint16_t channel) {
-    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_digital_configured[channel]) {
+/* True for a pin the board wires to something that drives it (the V3
+ * comparator outputs). Such a pin must never be set up as an output: a
+ * hal_digital_read() on it would otherwise go through
+ * ensure_digital_configured() below and fight the comparator. */
+static bool board_pin_is_input(gpio_num_t gpio) {
+    size_t count = 0;
+    const tf_board_pin_t *pins = tf_board_pins(&count);
+    for (size_t i = 0; i < count; i++) {
+        if (pins[i].gpio == gpio) {
+            return pins[i].is_input;
+        }
+    }
+    return false;
+}
+
+static void ensure_digital_configured(gpio_num_t gpio) {
+    if (gpio == GPIO_NUM_NC || s_digital_configured[gpio]) {
         return;
     }
+    bool input_only = board_pin_is_input(gpio);
     gpio_config_t cfg = {
-        .pin_bit_mask = 1ULL << CHANNEL_GPIO[channel],
-        .mode = GPIO_MODE_INPUT_OUTPUT,
+        .pin_bit_mask = 1ULL << gpio,
+        .mode = input_only ? GPIO_MODE_INPUT : GPIO_MODE_INPUT_OUTPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
     gpio_config(&cfg);
-    gpio_set_level(CHANNEL_GPIO[channel], 0);
-    s_digital_configured[channel] = true;
+    if (!input_only) {
+        gpio_set_level(gpio, 0);
+    }
+    s_digital_configured[gpio] = true;
 }
 
 void hal_digital_write(uint16_t channel, bool level) {
-    ensure_digital_configured(channel);
-    if (channel < TF_ESP32S3_MAX_CHANNELS) {
-        gpio_set_level(CHANNEL_GPIO[channel], level ? 1 : 0);
+    gpio_num_t gpio = channel_gpio(channel);
+    if (gpio == GPIO_NUM_NC) {
+        return;
     }
+    ensure_digital_configured(gpio);
+    gpio_set_level(gpio, level ? 1 : 0);
 }
 
 bool hal_digital_read(uint16_t channel) {
-    ensure_digital_configured(channel);
-    if (channel < TF_ESP32S3_MAX_CHANNELS) {
-        return gpio_get_level(CHANNEL_GPIO[channel]) != 0;
+    gpio_num_t gpio = channel_gpio(channel);
+    if (gpio == GPIO_NUM_NC) {
+        return false;
     }
-    return false;
+    ensure_digital_configured(gpio);
+    return gpio_get_level(gpio) != 0;
 }
 
 uint32_t hal_now_ticks(void) {
@@ -163,8 +288,8 @@ uint32_t hal_now_ticks(void) {
     return (uint32_t)value;
 }
 
-static void ensure_adc_configured(uint16_t channel) {
-    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_adc_configured[channel]) {
+static void ensure_adc_configured(gpio_num_t gpio) {
+    if (gpio == GPIO_NUM_NC || s_adc_configured[gpio]) {
         return;
     }
     if (s_adc_unit == NULL) {
@@ -173,12 +298,12 @@ static void ensure_adc_configured(uint16_t channel) {
     }
     adc_unit_t resolved_unit;
     adc_channel_t resolved_channel;
-    esp_err_t err = adc_oneshot_io_to_channel(CHANNEL_GPIO[channel], &resolved_unit, &resolved_channel);
-    if (err != ESP_OK) {
-        /* This GPIO isn't ADC-capable -- a program that routes COMPARE at
-         * this channel index onto a non-ADC pin is a configuration
-         * mistake this HAL can't fix; hal_analog_read() will just return
-         * 0 for it below rather than crash. */
+    esp_err_t err = adc_oneshot_io_to_channel(gpio, &resolved_unit, &resolved_channel);
+    if (err != ESP_OK || resolved_unit != ADC_UNIT_1) {
+        /* Not an ADC1 pin -- a program that routes COMPARE at this
+         * channel onto it is a configuration mistake this HAL can't fix;
+         * hal_analog_read() just returns 0 for it below rather than
+         * crash. ADC2 is excluded because it is shared with Wi-Fi. */
         return;
     }
     adc_oneshot_chan_cfg_t chan_cfg = {
@@ -186,30 +311,64 @@ static void ensure_adc_configured(uint16_t channel) {
         .bitwidth = ADC_BITWIDTH_DEFAULT,
     };
     ESP_ERROR_CHECK(adc_oneshot_config_channel(s_adc_unit, resolved_channel, &chan_cfg));
-    s_adc_channel[channel] = resolved_channel;
-    s_adc_configured[channel] = true;
+    s_adc_channel[gpio] = resolved_channel;
+    s_adc_configured[gpio] = true;
 }
 
 uint16_t hal_analog_read(uint16_t channel) {
-    ensure_adc_configured(channel);
-    if (channel >= TF_ESP32S3_MAX_CHANNELS || !s_adc_configured[channel]) {
+    gpio_num_t gpio = channel_gpio(channel);
+    ensure_adc_configured(gpio);
+    if (gpio == GPIO_NUM_NC || !s_adc_configured[gpio]) {
         return 0;
     }
     int raw = 0;
-    esp_err_t err = adc_oneshot_read(s_adc_unit, s_adc_channel[channel], &raw);
+    esp_err_t err = adc_oneshot_read(s_adc_unit, s_adc_channel[gpio], &raw);
     return (err == ESP_OK) ? (uint16_t)raw : 0;
 }
 
-static void ensure_rmt_configured(uint16_t channel) {
-    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_rmt_channel[channel] != NULL) {
-        return;
+static int rmt_slot_of(gpio_num_t gpio) {
+    for (int slot = 0; slot < TF_ESP32S3_RMT_SLOTS; slot++) {
+        if (s_rmt_slot_gpio[slot] == gpio) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+/* Returns the RMT slot driving `gpio`, claiming a free one if the pin is
+ * allowed to have one, or -1 for "use the esp_timer fallback". On the V3
+ * board only pins marked precise_pulse may claim (the four flashes); on
+ * the DevKit build the first four pins to pulse do. A slot is never
+ * handed back: the pin stays owned by RMT for the life of the firmware. */
+static int ensure_rmt_configured(gpio_num_t gpio) {
+    int slot = rmt_slot_of(gpio);
+    if (slot >= 0) {
+        return slot;
+    }
+    if (tf_board_is_named()) {
+        bool precise = false;
+        size_t count = 0;
+        const tf_board_pin_t *pins = tf_board_pins(&count);
+        for (size_t i = 0; i < count; i++) {
+            if (pins[i].gpio == gpio) {
+                precise = pins[i].precise_pulse;
+                break;
+            }
+        }
+        if (!precise) {
+            return -1;
+        }
+    }
+    slot = rmt_slot_of(GPIO_NUM_NC);
+    if (slot < 0) {
+        return -1;
     }
     if (s_rmt_copy_encoder == NULL) {
         rmt_copy_encoder_config_t encoder_cfg = { };
         ESP_ERROR_CHECK(rmt_new_copy_encoder(&encoder_cfg, &s_rmt_copy_encoder));
     }
     rmt_tx_channel_config_t chan_cfg = {
-        .gpio_num = CHANNEL_GPIO[channel],
+        .gpio_num = gpio,
         .clk_src = RMT_CLK_SRC_DEFAULT,
         .resolution_hz = 1000000, /* 1 tick = 1us, same convention as the GPTimer above */
         .mem_block_symbols = 48,  /* Espressif's own documented minimum, docs/07-timing-esp32s3.md §7.3 */
@@ -221,41 +380,21 @@ static void ensure_rmt_configured(uint16_t channel) {
          * queue them back to back instead of failing. */
         .trans_queue_depth = 4,
     };
-    ESP_ERROR_CHECK(rmt_new_tx_channel(&chan_cfg, &s_rmt_channel[channel]));
-    ESP_ERROR_CHECK(rmt_enable(s_rmt_channel[channel]));
+    esp_err_t err = rmt_new_tx_channel(&chan_cfg, &s_rmt_channel[slot]);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "no RMT channel for GPIO%d (%s), using the timer fallback", (int)gpio, esp_err_to_name(err));
+        s_rmt_channel[slot] = NULL;
+        return -1;
+    }
+    ESP_ERROR_CHECK(rmt_enable(s_rmt_channel[slot]));
+    s_rmt_slot_gpio[slot] = gpio;
+    /* RMT now owns the pad: plain gpio_set_level() no longer reaches it. */
+    s_digital_configured[gpio] = true;
+    return slot;
 }
 
-/* Fire-and-forget calibrated pulse handed to the autonomous peripheral
- * (docs/06-moteur-de-blocs.md §6.2): HIGH for width_ticks, then LOW.
- *
- * Up to ~65.5ms that is one RMT symbol. Beyond it, the width is spread
- * over a train of symbols whose halves are BOTH high, so the output
- * simply stays asserted across symbol boundaries -- the copy encoder
- * streams them into the 48-symbol memory block as it drains (the
- * driver's standard ping-pong refill), so a 5s impulsion costs the CPU
- * nothing beyond building the buffer once. Widths above
- * TF_ESP32S3_PULSE_MAX_TICKS are clamped, which is a real truncation and
- * therefore logged rather than silent.
- *
- * Must not be called from an ISR: the RMT driver's transmit path isn't
- * ISR-safe, and calling it from the GPTimer alarm is exactly what hung
- * the board before the engine moved onto its own task (see
- * example_app/main/main.c). */
-void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
-    ensure_rmt_configured(channel);
-    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_rmt_channel[channel] == NULL) {
-        return;
-    }
-    if (width_ticks == 0) {
-        return;
-    }
-    if (width_ticks > TF_ESP32S3_PULSE_MAX_TICKS) {
-        ESP_LOGW("tf_hal", "pulse width %" PRIu32 "us on channel %u clamped to %uus",
-                 width_ticks, (unsigned)channel, (unsigned)TF_ESP32S3_PULSE_MAX_TICKS);
-        width_ticks = TF_ESP32S3_PULSE_MAX_TICKS;
-    }
-
-    rmt_symbol_word_t *symbols = s_rmt_symbols[channel];
+static void rmt_pulse(int slot, uint32_t width_ticks) {
+    rmt_symbol_word_t *symbols = s_rmt_symbols[slot];
     size_t count = 0;
     uint32_t remaining = width_ticks;
     while (remaining > 0 && count < TF_ESP32S3_PULSE_MAX_SYMBOLS) {
@@ -284,39 +423,122 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
     }
 
     rmt_transmit_config_t tx_cfg = { .loop_count = 0 };
-    esp_err_t err = rmt_transmit(s_rmt_channel[channel], s_rmt_copy_encoder, symbols,
+    esp_err_t err = rmt_transmit(s_rmt_channel[slot], s_rmt_copy_encoder, symbols,
                                  count * sizeof(rmt_symbol_word_t), &tx_cfg);
     if (err != ESP_OK) {
         /* Used to be discarded outright. A dropped pulse is a real
          * missed shot for this project, so make it visible in the
          * monitor rather than leaving the next investigation blind. */
-        ESP_LOGW("tf_hal", "rmt_transmit failed on channel %u: %s", (unsigned)channel, esp_err_to_name(err));
+        ESP_LOGW(TAG, "rmt_transmit failed on GPIO%d: %s", (int)s_rmt_slot_gpio[slot], esp_err_to_name(err));
     }
 }
 
-/* Cancel whatever is in flight and leave the output at rest. disable/
- * enable is the driver's documented way to drop a pending transmission
- * (there is no per-transaction cancel), and it also clears anything
- * still queued behind it. Same non-ISR constraint as hal_pulse_output().
+static void IRAM_ATTR soft_pulse_end(void *arg) {
+    gpio_set_level((gpio_num_t)(uintptr_t)arg, 0);
+}
+
+static void soft_pulse(gpio_num_t gpio, uint32_t width_ticks) {
+    if (s_soft_pulse_timer[gpio] == NULL) {
+        esp_timer_create_args_t args = {
+            .callback = soft_pulse_end,
+            .arg = (void *)(uintptr_t)gpio,
+#if CONFIG_ESP_TIMER_SUPPORTS_ISR_DISPATCH_METHOD
+            .dispatch_method = ESP_TIMER_ISR,
+#else
+            .dispatch_method = ESP_TIMER_TASK,
+#endif
+            .name = "tf_pulse",
+        };
+        esp_err_t err = esp_timer_create(&args, &s_soft_pulse_timer[gpio]);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "esp_timer_create failed for GPIO%d: %s", (int)gpio, esp_err_to_name(err));
+            s_soft_pulse_timer[gpio] = NULL;
+            return;
+        }
+    }
+    ensure_digital_configured(gpio);
+    /* A pulse still running is restarted from now with the new width,
+     * not queued behind the first as RMT would. */
+    esp_timer_stop(s_soft_pulse_timer[gpio]);
+    gpio_set_level(gpio, 1);
+    esp_err_t err = esp_timer_start_once(s_soft_pulse_timer[gpio], width_ticks);
+    if (err != ESP_OK) {
+        gpio_set_level(gpio, 0); /* never leave a load on without its end */
+        ESP_LOGW(TAG, "esp_timer_start_once failed on GPIO%d: %s", (int)gpio, esp_err_to_name(err));
+    }
+}
+
+/* Fire-and-forget calibrated pulse (docs/06-moteur-de-blocs.md §6.2):
+ * HIGH for width_ticks, then LOW.
  *
- * Verified on the real board 2026-09-18 against a 3s pulse aborted at
+ * On a pin that holds an RMT slot the peripheral does the whole pulse.
+ * Up to ~65.5ms that is one RMT symbol; beyond it, the width is spread
+ * over a train of symbols whose halves are BOTH high, so the output
+ * simply stays asserted across symbol boundaries -- the copy encoder
+ * streams them into the 48-symbol memory block as it drains (the
+ * driver's standard ping-pong refill), so a 5s impulsion costs the CPU
+ * nothing beyond building the buffer once. Any other pin goes high here
+ * and an esp_timer brings it back low. Widths above
+ * TF_ESP32S3_PULSE_MAX_TICKS are clamped, which is a real truncation and
+ * therefore logged rather than silent.
+ *
+ * Must not be called from an ISR: the RMT driver's transmit path isn't
+ * ISR-safe, and calling it from the GPTimer alarm is exactly what hung
+ * the board before the engine moved onto its own task (see
+ * example_app/main/main.c). */
+void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
+    gpio_num_t gpio = channel_gpio(channel);
+    if (gpio == GPIO_NUM_NC || width_ticks == 0) {
+        return;
+    }
+    if (width_ticks > TF_ESP32S3_PULSE_MAX_TICKS) {
+        ESP_LOGW(TAG, "pulse width %" PRIu32 "us on channel %u clamped to %uus",
+                 width_ticks, (unsigned)channel, (unsigned)TF_ESP32S3_PULSE_MAX_TICKS);
+        width_ticks = TF_ESP32S3_PULSE_MAX_TICKS;
+    }
+    int slot = ensure_rmt_configured(gpio);
+    if (slot >= 0) {
+        rmt_pulse(slot, width_ticks);
+    } else {
+        soft_pulse(gpio, width_ticks);
+    }
+}
+
+/* Cancel whatever is in flight and leave the output at rest. For RMT,
+ * disable/enable is the driver's documented way to drop a pending
+ * transmission (there is no per-transaction cancel), and it also clears
+ * anything still queued behind it. Same non-ISR constraint as
+ * hal_pulse_output().
+ *
+ * Verified on the real board 2026-09-18 against a 3s RMT pulse aborted at
  * 1s: the driver accepts the sequence mid-transmission and logs nothing
  * -- which is the part worth checking, since an invalid call against a
  * driver state machine is exactly what crashed the GPTimer on the very
  * first hardware run. What is NOT verified is the resulting pad LEVEL;
  * that needs a scope (Phase 7, docs/09-strategie-test-timing.md). If it
  * turns out not to settle LOW, this needs an explicit all-low symbol
- * transmitted after re-enabling. */
+ * transmitted after re-enabling. The esp_timer fallback has never run on
+ * hardware at all (added 2026-11-01). */
 void hal_pulse_abort(uint16_t channel) {
-    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_rmt_channel[channel] == NULL) {
-        return; /* nothing ever pulsed on this channel -- no-op, by contract */
+    gpio_num_t gpio = channel_gpio(channel);
+    if (gpio == GPIO_NUM_NC) {
+        return;
     }
-    ESP_ERROR_CHECK_WITHOUT_ABORT(rmt_disable(s_rmt_channel[channel]));
-    ESP_ERROR_CHECK_WITHOUT_ABORT(rmt_enable(s_rmt_channel[channel]));
+    int slot = rmt_slot_of(gpio);
+    if (slot >= 0) {
+        ESP_ERROR_CHECK_WITHOUT_ABORT(rmt_disable(s_rmt_channel[slot]));
+        ESP_ERROR_CHECK_WITHOUT_ABORT(rmt_enable(s_rmt_channel[slot]));
+        return;
+    }
+    if (s_soft_pulse_timer[gpio] == NULL) {
+        return; /* nothing ever pulsed on this pin -- no-op, by contract */
+    }
+    esp_timer_stop(s_soft_pulse_timer[gpio]);
+    gpio_set_level(gpio, 0);
 }
 
-static void ensure_pwm_configured(uint16_t channel) {
-    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_pwm_timer[channel] != NULL) {
+static void ensure_pwm_configured(gpio_num_t gpio) {
+    if (gpio == GPIO_NUM_NC || s_pwm_timer[gpio] != NULL) {
         return;
     }
     if (s_pwm_configured_count >= TF_ESP32S3_PWM_MAX_CONCURRENT) {
@@ -335,29 +557,30 @@ static void ensure_pwm_configured(uint16_t channel) {
         .count_mode = MCPWM_TIMER_COUNT_MODE_UP,
         .period_ticks = TF_ESP32S3_PWM_RESOLUTION_HZ / 1000, /* placeholder 1kHz; hal_pwm_write() sets the real period before ever starting the timer */
     };
-    ESP_ERROR_CHECK(mcpwm_new_timer(&timer_cfg, &s_pwm_timer[channel]));
+    ESP_ERROR_CHECK(mcpwm_new_timer(&timer_cfg, &s_pwm_timer[gpio]));
 
     mcpwm_operator_config_t oper_cfg = { .group_id = group_id };
-    ESP_ERROR_CHECK(mcpwm_new_operator(&oper_cfg, &s_pwm_oper[channel]));
-    ESP_ERROR_CHECK(mcpwm_operator_connect_timer(s_pwm_oper[channel], s_pwm_timer[channel]));
+    ESP_ERROR_CHECK(mcpwm_new_operator(&oper_cfg, &s_pwm_oper[gpio]));
+    ESP_ERROR_CHECK(mcpwm_operator_connect_timer(s_pwm_oper[gpio], s_pwm_timer[gpio]));
 
     mcpwm_comparator_config_t cmpr_cfg = { .flags.update_cmp_on_tez = true };
-    ESP_ERROR_CHECK(mcpwm_new_comparator(s_pwm_oper[channel], &cmpr_cfg, &s_pwm_cmpr[channel]));
+    ESP_ERROR_CHECK(mcpwm_new_comparator(s_pwm_oper[gpio], &cmpr_cfg, &s_pwm_cmpr[gpio]));
 
-    mcpwm_generator_config_t gen_cfg = { .gen_gpio_num = CHANNEL_GPIO[channel] };
-    ESP_ERROR_CHECK(mcpwm_new_generator(s_pwm_oper[channel], &gen_cfg, &s_pwm_gen[channel]));
+    mcpwm_generator_config_t gen_cfg = { .gen_gpio_num = gpio };
+    ESP_ERROR_CHECK(mcpwm_new_generator(s_pwm_oper[gpio], &gen_cfg, &s_pwm_gen[gpio]));
 
     /* HIGH when the timer crosses zero, LOW when it reaches the compare
      * value -- the standard up-counting PWM waveform. */
     ESP_ERROR_CHECK(mcpwm_generator_set_action_on_timer_event(
-        s_pwm_gen[channel],
+        s_pwm_gen[gpio],
         MCPWM_GEN_TIMER_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, MCPWM_TIMER_EVENT_EMPTY, MCPWM_GEN_ACTION_HIGH)));
     ESP_ERROR_CHECK(mcpwm_generator_set_action_on_compare_event(
-        s_pwm_gen[channel],
-        MCPWM_GEN_COMPARE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, s_pwm_cmpr[channel], MCPWM_GEN_ACTION_LOW)));
+        s_pwm_gen[gpio],
+        MCPWM_GEN_COMPARE_EVENT_ACTION(MCPWM_TIMER_DIRECTION_UP, s_pwm_cmpr[gpio], MCPWM_GEN_ACTION_LOW)));
 
-    ESP_ERROR_CHECK(mcpwm_timer_enable(s_pwm_timer[channel]));
+    ESP_ERROR_CHECK(mcpwm_timer_enable(s_pwm_timer[gpio]));
     s_pwm_configured_count++;
+    s_digital_configured[gpio] = true; /* MCPWM now owns the pad */
 }
 
 /* Continuous carrier, not a one-shot pulse (decided 2026-09-17) -- turning
@@ -365,13 +588,14 @@ static void ensure_pwm_configured(uint16_t channel) {
  * leaving it wherever the waveform happened to be mid-cycle, so "off" is
  * always a clean, deterministic level. */
 void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz) {
-    ensure_pwm_configured(channel);
-    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_pwm_timer[channel] == NULL) {
+    gpio_num_t gpio = channel_gpio(channel);
+    ensure_pwm_configured(gpio);
+    if (gpio == GPIO_NUM_NC || s_pwm_timer[gpio] == NULL) {
         return;
     }
     if (!on) {
-        mcpwm_timer_start_stop(s_pwm_timer[channel], MCPWM_TIMER_STOP_EMPTY);
-        mcpwm_generator_set_force_level(s_pwm_gen[channel], 0, true);
+        mcpwm_timer_start_stop(s_pwm_timer[gpio], MCPWM_TIMER_STOP_EMPTY);
+        mcpwm_generator_set_force_level(s_pwm_gen[gpio], 0, true);
         return;
     }
     uint32_t period_ticks = (freq_hz == 0) ? 0 : TF_ESP32S3_PWM_RESOLUTION_HZ / freq_hz;
@@ -380,10 +604,10 @@ void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_h
     }
     uint16_t clamped_duty = (duty_pct > 100) ? 100 : duty_pct;
 
-    mcpwm_generator_set_force_level(s_pwm_gen[channel], -1, false); /* release any force-low left by a previous "off" */
-    mcpwm_timer_set_period(s_pwm_timer[channel], period_ticks);
-    mcpwm_comparator_set_compare_value(s_pwm_cmpr[channel], (uint32_t)(((uint64_t)period_ticks * clamped_duty) / 100));
-    mcpwm_timer_start_stop(s_pwm_timer[channel], MCPWM_TIMER_START_NO_STOP);
+    mcpwm_generator_set_force_level(s_pwm_gen[gpio], -1, false); /* release any force-low left by a previous "off" */
+    mcpwm_timer_set_period(s_pwm_timer[gpio], period_ticks);
+    mcpwm_comparator_set_compare_value(s_pwm_cmpr[gpio], (uint32_t)(((uint64_t)period_ticks * clamped_duty) / 100));
+    mcpwm_timer_start_stop(s_pwm_timer[gpio], MCPWM_TIMER_START_NO_STOP);
 }
 
 /* Runs in ISR context (gpio_isr_handler_add()'s own contract, same as
@@ -398,7 +622,8 @@ static void IRAM_ATTR on_gpio_input_isr(void *arg) {
 }
 
 void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_input_event_cb_t callback, void *user_ctx) {
-    if (channel >= TF_ESP32S3_MAX_CHANNELS) {
+    gpio_num_t gpio = channel_gpio(channel);
+    if (gpio == GPIO_NUM_NC) {
         return;
     }
     /* Configure as a REAL input, not via ensure_digital_configured()
@@ -414,18 +639,20 @@ void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_inp
      * picks up enough noise to fire the edge interrupt on its own.
      * Enabling the pull *opposite* the edge we're waiting for gives the
      * pin a defined resting level and means a bare pushbutton to 3V3
-     * (rising) or GND (falling) works with no external resistor. */
+     * (rising) or GND (falling) works with no external resistor. On the
+     * V3 board the TLV3501 drives the pin push-pull, so the weak pull
+     * changes nothing there. */
     gpio_config_t cfg = {
-        .pin_bit_mask = 1ULL << CHANNEL_GPIO[channel],
+        .pin_bit_mask = 1ULL << gpio,
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = falling ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
         .pull_down_en = falling ? GPIO_PULLDOWN_DISABLE : GPIO_PULLDOWN_ENABLE,
         .intr_type = falling ? GPIO_INTR_NEGEDGE : GPIO_INTR_POSEDGE,
     };
     ESP_ERROR_CHECK(gpio_config(&cfg));
-    /* Claim the channel so a later hal_digital_read() on it doesn't send
+    /* Claim the pin so a later hal_digital_read() on it doesn't send
      * ensure_digital_configured() back over this with INPUT_OUTPUT. */
-    s_digital_configured[channel] = true;
+    s_digital_configured[gpio] = true;
 
     if (!s_gpio_isr_service_installed) {
         ESP_ERROR_CHECK(gpio_install_isr_service(0));
@@ -433,23 +660,22 @@ void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_inp
     }
     s_input_cb = callback;
     s_input_cb_ctx = user_ctx;
+    if (s_input_isr_attached[gpio]) {
+        gpio_isr_handler_remove(gpio); /* re-registration with a new edge: replace, don't stack */
+    }
     /* intr_type already set by gpio_config() above -- kept as one call
      * rather than two so the edge and the matching pull can't drift
      * apart. */
-    ESP_ERROR_CHECK(gpio_isr_handler_add(CHANNEL_GPIO[channel], on_gpio_input_isr, (void *)(uintptr_t)channel));
-    ESP_ERROR_CHECK(gpio_intr_enable(CHANNEL_GPIO[channel]));
+    ESP_ERROR_CHECK(gpio_isr_handler_add(gpio, on_gpio_input_isr, (void *)(uintptr_t)channel));
+    ESP_ERROR_CHECK(gpio_intr_enable(gpio));
+    s_input_isr_attached[gpio] = true;
 }
 
 /* Hands a channel back, so a newly uploaded program can use it as an
  * ordinary output (2026-09-18). Without this, a channel that was an
  * input in the previous program would stay in GPIO_MODE_INPUT with its
  * ISR attached, and hal_digital_write() on it would silently do nothing
- * -- ensure_digital_configured() skips channels it has already set up. */
+ * -- ensure_digital_configured() skips pins it has already set up. */
 void hal_esp32s3_release_input(uint16_t channel) {
-    if (channel >= TF_ESP32S3_MAX_CHANNELS) {
-        return;
-    }
-    gpio_intr_disable(CHANNEL_GPIO[channel]);
-    gpio_isr_handler_remove(CHANNEL_GPIO[channel]);
-    s_digital_configured[channel] = false; /* next hal_digital_* reconfigures it */
+    detach_input_isr(channel_gpio(channel));
 }

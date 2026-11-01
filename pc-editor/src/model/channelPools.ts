@@ -31,32 +31,33 @@ export type ChannelPoolId =
 interface ChannelPool {
   prefix: string;
   count: number;
+  /** Noms explicites, quand « préfixe + numéro » ne décrit pas la broche. */
+  names?: string[];
 }
 
+/* Carte principale TriggerFlow V3 (2026-11-01) : ces noms sont ceux que le
+ * firmware relie à une broche fixe (firmware/hal/esp32s3/board_pins.c) --
+ * les deux listes doivent rester identiques. Les six entrées RJ45 sont
+ * universelles (même comparateur pour photo, son, module ou contact), d'où
+ * un seul jeu de noms « Entrée 1-6 » pour tous les types d'entrée. */
 export const CHANNEL_POOLS: Record<ChannelPoolId, ChannelPool> = {
-  vanne: { prefix: "Vanne", count: 6 }, // GPIO15-18/21/47, driver MOSFET dédié
-  flash: { prefix: "Flash", count: 4 }, // GPIO10-13, opto-isolé
-  camera: { prefix: "Caméra", count: 1 }, // GPIO14, opto-isolé
-  generic_out: { prefix: "Sortie", count: 8 }, // expandeur I2C U2 GPB0-7
-  // Pool séparé de generic_out, pas un sous-ensemble validé à part : MCPWM
-  // n'a que 6 opérateurs au total sur la puce (2 groupes x 3, hal_esp32s3.c
-  // TF_ESP32S3_PWM_MAX_CONCURRENT). Un 7e canal PWM échoue en silence côté
-  // firmware (hal_pwm_write() no-op, aucune erreur ni log) -- corrigé côté
-  // éditeur le 2026-09-21 en limitant la liste fermée à 6 plutôt que de
-  // laisser PWM piocher dans les 8 noms de generic_out.
-  pwm: { prefix: "Sortie", count: 6 },
-  photogate: { prefix: "Photogate", count: 2 }, // GPIO6-7, comparateur dédié
-  trigger: { prefix: "Trigger", count: 2 }, // GPIO8-9, opto-isolé
-  generic_in: { prefix: "Entrée", count: 8 }, // expandeur I2C U2 GPA0-7
-  analog: { prefix: "Analogique", count: 3 }, // GPIO1/2/4, ADC1 générique
+  vanne: { prefix: "Vanne", count: 6 }, // IO48/47/21/14/13/12, MOSFET
+  flash: { prefix: "Flash", count: 4 }, // IO42/41/40/39, opto-isolé, RMT
+  camera: { prefix: "Caméra", count: 2, names: ["Déclencheur", "Mise au point"] }, // IO2/IO1, opto-isolé
+  // Pas encore relié sur la carte V3 : la seule sortie générique y est le
+  // relais, sur l'expandeur MCP23017 (étape suivante du firmware).
+  generic_out: { prefix: "Sortie", count: 8 },
+  // Une seule sortie PWM sur la carte V3 : le servo (IO38, tampon 5 V).
+  pwm: { prefix: "Servo", count: 1, names: ["Servo"] },
+  photogate: { prefix: "Entrée", count: 6 }, // IO4/5/6/7/15/16, TLV3501
+  trigger: { prefix: "Entrée", count: 6 },
+  generic_in: { prefix: "Entrée", count: 6 },
+  // Aucune entrée analogique utilisateur sur la carte V3 (l'ADC de l'ESP32
+  // ne sert qu'à mesurer le +5V) : liste gardée pour la DevKit.
+  analog: { prefix: "Analogique", count: 3 },
 };
 
-/** PIEZO n'a volontairement aucune entrée ici -- docs/03 §3.6 ne lui
- * réserve plus de pool dédié (contrairement à l'ancien §3.2), et aucune
- * décision de repli n'a encore été prise (2026-09-17). Son champ canal
- * reste donc en texte libre tant que ce n'est pas tranché.
- *
- * IF/COMPARE/LOGIC/NOT n'ont plus d'entrée ici depuis le 2026-09-17 :
+/** IF/COMPARE/LOGIC/NOT n'ont plus d'entrée ici depuis le 2026-09-17 :
  * ils lisent maintenant un fil de valeur câblé (VARIABLE ou un autre
  * bloc logique), plus un canal matériel direct -- voir docs/11 §11.1/§11.2.
  *
@@ -74,6 +75,7 @@ export const BLOCK_TYPE_TO_POOL: Partial<Record<string, ChannelPoolId>> = {
 };
 
 function channelNames(pool: ChannelPool): string[] {
+  if (pool.names) return pool.names;
   return Array.from({ length: pool.count }, (_, i) => `${pool.prefix} ${i + 1}`);
 }
 
@@ -92,10 +94,9 @@ export function channelOptionsFor(blockType: string, params?: Record<string, unk
   if (blockType === "INPUT") {
     if (params?.type === "photogate") return channelNames(CHANNEL_POOLS.photogate);
     if (params?.type === "trigger") return channelNames(CHANNEL_POOLS.trigger);
-    /* "piezo" : docs/03 §3.6 ne lui réserve plus de pool dédié -- texte
-     * libre, même statut que l'ancien bloc PIEZO. "contact" (le
-     * préréglage générique) utilise le pool d'entrées numériques. */
-    if (params?.type === "piezo") return null;
+    /* "piezo", "contact" et les autres : sur la carte V3 tous les capteurs
+     * passent par les mêmes six entrées RJ45 universelles (2026-11-01) --
+     * le piézo n'est plus en texte libre. */
     return channelNames(CHANNEL_POOLS.generic_in);
   }
   const poolId = BLOCK_TYPE_TO_POOL[blockType];

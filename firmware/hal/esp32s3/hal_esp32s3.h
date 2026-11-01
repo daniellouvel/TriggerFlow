@@ -69,6 +69,17 @@
 
 void hal_esp32s3_init(void);
 
+/* Points `channel` at its physical pin (2026-11-01). Call for every
+ * channel of the loaded program after each command, as main.c's
+ * sync_channel_bindings_locked() does, and with name == NULL for indexes
+ * the program no longer uses. On the DevKit build the name is ignored and
+ * the index picks GPIO4..11; on the TriggerFlow V3 board the name picks a
+ * fixed pin (board_pins.c) and an unknown name binds to nothing, so every
+ * hal_* call on that channel becomes a no-op. Returns true when the pin
+ * actually changed -- any input interrupt on the old pin has then been
+ * detached, and the caller must forget it had armed one. */
+bool hal_esp32s3_bind_channel(uint16_t channel, const char *name);
+
 /* Arms a one-shot alarm for `target_tick` (same tick base as
  * hal_now_ticks()), replacing any previously armed alarm. `callback`
  * runs in ISR context per GPTimer's own contract -- see the ISR-safety

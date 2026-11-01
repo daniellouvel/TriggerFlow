@@ -31,7 +31,7 @@ export const TWO_VALVE_EXAMPLE: ProgramFile = {
     { id: 5, type: "VALVE", params: { channel: "Vanne 2", state: "on" }, position: { x: 500, y: 130 } },
     { id: 6, type: "DELAY", params: { duration: 35, unit: "ms" }, position: { x: 500, y: 240 } },
     { id: 7, type: "VALVE", params: { channel: "Vanne 2", state: "off" }, position: { x: 500, y: 350 } },
-    { id: 8, type: "INPUT", params: { type: "photogate", channel: "Photogate 1", front: "rising" }, position: { x: 320, y: 460 } },
+    { id: 8, type: "INPUT", params: { type: "photogate", channel: "Entrée 1", front: "rising" }, position: { x: 320, y: 460 } },
     { id: 9, type: "DELAY", params: { duration: 8.25, unit: "ms" }, position: { x: 320, y: 570 } },
     { id: 10, type: "FLASH_TRIGGER", params: { channel: "Flash 1", duration: 100, unit: "us" }, position: { x: 320, y: 680 } },
   ],

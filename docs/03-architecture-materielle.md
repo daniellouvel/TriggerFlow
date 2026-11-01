@@ -236,3 +236,22 @@ Décidé le 2026-09-17 : le DevKitC-1 reste la base de développement (Phases ac
 Ce qui change à la transition (zone MCU seulement, cf. schéma de référence Espressif) : régulateur 5V→3V3 (LDO/buck), découplage du module, EN (reset, pull-up 10k + bouton + anti-rebond), IO0 (boot, pull-up 10k + bouton), USB-C natif câblé sur D+/D- avec résistances CC1/CC2 5,1k, empreinte SMD du module au lieu du footprint header 2×22. Tout le reste du schéma (protections E/S, I2C, analogique, moteur, vannes/flash/caméra/photogate/trigger, alim charge) est indépendant du choix de module et ne change pas.
 
 Raison de reporter ce choix plutôt que de le faire maintenant : ce n'est pas de la procrastination — le faire à la Phase 11 signifie le faire une seule fois, une fois que tous les besoins réels sont validés par les tests des phases précédentes, plutôt que de risquer de le refaire une deuxième fois si un besoin change encore d'ici là.
+
+## 3.9 Carte principale TriggerFlow V3 (réelle, 2026-11-01)
+
+La carte réellement dessinée (projet EasyEDA `TriggerFlow_V3`, dépôt `daniellouvel/TriggerFlow-hard`, branche `master`) remplace les allocations théoriques des §3.6 à §3.8 pour tout ce qui touche au firmware. Module **ESP32-S3-WROOM-1-N16R8** soudé directement (U101), USB natif, six entrées capteur universelles sur RJ45, quatre flashs et l'appareil photo sur jacks, six vannes, un servo et un relais. Brochage lu dans la liste de connexions de la page MCU.
+
+| Canal (nom dans le programme) | GPIO | Circuit |
+|---|---|---|
+| Entrée 1 à 6 | IO4, IO5, IO6, IO7, IO15, IO16 | sortie du comparateur TLV3501 de chaque entrée RJ45 (push-pull 3,3 V) |
+| Flash 1 à 4 | IO42, IO41, IO40, IO39 | commande isolée du flash ; seules sorties qui prennent un canal RMT |
+| Déclencheur | IO2 | déclencheur de l'appareil photo |
+| Mise au point | IO1 | mise au point de l'appareil photo |
+| Vanne 1 à 6 | IO48, IO47, IO21, IO14, IO13, IO12 | grille des MOSFET de vanne |
+| Servo | IO38 | signal PWM vers le tampon 5 V SN74AHCT1G125 |
+
+Broches réservées, jamais pilotées comme canal : IO8 (mesure du +5V par pont diviseur), IO9 et IO10 (I2C : MCP23017, deux MCP4728, ADS7828), IO11 (LDAC du second MCP4728), IO17 et IO18 (SPI vers les six MCP6S91), IO19 et IO20 (USB), IO0, IO3, IO45, IO46 (strapping), IO35 à IO37 (PSRAM octal). Le relais et la coupure d'alimentation du servo sont sur le MCP23017.
+
+Dans le firmware, la carte se choisit à la compilation (`CONFIG_TF_BOARD_TRIGGERFLOW_V3`, fichier `example_app/sdkconfig.board_v3`) ; la DevKitC-1 reste le choix par défaut tant que la carte n'existe pas. Sur la carte V3, un canal est relié à sa broche **par son nom** (`firmware/hal/esp32s3/board_pins.c`), et non plus par son ordre d'apparition dans le programme ; les listes de l'éditeur (`pc-editor/src/model/channelPools.ts`) utilisent les mêmes noms. L'ESP32-S3 n'a que quatre canaux RMT en émission : ils vont aux flashs ; les impulsions des vannes et de l'appareil photo se terminent par un `esp_timer` (aucune précision n'est annoncée avant mesure, voir docs/09).
+
+Pas encore pris en charge par le firmware : gain (MCP6S91) et seuil (MCP4728) de chaque entrée, identification du capteur (ADS7828), relais et coupure du servo (MCP23017), détection de l'absence du +5V sur IO8.
