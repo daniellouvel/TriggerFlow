@@ -116,6 +116,13 @@ static int channel_expander_bit(uint16_t channel) {
     return s_channel_pin[channel]->expander_bit;
 }
 
+int hal_esp32s3_channel_input_index(uint16_t channel) {
+    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_channel_pin[channel] == NULL) {
+        return -1;
+    }
+    return s_channel_pin[channel]->input_index;
+}
+
 static bool channel_is_servo(uint16_t channel) {
     return channel < TF_ESP32S3_MAX_CHANNELS && s_channel_pin[channel] != NULL &&
            strcmp(s_channel_pin[channel]->name, "Servo") == 0;

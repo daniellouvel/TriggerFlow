@@ -281,4 +281,4 @@ Chaque entrée est réglée automatiquement selon le capteur reconnu par sa rés
 
 La commande `GET_SENSORS` renvoie, pour chaque entrée, la tension d'identification, le capteur reconnu et les réglages appliqués (lecture en cache, mise à jour chaque seconde).
 
-Pas encore fait : réglage manuel du gain, du seuil et du pull-up depuis le bloc Entrée de l'éditeur (le firmware a déjà la fonction `tf_v3_set_input_override()`), et la détection de l'absence du +5V ne coupe pas encore un programme en cours.
+Le bloc Entrée de l'éditeur peut passer en réglage « Manuel » et imposer gain, seuil et tirage au + pour son entrée (docs/11 §11.4) ; `GET_SENSORS` indique alors `"manual":true`. Pas encore fait : la disparition du +5V ne coupe pas un programme en cours.

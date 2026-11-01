@@ -233,7 +233,7 @@ export const BLOCKS: BlockDescriptor[] = [
    * comportement moteur. Redevenu une étape "attendre un événement sur ce
    * canal" ordinaire à l'intérieur d'une séquence, comme ses cinq
    * prédécesseurs -- voir docs/11-reference-blocs.md §11.4. */
-  { typeName: "INPUT", category: "input", labelKey: "block.INPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { type: "contact", channel: "Entrée 1", front: "rising" }, fields: [
+  { typeName: "INPUT", category: "input", labelKey: "block.INPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { type: "contact", channel: "Entrée 1", front: "rising", tuning: "auto", gain: "1", threshold: 1650, pullup: "off" }, fields: [
     { key: "type", labelKey: "field.input_type", kind: "select", options: [
       { value: "contact", labelKey: "field.input_type.contact" },
       { value: "photogate", labelKey: "field.input_type.photogate" },
@@ -244,6 +244,21 @@ export const BLOCKS: BlockDescriptor[] = [
     { key: "front", labelKey: "field.edge", kind: "select", options: [
       { value: "rising", labelKey: "field.edge.rising" },
       { value: "falling", labelKey: "field.edge.falling" },
+    ] },
+    /* Carte V3 (2026-11-01) : par défaut le firmware règle gain, seuil et
+     * tirage selon le capteur reconnu par sa résistance d'identification ;
+     * « Manuel » impose ces trois valeurs (Graph.channel_input_* côté
+     * firmware, appliquées par board_v3.c). Sans effet sur la DevKit. */
+    { key: "tuning", labelKey: "field.tuning", kind: "select", options: [
+      { value: "auto", labelKey: "field.tuning.auto" },
+      { value: "manual", labelKey: "field.tuning.manual" },
+    ] },
+    { key: "gain", labelKey: "field.gain", kind: "select", showIf: (p) => p.tuning === "manual",
+      options: ["1", "2", "4", "5", "8", "10", "16", "32"].map((g) => ({ value: g, labelKey: `field.gain.${g}` })) },
+    { key: "threshold", labelKey: "field.threshold_mv", kind: "number", showIf: (p) => p.tuning === "manual" },
+    { key: "pullup", labelKey: "field.pullup", kind: "select", showIf: (p) => p.tuning === "manual", options: [
+      { value: "off", labelKey: "field.pullup.off" },
+      { value: "on", labelKey: "field.pullup.on" },
     ] },
   ] },
 

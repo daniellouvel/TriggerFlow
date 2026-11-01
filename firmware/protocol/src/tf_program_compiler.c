@@ -26,6 +26,20 @@ static int find_node_index(const int *json_ids, int node_count, int json_id) {
     return -1;
 }
 
+/* Integer param that may arrive as a JSON number or as a numeric string
+ * (the editor's select fields always export strings). `fallback` when the
+ * key is absent. */
+static int32_t param_int(const char *js, const tf_json_token_t *toks, int params_idx, const char *key, int32_t fallback) {
+    int idx = tf_json_object_get(js, toks, params_idx, key);
+    if (idx < 0) return fallback;
+    if (toks[idx].type == TF_JSON_STRING) {
+        char buf[16];
+        tf_json_string(js, &toks[idx], buf, sizeof(buf));
+        return (int32_t)atoi(buf);
+    }
+    return (int32_t)tf_json_number(js, &toks[idx]);
+}
+
 static tf_compile_result_t error_result(tf_compile_status_t status, int node_index, const char *msg) {
     tf_compile_result_t res;
     res.status = status;
@@ -365,6 +379,35 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                     char edge_buf[8];
                     tf_json_string(js, &toks[edge_idx], edge_buf, sizeof(edge_buf));
                     out_graph->channel_edge_falling[node.channel] = (strcmp(edge_buf, "falling") == 0);
+                }
+            }
+
+            /* Manual analog settings of a sensor input (2026-11-01, V3
+             * board). Only for INPUT with "tuning":"manual"; absent or
+             * "auto" leaves the channel on the board's automatic choice.
+             * The editor's gain dropdown exports a string ("8"), threshold
+             * a number -- param_int() takes either. Out-of-range values
+             * are clamped rather than rejected: the board rounds the gain
+             * down to a real MCP6S91 step anyway. */
+            if (channel_idx >= 0 && strcmp(type_buf, "INPUT") == 0) {
+                int tuning_idx = tf_json_object_get(js, toks, params_idx, "tuning");
+                char tuning_buf[8] = "";
+                if (tuning_idx >= 0) {
+                    tf_json_string(js, &toks[tuning_idx], tuning_buf, sizeof(tuning_buf));
+                }
+                if (strcmp(tuning_buf, "manual") == 0) {
+                    int32_t gain = param_int(js, toks, params_idx, "gain", 1);
+                    int32_t threshold = param_int(js, toks, params_idx, "threshold", 1650);
+                    int pullup_idx = tf_json_object_get(js, toks, params_idx, "pullup");
+                    char pullup_buf[8] = "";
+                    if (pullup_idx >= 0) {
+                        tf_json_string(js, &toks[pullup_idx], pullup_buf, sizeof(pullup_buf));
+                    }
+                    out_graph->channel_input_manual[node.channel] = true;
+                    out_graph->channel_input_gain[node.channel] = (uint8_t)(gain < 1 ? 1 : (gain > 32 ? 32 : gain));
+                    out_graph->channel_input_threshold_mv[node.channel] =
+                        (uint16_t)(threshold < 0 ? 0 : (threshold > 3300 ? 3300 : threshold));
+                    out_graph->channel_input_pullup[node.channel] = strcmp(pullup_buf, "on") == 0;
                 }
             }
 

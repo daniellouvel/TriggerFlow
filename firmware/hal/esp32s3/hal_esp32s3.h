@@ -80,6 +80,10 @@ void hal_esp32s3_init(void);
  * detached, and the caller must forget it had armed one. */
 bool hal_esp32s3_bind_channel(uint16_t channel, const char *name);
 
+/* 0-based sensor input (board_v3.h) a channel is bound to, -1 for any
+ * other channel and always on the DevKit build. */
+int hal_esp32s3_channel_input_index(uint16_t channel);
+
 /* Arms a one-shot alarm for `target_tick` (same tick base as
  * hal_now_ticks()), replacing any previously armed alarm. `callback`
  * runs in ISR context per GPTimer's own contract -- see the ISR-safety

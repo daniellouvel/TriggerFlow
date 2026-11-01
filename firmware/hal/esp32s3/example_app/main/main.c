@@ -156,6 +156,43 @@ static void sync_channel_bindings_locked(void) {
     }
 }
 
+#if CONFIG_TF_BOARD_TRIGGERFLOW_V3
+/* What was last handed to tf_v3_set_input_override() per sensor input,
+ * so the once-a-second GET_STATUS poll doesn't touch the chips (or wait
+ * on board_v3.c's lock) when nothing changed. */
+static bool s_override_known[TF_V3_INPUTS];
+static bool s_override_manual[TF_V3_INPUTS];
+static tf_input_config_t s_override_cfg[TF_V3_INPUTS];
+
+/* Passes the loaded program's manual input settings (INPUT blocks with
+ * "tuning":"manual", Graph.channel_input_*) to the board; every input the
+ * program doesn't set by hand goes back to automatic. Runs after
+ * sync_channel_bindings_locked(), which decides which input a channel is.
+ * Caller holds s_engine_mutex. */
+static void sync_input_settings_locked(void) {
+    bool manual[TF_V3_INPUTS] = { false };
+    tf_input_config_t cfg[TF_V3_INPUTS];
+    memset(cfg, 0, sizeof(cfg));
+    for (uint16_t ch = 0; ch < dev.graph.channel_count; ch++) {
+        int idx = hal_esp32s3_channel_input_index(ch);
+        if (idx < 0 || !dev.graph.channel_input_manual[ch]) continue;
+        manual[idx] = true;
+        cfg[idx].gain = dev.graph.channel_input_gain[ch];
+        cfg[idx].threshold_mv = dev.graph.channel_input_threshold_mv[ch];
+        cfg[idx].pullup = dev.graph.channel_input_pullup[ch];
+    }
+    for (int i = 0; i < TF_V3_INPUTS; i++) {
+        bool same = s_override_known[i] && s_override_manual[i] == manual[i] &&
+                    (!manual[i] || memcmp(&s_override_cfg[i], &cfg[i], sizeof(cfg[i])) == 0);
+        if (same) continue;
+        tf_v3_set_input_override(i, manual[i] ? &cfg[i] : NULL);
+        s_override_known[i] = true;
+        s_override_manual[i] = manual[i];
+        s_override_cfg[i] = cfg[i];
+    }
+}
+#endif
+
 /* Makes the real GPIO interrupts match the currently loaded program.
  *
  * Added 2026-09-18, fixing a gap of exactly the same shape as the
@@ -198,6 +235,9 @@ static void after_command(void *ctx) {
     (void)ctx;
     engine_lock(NULL);
     sync_channel_bindings_locked();
+#if CONFIG_TF_BOARD_TRIGGERFLOW_V3
+    sync_input_settings_locked();
+#endif
     sync_input_pins_locked();
     while (rearm_next_alarm_locked()) {
         scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());

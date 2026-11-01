@@ -144,7 +144,17 @@ typedef struct NodeIR {
  * every other input-reading block type defaults to rising. If two
  * nodes disagree on direction for the same channel, whichever compiles
  * last wins -- the same accepted last-writer-wins limitation as
- * channel_safe_state, not finely arbitrated. */
+ * channel_safe_state, not finely arbitrated.
+ *
+ * channel_input_manual/_gain/_threshold_mv/_pullup (2026-11-01): manual
+ * analog settings of a sensor input, from an INPUT block whose "tuning"
+ * param is "manual". Like channel_edge_falling, nothing in the engine
+ * reads them -- they ride along in the compiled program so the board
+ * integration (main.c on the TriggerFlow V3 board) can program the
+ * input's amplifier gain, comparator threshold and pull-up. Unset
+ * (zeroed) means "automatic", i.e. chosen by the board from the
+ * identification of the sensor that is plugged in. Last writer wins if
+ * two INPUT nodes disagree on the same channel. */
 typedef struct {
     const NodeIR *nodes;
     uint16_t node_count;
@@ -156,6 +166,10 @@ typedef struct {
     bool channel_is_pwm[TF_MAX_CHANNELS];
     bool channel_is_pulse[TF_MAX_CHANNELS];
     bool channel_edge_falling[TF_MAX_CHANNELS];
+    bool channel_input_manual[TF_MAX_CHANNELS];
+    uint8_t channel_input_gain[TF_MAX_CHANNELS];
+    uint16_t channel_input_threshold_mv[TF_MAX_CHANNELS];
+    bool channel_input_pullup[TF_MAX_CHANNELS];
     uint16_t channel_count;
 } Graph;
 

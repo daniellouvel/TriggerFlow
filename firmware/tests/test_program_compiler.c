@@ -322,5 +322,38 @@ void test_program_compiler(TestResult *r) {
         TF_CHECK(r, res.status == TF_COMPILE_OK);
         TF_CHECK(r, g.channel_is_input[0] == true);
         TF_CHECK(r, g.channel_edge_falling[0] == true); /* "front":"falling" recorded, not left on the rising default */
+        TF_CHECK(r, g.channel_input_manual[0] == false); /* no "tuning" param: automatic */
+    }
+
+    {
+        /* Manual input settings (2026-11-01, V3 board): gain arrives as
+         * the editor's select string, threshold as a number, and are
+         * carried per channel; a second INPUT left on "auto" stays
+         * automatic, and an out-of-range threshold is clamped. */
+        const char *manual_input =
+            "{\"version\":1,"
+            "\"nodes\":["
+            "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+            "{\"id\":2,\"type\":\"INPUT\",\"params\":{\"type\":\"photogate\",\"channel\":\"Entrée 1\",\"front\":\"rising\","
+            "\"tuning\":\"manual\",\"gain\":\"8\",\"threshold\":1200,\"pullup\":\"on\"}},"
+            "{\"id\":3,\"type\":\"INPUT\",\"params\":{\"type\":\"piezo\",\"channel\":\"Entrée 2\",\"tuning\":\"auto\",\"gain\":\"32\"}},"
+            "{\"id\":4,\"type\":\"INPUT\",\"params\":{\"type\":\"contact\",\"channel\":\"Entrée 3\",\"tuning\":\"manual\",\"threshold\":9000}}"
+            "],"
+            "\"connections\":["
+            "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+            "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}}"
+            "]}";
+        tf_compile_result_t res = tf_compile_program(manual_input, strlen(manual_input), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_OK);
+        TF_CHECK(r, g.channel_input_manual[0] == true);
+        TF_CHECK(r, g.channel_input_gain[0] == 8);
+        TF_CHECK(r, g.channel_input_threshold_mv[0] == 1200);
+        TF_CHECK(r, g.channel_input_pullup[0] == true);
+        TF_CHECK(r, g.channel_input_manual[1] == false);
+        TF_CHECK(r, g.channel_input_manual[2] == true);
+        TF_CHECK(r, g.channel_input_gain[2] == 1);              /* absent: x1 */
+        TF_CHECK(r, g.channel_input_threshold_mv[2] == 3300);   /* 9000 clamped to the DAC range */
+        TF_CHECK(r, g.channel_input_pullup[2] == false);
     }
 }
