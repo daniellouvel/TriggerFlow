@@ -282,3 +282,14 @@ Chaque entrée est réglée automatiquement selon le capteur reconnu par sa rés
 La commande `GET_SENSORS` renvoie, pour chaque entrée, la tension d'identification, le capteur reconnu et les réglages appliqués (lecture en cache, mise à jour chaque seconde).
 
 Le bloc Entrée de l'éditeur peut passer en réglage « Manuel » et imposer gain, seuil et tirage au + pour son entrée (docs/11 §11.4) ; `GET_SENSORS` indique alors `"manual":true`. Si le +5V disparaît pendant un programme, le firmware l'arrête comme un STOP (chaque sortie à son état de repos) puis passe l'état à `ERROR`, visible dans l'éditeur ; un nouveau START reste possible une fois le +5V revenu. Un START reste accepté sans +5V : les charges n'étant pas alimentées, rien ne bouge.
+
+### Mesure du niveau d'une entrée (2026-11-02)
+
+La carte ne lit pas le signal analogique d'une entrée : après le MCP6S91, il ne va qu'au TLV3501 (signal sur IN+, seuil sur IN-), et l'ESP32 ne voit que la sortie du comparateur. Pour aider à régler le seuil, le firmware retrouve le niveau en déplaçant le seuil :
+
+- **`PROBE_INPUT`** cherche par dichotomie le niveau le plus haut puis le plus bas atteint par le signal, en regardant pendant 20 ms à chaque palier si le comparateur a été au-dessus ou en dessous (16 paliers en tout, environ 0,4 s, précision d'environ 13 mV, sous l'hystérésis de 48 mV du comparateur). Il faut un signal qui dure ou se répète : bruit ambiant, lumière ambiante, faisceau reçu ou coupé.
+- **`WATCH_INPUT`** arme un compteur de fronts au seuil choisi, pour vérifier qu'un évènement bref (éclatement d'un ballon, goutte, claquement de mains) déclenche bien l'entrée.
+
+Les fronts sont comptés par le périphérique PCNT de l'ESP32-S3, branché sur la broche de l'entrée par la matrice GPIO : l'interruption qu'un programme a pu y poser n'est pas touchée. Pendant un test, le seuil, le gain et le tirage de l'entrée sont ceux du test, prioritaires sur les réglages manuels et automatiques ; tout revient à la normale à la fin du test ou au START. Les deux commandes sont refusées pendant une séquence.
+
+Dans l'éditeur, le panneau « Réglage du seuil » d'un bloc Entrée propose « Mesurer » (niveau mini et maxi en direct), « Seuil au-dessus du bruit » (son, piézo, lumière), « Niveau A / Niveau B / Seuil au milieu » (barrière laser ou IR : faisceau reçu puis coupé) et « Tester le déclenchement ». La marge au-dessus du bruit (au moins 100 mV, ou la moitié de l'amplitude du bruit) est un point de départ, et rien de tout cela n'a encore été vérifié sur la carte réelle.

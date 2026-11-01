@@ -11,6 +11,7 @@ idf_component_register(
         "${TF_ROOT}/protocol/src/tf_framing.c"
         "${TF_ROOT}/protocol/src/tf_program_compiler.c"
         "${TF_ROOT}/protocol/src/tf_commands.c"
+        "${TF_ROOT}/protocol/src/tf_input_test.c"
         "${TF_ROOT}/hal/esp32s3/hal_esp32s3.c"
         "${TF_ROOT}/hal/esp32s3/board_pins.c"
         "${TF_ROOT}/hal/esp32s3/board_v3.c"
@@ -28,6 +29,7 @@ idf_component_register(
         esp_driver_mcpwm
         esp_driver_i2c
         esp_driver_spi
+        esp_driver_pcnt
         esp_adc
         esp_rom
         esp_tinyusb

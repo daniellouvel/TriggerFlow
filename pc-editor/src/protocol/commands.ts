@@ -82,6 +82,33 @@ export function getLogFrame(): Uint8Array {
   return jsonFrame({ cmd: "GET_LOG" });
 }
 
+/** Carte V3 seulement, hors séquence (2026-11-02) : niveau mini et maxi du
+ * signal d'une entrée, après son gain, trouvés en balayant le seuil du
+ * comparateur (firmware/protocol/include/tf_input_test.h). Bloque ~0,4 s. */
+export function probeInputFrame(input: number, gain: number, pullup: boolean): Uint8Array {
+  return jsonFrame({ cmd: "PROBE_INPUT", input, gain, pullup });
+}
+
+/** Arme le compteur de fronts d'une entrée à ce seuil : pour vérifier
+ * qu'un vrai évènement (ballon, goutte, claquement) déclenche bien. */
+export function watchInputFrame(
+  input: number,
+  gain: number,
+  pullup: boolean,
+  thresholdMv: number,
+  edge: "rising" | "falling",
+): Uint8Array {
+  return jsonFrame({ cmd: "WATCH_INPUT", input, gain, pullup, threshold_mv: thresholdMv, edge });
+}
+
+export function watchStatusFrame(): Uint8Array {
+  return jsonFrame({ cmd: "WATCH_STATUS" });
+}
+
+export function watchStopFrame(): Uint8Array {
+  return jsonFrame({ cmd: "WATCH_STOP" });
+}
+
 /** Decodes one response frame's JSON payload. Throws if the frame isn't a
  * complete, valid TF_FRAME_JSON/ACK frame -- callers on a real transport
  * should buffer bytes until decodeFrame() stops returning "incomplete"

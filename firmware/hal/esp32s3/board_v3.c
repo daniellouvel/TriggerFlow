@@ -14,8 +14,10 @@ const char *tf_v3_sensor_name(tf_sensor_code_t code) {
 
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
 
+#include "board_pins.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
+#include "driver/pulse_cnt.h"
 #include "driver/spi_master.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
@@ -86,6 +88,11 @@ static tf_input_config_t s_override[TF_V3_INPUTS];
 static tf_input_config_t s_applied[TF_V3_INPUTS];
 static bool s_applied_valid[TF_V3_INPUTS];
 
+/* Input held by the level measurement / trigger test (tf_input_test.h),
+ * -1 if none, and the settings the test gives it. */
+static int s_test_index = -1;
+static tf_input_config_t s_test_cfg;
+
 /* Starting points per sensor, not measured values: to be tuned on the
  * first real prototype, which is exactly why every input can be
  * overridden by hand. Codes with nothing to detect (no sensor, an
@@ -116,6 +123,7 @@ static tf_input_config_t auto_config(tf_sensor_code_t code) {
 }
 
 static tf_input_config_t effective_config(int i) {
+    if (i == s_test_index) return s_test_cfg;
     return s_override_set[i] ? s_override[i] : auto_config(s_code[i]);
 }
 
@@ -607,6 +615,147 @@ size_t tf_v3_sensors_json(char *out, size_t cap) {
     xSemaphoreGive(s_lock);
     return len;
 }
+
+/* ---- level measurement / trigger test (2026-11-02) ---- */
+
+/* The PCNT counter is 16-bit signed; past this limit the driver adds it
+ * up in software (accum_count, with a watch point at the limit). */
+#define TEST_PCNT_LIMIT 32000
+/* Settling after a threshold, gain or pull-up change: the threshold
+ * reaches the comparator through R13/C11 (1 kohm, 100 nF, tau 0.1 ms). */
+#define TEST_SETTLE_US 2000
+
+static pcnt_unit_handle_t s_pcnt;
+static pcnt_channel_handle_t s_pcnt_chan;
+static gpio_num_t s_pcnt_gpio = GPIO_NUM_NC;
+static bool s_pcnt_running;
+static gpio_num_t s_test_gpio = GPIO_NUM_NC;
+
+static gpio_num_t input_gpio(int index) {
+    size_t n = 0;
+    const tf_board_pin_t *pins = tf_board_pins(&n);
+    for (size_t k = 0; k < n; k++) {
+        if (pins[k].input_index == index) return pins[k].gpio;
+    }
+    return GPIO_NUM_NC;
+}
+
+static void pcnt_halt(void) {
+    if (!s_pcnt_running) return;
+    pcnt_unit_stop(s_pcnt);
+    pcnt_unit_disable(s_pcnt);
+    s_pcnt_running = false;
+}
+
+/* One PCNT unit, created on first use, its single channel moved to the
+ * input under test; counts rising edges unless `falling`. Only reads the
+ * pin through the GPIO matrix, so a program's interrupt on the same pin
+ * is not disturbed. */
+static bool pcnt_watch(gpio_num_t gpio, bool falling) {
+    if (s_pcnt == NULL) {
+        pcnt_unit_config_t unit = { .low_limit = -1, .high_limit = TEST_PCNT_LIMIT, .flags.accum_count = 1 };
+        if (pcnt_new_unit(&unit, &s_pcnt) != ESP_OK) {
+            s_pcnt = NULL;
+            return false;
+        }
+        pcnt_glitch_filter_config_t filter = { .max_glitch_ns = 100 };
+        pcnt_unit_set_glitch_filter(s_pcnt, &filter);
+        pcnt_unit_add_watch_point(s_pcnt, TEST_PCNT_LIMIT);
+    }
+    pcnt_halt(); /* a channel can only change while the unit is disabled */
+    if (s_pcnt_gpio != gpio) {
+        if (s_pcnt_chan != NULL) {
+            pcnt_del_channel(s_pcnt_chan);
+            s_pcnt_chan = NULL;
+            s_pcnt_gpio = GPIO_NUM_NC;
+        }
+        pcnt_chan_config_t chan = { .edge_gpio_num = gpio, .level_gpio_num = -1 };
+        if (pcnt_new_channel(s_pcnt, &chan, &s_pcnt_chan) != ESP_OK) {
+            s_pcnt_chan = NULL;
+            return false;
+        }
+        pcnt_channel_set_level_action(s_pcnt_chan, PCNT_CHANNEL_LEVEL_ACTION_KEEP, PCNT_CHANNEL_LEVEL_ACTION_KEEP);
+        s_pcnt_gpio = gpio;
+    }
+    pcnt_channel_set_edge_action(s_pcnt_chan,
+                                 falling ? PCNT_CHANNEL_EDGE_ACTION_HOLD : PCNT_CHANNEL_EDGE_ACTION_INCREASE,
+                                 falling ? PCNT_CHANNEL_EDGE_ACTION_INCREASE : PCNT_CHANNEL_EDGE_ACTION_HOLD);
+    if (pcnt_unit_enable(s_pcnt) != ESP_OK) return false;
+    s_pcnt_running = true;
+    return pcnt_unit_clear_count(s_pcnt) == ESP_OK && pcnt_unit_start(s_pcnt) == ESP_OK;
+}
+
+static uint32_t pcnt_read(void) {
+    int count = 0;
+    if (!s_pcnt_running || pcnt_unit_get_count(s_pcnt, &count) != ESP_OK || count < 0) return 0;
+    return (uint32_t)count;
+}
+
+static bool test_begin(int index, uint8_t gain, bool pullup) {
+    gpio_num_t gpio = (index >= 0 && index < TF_V3_INPUTS) ? input_gpio(index) : GPIO_NUM_NC;
+    if (gpio == GPIO_NUM_NC) return false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool ok = s_powered;
+    if (ok) {
+        s_test_index = index;
+        s_test_cfg = (tf_input_config_t){ .gain = gain, .threshold_mv = 3300, .pullup = pullup };
+        apply_inputs_locked();
+    }
+    xSemaphoreGive(s_lock);
+    if (!ok) return false;
+    s_test_gpio = gpio;
+    if (!pcnt_watch(gpio, false)) {
+        ESP_LOGE(TAG, "PCNT unavailable for the input test");
+    }
+    esp_rom_delay_us(TEST_SETTLE_US);
+    return true;
+}
+
+static void test_set_threshold(uint16_t mv) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_test_index >= 0) {
+        s_test_cfg.threshold_mv = mv;
+        if (s_powered) apply_inputs_locked();
+    }
+    xSemaphoreGive(s_lock);
+    esp_rom_delay_us(TEST_SETTLE_US);
+}
+
+/* Level at both ends of the window plus the rising edges in between:
+ * any rising edge means the signal was both below and above; otherwise it
+ * stayed on the side of its start until possibly ending on the other. */
+static void test_observe(uint32_t window_ms, bool *seen_above, bool *seen_below) {
+    bool start_high = gpio_get_level(s_test_gpio) != 0;
+    if (s_pcnt_running) pcnt_unit_clear_count(s_pcnt);
+    TickType_t ticks = pdMS_TO_TICKS(window_ms);
+    vTaskDelay(ticks > 0 ? ticks : 1);
+    bool crossed = pcnt_read() > 0;
+    bool end_high = gpio_get_level(s_test_gpio) != 0;
+    *seen_above = start_high || end_high || crossed;
+    *seen_below = !start_high || !end_high || crossed;
+}
+
+static bool test_count_start(bool falling) {
+    return s_test_gpio != GPIO_NUM_NC && pcnt_watch(s_test_gpio, falling);
+}
+
+static void test_end(void) {
+    pcnt_halt();
+    s_test_gpio = GPIO_NUM_NC;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_test_index = -1;
+    if (s_powered) apply_inputs_locked();
+    xSemaphoreGive(s_lock);
+}
+
+const tf_input_test_ops_t tf_v3_input_test_ops = {
+    .begin = test_begin,
+    .set_threshold = test_set_threshold,
+    .observe = test_observe,
+    .count_start = test_count_start,
+    .count_read = pcnt_read,
+    .end = test_end,
+};
 
 #else /* DevKit: no peripheral chips */
 

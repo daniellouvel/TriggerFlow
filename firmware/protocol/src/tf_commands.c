@@ -63,6 +63,56 @@ static int find_channel_by_name(const Graph *g, const char *name) {
     return -1;
 }
 
+/* Optional number / boolean field of the command object, `def` if absent. */
+static int field_int(const char *js, const tf_json_token_t *toks, const char *key, int def) {
+    int idx = tf_json_object_get(js, toks, 0, key);
+    if (idx < 0 || toks[idx].type != TF_JSON_PRIMITIVE) return def;
+    return (int)tf_json_number(js, &toks[idx]);
+}
+
+static bool field_bool(const char *js, const tf_json_token_t *toks, const char *key, bool def) {
+    int idx = tf_json_object_get(js, toks, 0, key);
+    if (idx < 0 || toks[idx].type != TF_JSON_PRIMITIVE) return def;
+    return js[toks[idx].start] == 't';
+}
+
+static void watch_end(tf_device_t *dev) {
+    if (dev->watch_input != 0 && dev->input_test != NULL) {
+        dev->input_test->end();
+    }
+    dev->watch_input = 0;
+}
+
+/* Common checks and set-up of PROBE_INPUT / WATCH_INPUT: hands the input
+ * named in the command over to the test. Returns the 1-based input, or 0
+ * after writing the refusal into `out`/`*out_len`. */
+static int input_test_begin(tf_device_t *dev, const char *js, const tf_json_token_t *toks,
+                            char *out, size_t cap, size_t *out_len) {
+    const char *err = NULL;
+    int input = field_int(js, toks, "input", 0);
+    int gain = field_int(js, toks, "gain", 1);
+    if (dev->input_test == NULL) {
+        err = "{\"ok\":false,\"error\":\"no adjustable inputs on this board\"}";
+    } else if (dev->state == TF_ENGINE_RUNNING || dev->state == TF_ENGINE_PAUSED) {
+        err = "{\"ok\":false,\"error\":\"sequence active, stop it first\"}";
+    } else if (input < 1 || input > 6) {
+        err = "{\"ok\":false,\"error\":\"input must be 1 to 6\"}";
+    } else if (gain < 1 || gain > 32) {
+        err = "{\"ok\":false,\"error\":\"gain must be 1 to 32\"}";
+    }
+    if (err == NULL) {
+        watch_end(dev);
+        if (!dev->input_test->begin(input - 1, (uint8_t)gain, field_bool(js, toks, "pullup", false))) {
+            err = "{\"ok\":false,\"error\":\"input not available (no +5V?)\"}";
+        }
+    }
+    if (err != NULL) {
+        *out_len = respond(out, cap, err);
+        return 0;
+    }
+    return input;
+}
+
 static const char *log_kind_name(tf_log_kind_t k) {
     switch (k) {
         case TF_LOG_START: return "start";
@@ -172,6 +222,7 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         if (!dev->program_loaded) {
             return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
         }
+        watch_end(dev); /* the program's own threshold back before it runs */
         scheduler_init(&dev->scheduler, &dev->graph);
         tf_log_reset();
         scheduler_start(&dev->scheduler, dev->start_node);
@@ -281,6 +332,52 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
             return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no sensor inputs on this board\"}");
         }
         return dev->sensors_json(out_json, out_cap);
+    }
+
+    if (strcmp(cmd, "PROBE_INPUT") == 0) {
+        /* Blocks for the whole search (~0.35 s at the default window):
+         * fine, nothing runs while it is allowed. */
+        size_t len = 0;
+        int input = input_test_begin(dev, js, toks, out_json, out_cap, &len);
+        if (input == 0) return len;
+        tf_level_range_t r = tf_probe_levels(dev->input_test,
+                                             (uint32_t)field_int(js, toks, "window_ms", TF_PROBE_WINDOW_MS));
+        dev->input_test->end();
+        char buf[96];
+        snprintf(buf, sizeof(buf), "{\"ok\":true,\"input\":%d,\"min_mv\":%u,\"max_mv\":%u}",
+                 input, (unsigned)r.min_mv, (unsigned)r.max_mv);
+        return respond(out_json, out_cap, buf);
+    }
+
+    if (strcmp(cmd, "WATCH_INPUT") == 0) {
+        size_t len = 0;
+        int input = input_test_begin(dev, js, toks, out_json, out_cap, &len);
+        if (input == 0) return len;
+        int threshold = field_int(js, toks, "threshold_mv", TF_PROBE_FULL_SCALE_MV);
+        if (threshold < 0) threshold = 0;
+        if (threshold > TF_PROBE_FULL_SCALE_MV) threshold = TF_PROBE_FULL_SCALE_MV;
+        bool falling = false;
+        int edge_idx = tf_json_object_get(js, toks, 0, "edge");
+        if (edge_idx >= 0) falling = tf_json_streq(js, &toks[edge_idx], "falling");
+        dev->input_test->set_threshold((uint16_t)threshold);
+        if (!dev->input_test->count_start(falling)) {
+            dev->input_test->end();
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"edge counter unavailable\"}");
+        }
+        dev->watch_input = input;
+        return respond(out_json, out_cap, "{\"ok\":true}");
+    }
+
+    if (strcmp(cmd, "WATCH_STATUS") == 0) {
+        char buf[64];
+        unsigned edges = (dev->watch_input != 0) ? (unsigned)dev->input_test->count_read() : 0u;
+        snprintf(buf, sizeof(buf), "{\"ok\":true,\"input\":%d,\"edges\":%u}", dev->watch_input, edges);
+        return respond(out_json, out_cap, buf);
+    }
+
+    if (strcmp(cmd, "WATCH_STOP") == 0) {
+        watch_end(dev);
+        return respond(out_json, out_cap, "{\"ok\":true}");
     }
 
     return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"unknown or unsupported command\"}");

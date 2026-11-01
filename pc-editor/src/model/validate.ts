@@ -15,6 +15,13 @@ import { BLOCK_BY_TYPE } from "./blocks";
  *    à part, en avertissement non bloquant (le firmware ne vérifie pas
  *    l'ordre producteur/consommateur, voir CLAUDE.md).
  */
+/** Nombre maximal de blocs d'un programme, miroir de TF_MAX_NODES côté
+ * firmware (scheduler.h, TF_COMPILE_MAX_NODES l'y suit). Décidé le
+ * 2026-11-01 de rester à 32 ; passer à 64 est possible (voir le
+ * commentaire de TF_COMPILE_MAX_NODES dans tf_program_compiler.h). Au-delà,
+ * le firmware refuse l'envoi -- l'éditeur prévient avant. */
+export const MAX_PROGRAM_BLOCKS = 32;
+
 export interface ValidationResult {
   unreachable: Set<string>;
   illegalCycle: Set<string>;

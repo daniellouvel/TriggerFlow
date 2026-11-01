@@ -11,6 +11,7 @@ idf_component_register(
         "${TF_ROOT}/protocol/src/tf_json.c"
         "${TF_ROOT}/protocol/src/tf_program_compiler.c"
         "${TF_ROOT}/protocol/src/tf_commands.c"
+        "${TF_ROOT}/protocol/src/tf_input_test.c"
         "${TF_ROOT}/hal/esp32c3_poc/hal_esp32c3_poc.c"
     INCLUDE_DIRS
         "."

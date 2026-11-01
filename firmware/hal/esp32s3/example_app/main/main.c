@@ -348,6 +348,7 @@ void app_main(void) {
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
     tf_v3_init();
     dev.sensors_json = tf_v3_sensors_json;
+    dev.input_test = &tf_v3_input_test_ops;
     xTaskCreateStaticPinnedToCore(board_task, "tf_board", sizeof(s_board_stack) / sizeof(StackType_t),
                                   NULL, 2, s_board_stack, &s_board_task_struct, 0);
 #endif

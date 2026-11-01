@@ -3,6 +3,7 @@
 
 #include "scheduler.h"
 #include "tf_program_compiler.h"
+#include "tf_input_test.h"
 #include <stddef.h>
 #include <stdbool.h>
 
@@ -15,7 +16,8 @@
  * START, STOP, RESET, PAUSE, RESUME (added 2026-09-16 -- not in the
  * original docs/04 §4.4 table, needed so PAUSE has a way back),
  * GET_INPUTS, SET_OUTPUT, GET_LOG, GET_SENSORS (2026-11-01, see
- * tf_device_t.sensors_json).
+ * tf_device_t.sensors_json), PROBE_INPUT, WATCH_INPUT, WATCH_STATUS,
+ * WATCH_STOP (2026-11-02, see tf_device_t.input_test).
  *
  * GET_INPUTS/SET_OUTPUT/GET_LOG (added 2026-09-17) only know about
  * channels the currently-loaded program actually interned at compile
@@ -56,6 +58,15 @@ typedef struct {
      * from cached values rather than touch a bus -- the protocol layer
      * stays HAL-agnostic, the board supplies this. */
     size_t (*sensors_json)(char *out, size_t cap);
+
+    /* PROBE_INPUT / WATCH_INPUT (2026-11-02): optional board hook, NULL
+     * where the inputs have no adjustable threshold (DevKit, host). See
+     * tf_input_test.h. Refused while a program runs or is paused: the test
+     * takes the input's threshold over. */
+    const tf_input_test_ops_t *input_test;
+    /* Input (1-based) under WATCH_INPUT, 0 if none. Ended by WATCH_STOP,
+     * by a new PROBE_INPUT/WATCH_INPUT and by START. */
+    int watch_input;
 } tf_device_t;
 
 void tf_device_init(tf_device_t *dev);

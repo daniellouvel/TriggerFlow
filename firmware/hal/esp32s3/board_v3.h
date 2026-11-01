@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "tf_input_test.h"
 
 /*
  * Peripheral chips of the TriggerFlow V3 main board (2026-11-01), all on
@@ -97,5 +98,12 @@ void tf_v3_set_input_override(int index, const tf_input_config_t *cfg);
  * never touches the bus, so it is safe to call under the engine lock.
  * Same contract as tf_device_t.sensors_json. */
 size_t tf_v3_sensors_json(char *out, size_t cap);
+
+/* Level measurement and trigger test of one input (tf_input_test.h, for
+ * tf_device_t.input_test, 2026-11-02). While a test holds an input, its
+ * gain, pull-up and threshold are the test's, ahead of manual and
+ * automatic settings; the comparator output is watched by the PCNT
+ * pulse counter, which leaves the pin's GPIO interrupt alone. */
+extern const tf_input_test_ops_t tf_v3_input_test_ops;
 
 #endif /* TF_BOARD_V3_H */

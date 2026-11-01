@@ -22,11 +22,12 @@ import { ContextMenu } from "./components/ContextMenu";
 import { Palette } from "./components/Palette";
 import { PropertiesPanel } from "./components/PropertiesPanel";
 import { IoMonitorPanel } from "./components/IoMonitorPanel";
+import { InputTunerPanel } from "./components/InputTunerPanel";
 import { LogPanel, type LogEvent } from "./components/LogPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { BLOCK_BY_TYPE } from "./model/blocks";
 import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
-import { validateGraph } from "./model/validate";
+import { validateGraph, MAX_PROGRAM_BLOCKS } from "./model/validate";
 import { distanceToSegment } from "./model/geometry";
 import { autoLayout } from "./model/autoLayout";
 import { useHiddenBlocks } from "./model/blockVisibility";
@@ -946,6 +947,11 @@ function Editor() {
           <button className="tool-btn" onClick={handleAutoLayout} title={t("action.auto_layout")}>▤ {t("action.auto_layout")}</button>
         </div>
         <div className="spacer" />
+        {nodes.length > MAX_PROGRAM_BLOCKS && (
+          <div className="warning-pill danger" title={t("validation.too_many_blocks", { count: nodes.length, max: MAX_PROGRAM_BLOCKS })}>
+            ⚠ {t("validation.too_many_blocks", { count: nodes.length, max: MAX_PROGRAM_BLOCKS })}
+          </div>
+        )}
         {validation.unreachable.size > 0 && (
           <div className="warning-pill" title={t("validation.unreachable", { count: validation.unreachable.size })}>
             ⚠ {t("validation.unreachable", { count: validation.unreachable.size })}
@@ -1066,6 +1072,15 @@ function Editor() {
 
         <div className="props-col">
           <PropertiesPanel node={selectedNode} onChange={onParamChange} />
+          {selectedNode?.data.blockType === "INPUT" && (
+            <InputTunerPanel
+              key={`${selectedNode.id}:${String(selectedNode.data.params.channel)}`}
+              node={selectedNode}
+              idle={deviceState === "connected"}
+              sendFrame={sendFrameToDevice}
+              onChange={onParamChange}
+            />
+          )}
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
           <LogPanel connected={deviceState === "connected"} events={logEvents} onRefresh={pollLog} onClear={() => setLogEvents([])} />
         </div>

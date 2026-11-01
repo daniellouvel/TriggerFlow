@@ -23,8 +23,17 @@
  * time, docs/04 §4.2), not fine to call concurrently from two contexts.
  */
 
-#define TF_COMPILE_MAX_NODES 64
-#define TF_COMPILE_MAX_CHANNELS 32
+/* Tied to the engine's own tables (2026-11-01). It was 64 while the
+ * Scheduler sizes join_arrivals/loop_counters/node_values/value_ready by
+ * TF_MAX_NODES (32), so a 33-to-64-block program compiled fine and then
+ * wrote past those arrays at run time. Decided to stay at 32 blocks;
+ * going to 64 is possible and cheap in RAM (raise TF_MAX_NODES in
+ * scheduler.h), but such programs would also need TF_RAW_PROGRAM_MAX_LEN
+ * (tf_commands.h) raised to ~16 KB -- 8 KB holds about 45 linked blocks
+ * with editor positions -- along with the USB buffers derived from it and
+ * the JSON token limits (tf_commands.c, tf_program_compiler.c). */
+#define TF_COMPILE_MAX_NODES TF_MAX_NODES
+#define TF_COMPILE_MAX_CHANNELS TF_MAX_CHANNELS
 
 typedef enum {
     TF_COMPILE_OK = 0,

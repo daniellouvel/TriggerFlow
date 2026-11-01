@@ -203,6 +203,23 @@
 .pill.off { background: color-mix(in srgb, var(--text-faint) 18%, transparent); color: var(--text-faint); }
 .pill.unknown { background: color-mix(in srgb, var(--text-faint) 10%, transparent); color: var(--text-faint); }
 
+/* input threshold tuner (InputTunerPanel, 2026-11-02) */
+.tuner-bar {
+  position: relative; height: 14px; border-radius: 4px;
+  background: var(--surface-2); border: 1px solid var(--border); margin: 4px 0 2px;
+}
+.tuner-range {
+  position: absolute; top: 0; bottom: 0; border-radius: 3px;
+  background: color-mix(in srgb, var(--cat-input) 45%, transparent); min-width: 2px;
+}
+.tuner-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; }
+.tuner-mark.threshold { background: var(--cat-output); }
+.tuner-mark.level-a, .tuner-mark.level-b { background: var(--text-dim); }
+.tuner-scale { display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 6px; }
+.tuner-values { display: flex; gap: 10px; font-size: 11.5px; color: var(--text-dim); margin-bottom: 8px; }
+.tuner-values .threshold { color: var(--cat-output); }
+.tuner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+
 /* execution log */
 .log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .log-head h2 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-faint); font-weight: 600; }

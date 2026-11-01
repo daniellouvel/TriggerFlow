@@ -165,7 +165,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
     }
     int node_count = toks[nodes_idx].size;
     if (node_count > max_nodes || node_count > TF_COMPILE_MAX_NODES) {
-        return error_result(TF_COMPILE_TOO_MANY_NODES, -1, "program has more nodes than this build supports");
+        return error_result(TF_COMPILE_TOO_MANY_NODES, -1, "program has more than 32 blocks (TF_MAX_NODES)");
     }
 
     int cursor = nodes_idx + 1;

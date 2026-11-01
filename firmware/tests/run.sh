@@ -15,6 +15,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     ../protocol/src/tf_framing.c \
     ../protocol/src/tf_program_compiler.c \
     ../protocol/src/tf_commands.c \
+    ../protocol/src/tf_input_test.c \
     test_linear_sequence.c \
     test_parallel_branches.c \
     test_json.c \
@@ -31,6 +32,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_valve_pulse.c \
     test_logic_shortcircuit.c \
     test_timing_reference.c \
+    test_input_test.c \
     main.c \
     -o "$OUT"
 

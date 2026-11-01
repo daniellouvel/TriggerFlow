@@ -356,4 +356,28 @@ void test_program_compiler(TestResult *r) {
         TF_CHECK(r, g.channel_input_threshold_mv[2] == 3300);   /* 9000 clamped to the DAC range */
         TF_CHECK(r, g.channel_input_pullup[2] == false);
     }
+
+    {
+        /* 33 blocks (2026-11-01): refused at compile time. The compiler
+         * used to accept up to 64 while the scheduler's per-node tables
+         * hold TF_MAX_NODES (32), so block 33+ wrote past them at run
+         * time. The caller's own node buffer is made large on purpose:
+         * the limit must come from the engine, not from it. */
+        static char big[4096];
+        static NodeIR big_nodes[64];
+        size_t len = (size_t)snprintf(big, sizeof(big), "{\"version\":1,\"nodes\":[{\"id\":1,\"type\":\"START\",\"params\":{}}");
+        for (int id = 2; id <= TF_MAX_NODES + 1; id++) {
+            len += (size_t)snprintf(big + len, sizeof(big) - len,
+                                    ",{\"id\":%d,\"type\":\"DELAY\",\"params\":{\"duration\":1,\"unit\":\"ms\"}}", id);
+        }
+        len += (size_t)snprintf(big + len, sizeof(big) - len, "],\"connections\":[");
+        for (int id = 1; id <= TF_MAX_NODES; id++) {
+            len += (size_t)snprintf(big + len, sizeof(big) - len,
+                                    "%s{\"from\":{\"node\":%d,\"port\":\"out\"},\"to\":{\"node\":%d,\"port\":\"in\"}}",
+                                    id > 1 ? "," : "", id, id + 1);
+        }
+        len += (size_t)snprintf(big + len, sizeof(big) - len, "]}");
+        tf_compile_result_t res = tf_compile_program(big, len, big_nodes, 64, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_TOO_MANY_NODES);
+    }
 }
