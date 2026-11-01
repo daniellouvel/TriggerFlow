@@ -383,15 +383,20 @@ def test_variable_and_value_wiring(ser):
             {"id": 1, "type": "START", "params": {}},
             {"id": 2, "type": "VARIABLE", "params": {"mode": "constant", "value": 1}},
             {"id": 3, "type": "VARIABLE", "params": {"mode": "constant", "value": 0}},
-            {"id": 4, "type": "LOGIC", "params": {"formula": "and"}},
+            # Formula syntax since the LOGIC rework (2026-09-21): free
+            # boolean expression over NAMED value ports ("a.b" = AND,
+            # "a+b" = OR); the old "and"/"or" keywords on the anonymous
+            # "in" port are rejected as "malformed LOGIC formula" -- found
+            # stale here on 2026-11-01, first hardware run since.
+            {"id": 4, "type": "LOGIC", "params": {"formula": "a.b"}},
             {"id": 5, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "on"}},
             {"id": 6, "type": "VALVE", "params": {"channel": "Vanne 2", "state": "on"}},
         ],
         "connections": [
             {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
             {"from": {"node": 1, "port": "out"}, "to": {"node": 3, "port": "in"}},
-            {"from": {"node": 2, "port": "out"}, "to": {"node": 4, "port": "in"}},
-            {"from": {"node": 3, "port": "out"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 2, "port": "out"}, "to": {"node": 4, "port": "a"}},
+            {"from": {"node": 3, "port": "out"}, "to": {"node": 4, "port": "b"}},
             {"from": {"node": 4, "port": "true"}, "to": {"node": 5, "port": "in"}},
             {"from": {"node": 4, "port": "false"}, "to": {"node": 6, "port": "in"}},
         ],
@@ -444,14 +449,14 @@ def test_variable_and_value_wiring(ser):
             {"id": 1, "type": "START", "params": {}},
             {"id": 2, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "on"}},
             {"id": 3, "type": "VALVE", "params": {"channel": "Vanne 2", "state": "off"}},
-            {"id": 4, "type": "LOGIC", "params": {"formula": "or"}},
+            {"id": 4, "type": "LOGIC", "params": {"formula": "a+b"}},
             {"id": 5, "type": "VALVE", "params": {"channel": "Vanne 3", "state": "on"}},
         ],
         "connections": [
             {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
             {"from": {"node": 1, "port": "out"}, "to": {"node": 3, "port": "in"}},
-            {"from": {"node": 2, "port": "out"}, "to": {"node": 4, "port": "in"}},
-            {"from": {"node": 3, "port": "out"}, "to": {"node": 4, "port": "in"}},
+            {"from": {"node": 2, "port": "out"}, "to": {"node": 4, "port": "a"}},
+            {"from": {"node": 3, "port": "out"}, "to": {"node": 4, "port": "b"}},
             {"from": {"node": 4, "port": "true"}, "to": {"node": 5, "port": "in"}},
         ],
     }
