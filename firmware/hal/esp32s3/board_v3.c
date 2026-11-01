@@ -518,7 +518,8 @@ void tf_v3_init(void) {
     xSemaphoreGive(s_lock);
 }
 
-void tf_v3_poll(void) {
+bool tf_v3_poll(void) {
+    bool lost = false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_sense_mv = sense_read_mv();
     bool present = s_sense_mv >= SENSE_PRESENT_MV;
@@ -526,6 +527,7 @@ void tf_v3_poll(void) {
         power_up();
     } else if (!present && s_powered) {
         power_down();
+        lost = true;
     }
     if (s_powered) {
         for (int i = 0; i < TF_V3_INPUTS; i++) {
@@ -541,6 +543,7 @@ void tf_v3_poll(void) {
         apply_inputs_locked();
     }
     xSemaphoreGive(s_lock);
+    return lost;
 }
 
 bool tf_v3_powered(void) {
@@ -608,7 +611,7 @@ size_t tf_v3_sensors_json(char *out, size_t cap) {
 #else /* DevKit: no peripheral chips */
 
 void tf_v3_init(void) {}
-void tf_v3_poll(void) {}
+bool tf_v3_poll(void) { return false; }
 bool tf_v3_powered(void) { return false; }
 void tf_v3_expander_write(int bit, bool level) { (void)bit; (void)level; }
 void tf_v3_set_input_override(int index, const tf_input_config_t *cfg) { (void)index; (void)cfg; }

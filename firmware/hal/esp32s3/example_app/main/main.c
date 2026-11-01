@@ -304,11 +304,35 @@ static void engine_task(void *arg) {
 static StackType_t s_board_stack[3072];
 static StaticTask_t s_board_task_struct;
 
+/* The +5V went away: the valves, flashes and servo have lost their
+ * supply and the sensor front ends are dead, so a running sequence can no
+ * longer do what it shows. Stopped through the ordinary STOP command, so
+ * every output goes to its safe state exactly as for a user STOP, then
+ * marked ERROR so the editor shows that it did not end normally. A new
+ * START is still accepted once the supply is back. */
+static void stop_on_power_loss(void) {
+    engine_lock(NULL);
+    bool active = dev.state == TF_ENGINE_RUNNING || dev.state == TF_ENGINE_PAUSED;
+    if (active) {
+        static const char stop_cmd[] = "{\"cmd\":\"STOP\"}";
+        char resp[64];
+        tf_dispatch_command(&dev, stop_cmd, sizeof(stop_cmd) - 1, resp, sizeof(resp));
+        dev.state = TF_ENGINE_ERROR;
+    }
+    engine_unlock(NULL);
+    if (active) {
+        printf("+5V lost: program stopped\n");
+        after_command(NULL);
+    }
+}
+
 static void board_task(void *arg) {
     (void)arg;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(1000));
-        tf_v3_poll();
+        if (tf_v3_poll()) {
+            stop_on_power_loss();
+        }
     }
 }
 #endif

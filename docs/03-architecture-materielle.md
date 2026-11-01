@@ -281,4 +281,4 @@ Chaque entrée est réglée automatiquement selon le capteur reconnu par sa rés
 
 La commande `GET_SENSORS` renvoie, pour chaque entrée, la tension d'identification, le capteur reconnu et les réglages appliqués (lecture en cache, mise à jour chaque seconde).
 
-Le bloc Entrée de l'éditeur peut passer en réglage « Manuel » et imposer gain, seuil et tirage au + pour son entrée (docs/11 §11.4) ; `GET_SENSORS` indique alors `"manual":true`. Pas encore fait : la disparition du +5V ne coupe pas un programme en cours.
+Le bloc Entrée de l'éditeur peut passer en réglage « Manuel » et imposer gain, seuil et tirage au + pour son entrée (docs/11 §11.4) ; `GET_SENSORS` indique alors `"manual":true`. Si le +5V disparaît pendant un programme, le firmware l'arrête comme un STOP (chaque sortie à son état de repos) puis passe l'état à `ERROR`, visible dans l'éditeur ; un nouveau START reste possible une fois le +5V revenu. Un START reste accepté sans +5V : les charges n'étant pas alimentées, rien ne bouge.

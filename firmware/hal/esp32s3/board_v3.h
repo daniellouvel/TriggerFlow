@@ -76,8 +76,11 @@ void tf_v3_init(void);
 
 /* Call about once a second from a low-priority task: follows the +5V
  * coming and going, re-reads the six identification voltages, and
- * re-applies each input's settings when its sensor changes. */
-void tf_v3_poll(void);
+ * re-applies each input's settings when its sensor changes. Returns true
+ * on the call that saw the +5V disappear, so the caller can stop a
+ * running program (main.c): without it the loads have no supply and the
+ * input front ends are dead, so the sequence can't do what it shows. */
+bool tf_v3_poll(void);
 
 bool tf_v3_powered(void);
 
