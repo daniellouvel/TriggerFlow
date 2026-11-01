@@ -1,0 +1,98 @@
+#ifndef TF_BOARD_V3_H
+#define TF_BOARD_V3_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/*
+ * Peripheral chips of the TriggerFlow V3 main board (2026-11-01), all on
+ * the +3V3 rail that only exists when the +5V (12 V input) is present:
+ *
+ *   MCP23017  I2C 0x20  GPA0-5 chip selects of the six MCP6S91,
+ *                       GPA6 SERVO_OFF (high = servo supply off),
+ *                       GPA7 relay, GPB1 spare output (header CN111),
+ *                       GPB2-7 sensor pull-up enable of inputs 1-6
+ *   MCP4728   I2C 0x60  comparator thresholds of inputs 1-4 (LDAC to GND)
+ *   MCP4728   I2C 0x61  thresholds of inputs 5-6 -- leaves the factory at
+ *                       0x60 too; moved once with the LDAC pin on IO11,
+ *                       see change_dac2_address()
+ *   ADS7828   I2C 0x48  identification voltage of inputs 1-6, internal
+ *                       2.5 V reference
+ *   MCP6S91 x6 SPI      gain of each input (IO17 SCK, IO18 MOSI, CS via
+ *                       the MCP23017)
+ *   IO8                 +5V presence, through a 10k/15k divider
+ *
+ * None of this sits on a timing-critical path: the inputs reach the CPU
+ * through the comparators on plain GPIOs, and flashes/valves/camera are
+ * GPIOs too. Every chip access takes the module's own mutex, so the
+ * engine task, the USB task and the 1 s poll task can all call in.
+ *
+ * Built on every board; on the DevKit build every function is a no-op
+ * that reports "not present".
+ */
+
+#define TF_V3_INPUTS 6
+
+/* MCP23017 bits, port A = 0..7, port B = 8..15. */
+#define TF_V3_EXP_SERVO_OFF 6
+#define TF_V3_EXP_RELAY     7
+#define TF_V3_EXP_SPARE     9
+
+/* Sensor identification codes, in order of their RID value, as fitted on
+ * the universal sensor board (TriggerFlow-hard,
+ * TriggerFlow_V3/docs/CARTE_CAPTEUR_UNIVERSELLE.md). */
+typedef enum {
+    TF_SENSOR_ABSENT = 0, /* line open: nothing plugged in */
+    TF_SENSOR_CONTACT,    /* 0 ohm */
+    TF_SENSOR_LASER,      /* 220 ohm */
+    TF_SENSOR_IR_BARRIER, /* 510 ohm */
+    TF_SENSOR_LIGHT,      /* 910 ohm */
+    TF_SENSOR_AUDIO,      /* 1.5 kohm */
+    TF_SENSOR_PIEZO,      /* 2.2 kohm */
+    TF_SENSOR_PIR,        /* 3 kohm */
+    TF_SENSOR_IR_EMITTER, /* 4.3 kohm */
+    TF_SENSOR_MODULE,     /* 6.2 kohm */
+    TF_SENSOR_MODULE2,    /* 8.2 kohm */
+    TF_SENSOR_MIC_MODULE, /* 12 kohm */
+    TF_SENSOR_HALL,       /* 18 kohm */
+    TF_SENSOR_UNKNOWN,    /* a voltage matching none of the codes */
+    TF_SENSOR_COUNT
+} tf_sensor_code_t;
+
+const char *tf_v3_sensor_name(tf_sensor_code_t code);
+
+/* Analog settings of one input. gain is the MCP6S91 gain itself (1, 2, 4,
+ * 5, 8, 10, 16 or 32; anything else rounds down to the nearest one). */
+typedef struct {
+    uint8_t gain;
+    uint16_t threshold_mv; /* comparator threshold, 0..3300 mV */
+    bool pullup;           /* 4.7 kohm sensor pull-up through D12 */
+} tf_input_config_t;
+
+/* Call once at boot, after hal_esp32s3_init(). Starts the chips if the
+ * +5V is already there. */
+void tf_v3_init(void);
+
+/* Call about once a second from a low-priority task: follows the +5V
+ * coming and going, re-reads the six identification voltages, and
+ * re-applies each input's settings when its sensor changes. */
+void tf_v3_poll(void);
+
+bool tf_v3_powered(void);
+
+/* MCP23017 output bit. Ignored (and remembered for when the chips come
+ * up) while the +5V is absent. */
+void tf_v3_expander_write(int bit, bool level);
+
+/* Manual settings for input `index` (0-based), overriding the automatic
+ * ones chosen from the sensor code; NULL returns the input to automatic.
+ * Takes effect immediately when powered, otherwise at power-up. */
+void tf_v3_set_input_override(int index, const tf_input_config_t *cfg);
+
+/* JSON body for GET_SENSORS, from the values cached by the last poll --
+ * never touches the bus, so it is safe to call under the engine lock.
+ * Same contract as tf_device_t.sensors_json. */
+size_t tf_v3_sensors_json(char *out, size_t cap);
+
+#endif /* TF_BOARD_V3_H */

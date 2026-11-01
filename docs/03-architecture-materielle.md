@@ -249,9 +249,36 @@ La carte réellement dessinée (projet EasyEDA `TriggerFlow_V3`, dépôt `daniel
 | Mise au point | IO1 | mise au point de l'appareil photo |
 | Vanne 1 à 6 | IO48, IO47, IO21, IO14, IO13, IO12 | grille des MOSFET de vanne |
 | Servo | IO38 | signal PWM vers le tampon 5 V SN74AHCT1G125 |
+| Relais | MCP23017 GPA7 | commande du relais (AO3400A) ; écriture I2C d'environ 0,1 ms |
+| Sortie réserve | MCP23017 GPB1 | sortie de réserve vers la barrette CN111 (1 kΩ série) |
 
 Broches réservées, jamais pilotées comme canal : IO8 (mesure du +5V par pont diviseur), IO9 et IO10 (I2C : MCP23017, deux MCP4728, ADS7828), IO11 (LDAC du second MCP4728), IO17 et IO18 (SPI vers les six MCP6S91), IO19 et IO20 (USB), IO0, IO3, IO45, IO46 (strapping), IO35 à IO37 (PSRAM octal). Le relais et la coupure d'alimentation du servo sont sur le MCP23017.
 
 Dans le firmware, la carte se choisit à la compilation (`CONFIG_TF_BOARD_TRIGGERFLOW_V3`, fichier `example_app/sdkconfig.board_v3`) ; la DevKitC-1 reste le choix par défaut tant que la carte n'existe pas. Sur la carte V3, un canal est relié à sa broche **par son nom** (`firmware/hal/esp32s3/board_pins.c`), et non plus par son ordre d'apparition dans le programme ; les listes de l'éditeur (`pc-editor/src/model/channelPools.ts`) utilisent les mêmes noms. L'ESP32-S3 n'a que quatre canaux RMT en émission : ils vont aux flashs ; les impulsions des vannes et de l'appareil photo se terminent par un `esp_timer` (aucune précision n'est annoncée avant mesure, voir docs/09).
 
-Pas encore pris en charge par le firmware : gain (MCP6S91) et seuil (MCP4728) de chaque entrée, identification du capteur (ADS7828), relais et coupure du servo (MCP23017), détection de l'absence du +5V sur IO8.
+### Puces de la carte V3 (`firmware/hal/esp32s3/board_v3.c`, 2026-11-01)
+
+Toutes alimentées par le +3V3, qui n'existe qu'avec le +5V (entrée 12 V). Le firmware lit le +5V sur IO8 au démarrage puis toutes les secondes ; sans lui, les lignes I2C, SPI et LDAC restent en haute impédance (USB seul : programmation et journal uniquement). Quand le +5V arrive, les puces sont initialisées au repos : relais ouvert, servo hors tension, sorties de réserve et pull-up coupés.
+
+| Puce | Adresse | Rôle |
+|---|---|---|
+| MCP23017 | I2C 0x20 | GPA0-5 sélection des MCP6S91, GPA6 coupure du servo, GPA7 relais, GPB1 réserve, GPB2-7 pull-up 4,7 kΩ des entrées 1 à 6 |
+| MCP4728 | I2C 0x60 | seuils des entrées 1 à 4 (LDAC à GND) |
+| MCP4728 | I2C 0x61 | seuils des entrées 5 et 6 ; sort d'usine en 0x60, déplacé une fois par le firmware (commande « Write Address » synchronisée sur LDAC, IO11, en I2C logiciel) |
+| ADS7828 | I2C 0x48 | tension d'identification de chaque entrée, référence interne 2,5 V |
+| MCP6S91 ×6 | SPI (IO17, IO18) | gain de chaque entrée : 1, 2, 4, 5, 8, 10, 16 ou 32 |
+
+L'alimentation du servo suit sa PWM : allumée quand la PWM « Servo » démarre, coupée quand elle s'arrête (y compris au STOP).
+
+Chaque entrée est réglée automatiquement selon le capteur reconnu par sa résistance d'identification (tension = 3,3 V × R / (R + 10 kΩ)). Ces réglages sont des **points de départ à ajuster sur le premier prototype**, pas des valeurs mesurées :
+
+| Capteur reconnu | Gain | Seuil | Pull-up |
+|---|---|---|---|
+| contact, PIR, module, module 2, micro module, Hall | 1 | 1650 mV | non |
+| laser, barrière IR, lumière | 1 | 1650 mV | non |
+| audio (micro), piézo | 1 | 2700 mV | non |
+| aucun capteur, émetteur IR, code inconnu | 1 | 3300 mV (comparateur muet) | non |
+
+La commande `GET_SENSORS` renvoie, pour chaque entrée, la tension d'identification, le capteur reconnu et les réglages appliqués (lecture en cache, mise à jour chaque seconde).
+
+Pas encore fait : réglage manuel du gain, du seuil et du pull-up depuis le bloc Entrée de l'éditeur (le firmware a déjà la fonction `tf_v3_set_input_override()`), et la détection de l'absence du +5V ne coupe pas encore un programme en cours.

@@ -14,7 +14,8 @@
  * Covers CONNECT, GET_INFO, GET_STATUS, UPLOAD_PROGRAM, DOWNLOAD_PROGRAM,
  * START, STOP, RESET, PAUSE, RESUME (added 2026-09-16 -- not in the
  * original docs/04 §4.4 table, needed so PAUSE has a way back),
- * GET_INPUTS, SET_OUTPUT, GET_LOG.
+ * GET_INPUTS, SET_OUTPUT, GET_LOG, GET_SENSORS (2026-11-01, see
+ * tf_device_t.sensors_json).
  *
  * GET_INPUTS/SET_OUTPUT/GET_LOG (added 2026-09-17) only know about
  * channels the currently-loaded program actually interned at compile
@@ -47,6 +48,14 @@ typedef struct {
      * from the IR (which has already lost node positions, names, etc). */
     char raw_program_json[TF_RAW_PROGRAM_MAX_LEN];
     size_t raw_program_len;
+
+    /* GET_SENSORS (2026-11-01): optional board hook, NULL where the board
+     * has no sensor front end (DevKit, host tests). Writes the complete
+     * JSON response into `out` and returns its length, 0 if it didn't
+     * fit. Runs under the same lock as every command, so it must answer
+     * from cached values rather than touch a bus -- the protocol layer
+     * stays HAL-agnostic, the board supplies this. */
+    size_t (*sensors_json)(char *out, size_t cap);
 } tf_device_t;
 
 void tf_device_init(tf_device_t *dev);

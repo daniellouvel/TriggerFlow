@@ -36,6 +36,11 @@ static const char *UPLOAD_LINEAR =
     "{\"from\":{\"node\":6,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}}"
     "]}}";
 
+static size_t fake_sensors_json(char *out, size_t cap) {
+    int n = snprintf(out, cap, "{\"ok\":true,\"powered\":true,\"sensors\":[{\"input\":1,\"sensor\":\"laser\"}]}");
+    return (n > 0 && (size_t)n < cap) ? (size_t)n : 0;
+}
+
 void test_commands(TestResult *r) {
     printf("test_commands\n");
 
@@ -47,6 +52,22 @@ void test_commands(TestResult *r) {
         const char *cmd = "{\"cmd\":\"GET_INFO\"}";
         size_t n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
         TF_CHECK(r, n > 0 && response_ok(resp));
+    }
+
+    {
+        /* No board hook (DevKit, host): a clean refusal, not a crash. */
+        const char *cmd = "{\"cmd\":\"GET_SENSORS\"}";
+        size_t n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && !response_ok(resp));
+    }
+
+    {
+        /* With a hook, its response is passed through untouched. */
+        dev.sensors_json = fake_sensors_json;
+        const char *cmd = "{\"cmd\":\"GET_SENSORS\"}";
+        size_t n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && response_ok(resp) && strstr(resp, "\"sensor\":\"laser\"") != NULL);
+        dev.sensors_json = NULL;
     }
 
     {

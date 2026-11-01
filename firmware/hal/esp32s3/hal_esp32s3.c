@@ -1,6 +1,7 @@
 #include "hal.h"
 #include "hal_esp32s3.h"
 #include "board_pins.h"
+#include "board_v3.h"
 #include "driver/gpio.h"
 #include "driver/rmt_tx.h"
 #include "driver/mcpwm_prelude.h"
@@ -32,6 +33,14 @@
 static const char *TAG = "tf_hal";
 
 static gpio_num_t s_channel_gpio[TF_ESP32S3_MAX_CHANNELS];
+/* V3 board entry the channel is bound to, NULL on the DevKit build or for
+ * an unknown name. Needed beyond the GPIO for the channels that live on
+ * the MCP23017 (no GPIO at all) and for the servo's supply switch. */
+static const tf_board_pin_t *s_channel_pin[TF_ESP32S3_MAX_CHANNELS];
+
+/* Pulses on MCP23017 outputs: the end is an I2C write, so this timer is
+ * dispatched from the esp_timer task, never from its ISR. One per bit. */
+static esp_timer_handle_t s_expander_pulse_timer[16];
 
 static gptimer_handle_t s_gptimer;
 static bool s_digital_configured[TF_GPIO_COUNT];
@@ -99,6 +108,19 @@ static gpio_num_t channel_gpio(uint16_t channel) {
     return (channel < TF_ESP32S3_MAX_CHANNELS) ? s_channel_gpio[channel] : GPIO_NUM_NC;
 }
 
+/* MCP23017 bit of a channel, or -1 if it is an ordinary GPIO channel. */
+static int channel_expander_bit(uint16_t channel) {
+    if (channel >= TF_ESP32S3_MAX_CHANNELS || s_channel_pin[channel] == NULL) {
+        return -1;
+    }
+    return s_channel_pin[channel]->expander_bit;
+}
+
+static bool channel_is_servo(uint16_t channel) {
+    return channel < TF_ESP32S3_MAX_CHANNELS && s_channel_pin[channel] != NULL &&
+           strcmp(s_channel_pin[channel]->name, "Servo") == 0;
+}
+
 /* The real GPTimer ISR handler, registered exactly once (see
  * hal_esp32s3_init() below) -- gptimer_register_event_callbacks() may
  * only be called while the timer is in its "init" state, i.e. before
@@ -158,7 +180,9 @@ void hal_esp32s3_init(void) {
 
     for (int ch = 0; ch < TF_ESP32S3_MAX_CHANNELS; ch++) {
         s_channel_gpio[ch] = GPIO_NUM_NC;
+        s_channel_pin[ch] = NULL;
     }
+    memset(s_expander_pulse_timer, 0, sizeof(s_expander_pulse_timer));
     for (int slot = 0; slot < TF_ESP32S3_RMT_SLOTS; slot++) {
         s_rmt_slot_gpio[slot] = GPIO_NUM_NC;
     }
@@ -195,18 +219,20 @@ bool hal_esp32s3_bind_channel(uint16_t channel, const char *name) {
         return false;
     }
     gpio_num_t gpio = GPIO_NUM_NC;
+    const tf_board_pin_t *pin = NULL;
     if (tf_board_is_named()) {
-        const tf_board_pin_t *pin = tf_board_find(name);
+        pin = tf_board_find(name);
         if (pin != NULL) {
             gpio = pin->gpio;
         }
     } else {
         gpio = tf_board_devkit_gpio(channel);
     }
-    if (gpio == s_channel_gpio[channel]) {
+    if (gpio == s_channel_gpio[channel] && pin == s_channel_pin[channel]) {
         return false;
     }
-    if (gpio == GPIO_NUM_NC && name != NULL && name[0] != '\0') {
+    s_channel_pin[channel] = pin;
+    if (tf_board_is_named() && pin == NULL && name != NULL && name[0] != '\0') {
         /* Logged once per binding change, not per access: the editor's
          * channel lists should make this impossible, so seeing it means
          * the editor and board_pins.c have drifted apart. */
@@ -265,6 +291,11 @@ static void ensure_digital_configured(gpio_num_t gpio) {
 }
 
 void hal_digital_write(uint16_t channel, bool level) {
+    int bit = channel_expander_bit(channel);
+    if (bit >= 0) {
+        tf_v3_expander_write(bit, level);
+        return;
+    }
     gpio_num_t gpio = channel_gpio(channel);
     if (gpio == GPIO_NUM_NC) {
         return;
@@ -486,15 +517,50 @@ static void soft_pulse(gpio_num_t gpio, uint32_t width_ticks) {
  * ISR-safe, and calling it from the GPTimer alarm is exactly what hung
  * the board before the engine moved onto its own task (see
  * example_app/main/main.c). */
+static void expander_pulse_end(void *arg) {
+    tf_v3_expander_write((int)(uintptr_t)arg, false);
+}
+
+/* Pulse on an MCP23017 output (relay, spare): both edges are I2C writes,
+ * so the width is only as good as the esp_timer task and the bus allow --
+ * fine for a relay, which is all this board puts there. */
+static void expander_pulse(int bit, uint32_t width_ticks) {
+    if (s_expander_pulse_timer[bit] == NULL) {
+        esp_timer_create_args_t args = {
+            .callback = expander_pulse_end,
+            .arg = (void *)(uintptr_t)bit,
+            .dispatch_method = ESP_TIMER_TASK,
+            .name = "tf_exp_pulse",
+        };
+        if (esp_timer_create(&args, &s_expander_pulse_timer[bit]) != ESP_OK) {
+            s_expander_pulse_timer[bit] = NULL;
+            return;
+        }
+    }
+    esp_timer_stop(s_expander_pulse_timer[bit]);
+    tf_v3_expander_write(bit, true);
+    if (esp_timer_start_once(s_expander_pulse_timer[bit], width_ticks) != ESP_OK) {
+        tf_v3_expander_write(bit, false);
+    }
+}
+
 void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
-    gpio_num_t gpio = channel_gpio(channel);
-    if (gpio == GPIO_NUM_NC || width_ticks == 0) {
+    if (width_ticks == 0) {
         return;
     }
     if (width_ticks > TF_ESP32S3_PULSE_MAX_TICKS) {
         ESP_LOGW(TAG, "pulse width %" PRIu32 "us on channel %u clamped to %uus",
                  width_ticks, (unsigned)channel, (unsigned)TF_ESP32S3_PULSE_MAX_TICKS);
         width_ticks = TF_ESP32S3_PULSE_MAX_TICKS;
+    }
+    int bit = channel_expander_bit(channel);
+    if (bit >= 0) {
+        expander_pulse(bit, width_ticks);
+        return;
+    }
+    gpio_num_t gpio = channel_gpio(channel);
+    if (gpio == GPIO_NUM_NC) {
+        return;
     }
     int slot = ensure_rmt_configured(gpio);
     if (slot >= 0) {
@@ -520,6 +586,14 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
  * transmitted after re-enabling. The esp_timer fallback has never run on
  * hardware at all (added 2026-11-01). */
 void hal_pulse_abort(uint16_t channel) {
+    int bit = channel_expander_bit(channel);
+    if (bit >= 0) {
+        if (s_expander_pulse_timer[bit] != NULL) {
+            esp_timer_stop(s_expander_pulse_timer[bit]);
+            tf_v3_expander_write(bit, false);
+        }
+        return;
+    }
     gpio_num_t gpio = channel_gpio(channel);
     if (gpio == GPIO_NUM_NC) {
         return;
@@ -596,7 +670,16 @@ void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_h
     if (!on) {
         mcpwm_timer_start_stop(s_pwm_timer[gpio], MCPWM_TIMER_STOP_EMPTY);
         mcpwm_generator_set_force_level(s_pwm_gen[gpio], 0, true);
+        if (channel_is_servo(channel)) {
+            /* V3: the servo's 6 V supply (LM2596, ON/OFF from the
+             * MCP23017) follows its PWM, so a stopped servo draws nothing
+             * and can't twitch on noise. */
+            tf_v3_expander_write(TF_V3_EXP_SERVO_OFF, true);
+        }
         return;
+    }
+    if (channel_is_servo(channel)) {
+        tf_v3_expander_write(TF_V3_EXP_SERVO_OFF, false);
     }
     uint32_t period_ticks = (freq_hz == 0) ? 0 : TF_ESP32S3_PWM_RESOLUTION_HZ / freq_hz;
     if (period_ticks == 0) {

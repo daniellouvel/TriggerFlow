@@ -1,4 +1,5 @@
 #include "board_pins.h"
+#include "board_v3.h"
 #include "sdkconfig.h"
 #include <string.h>
 
@@ -9,42 +10,47 @@
  * MCU (U101, ESP32-S3-WROOM-1-N16R8), read from the netlist on 2026-11-01.
  *
  * Inputs: outputs of the six TLV3501 comparators (push-pull, 3.3 V), one
- * per RJ45 sensor jack. Gain (MCP6S91, SPI) and threshold (MCP4728, I2C)
- * are not handled here yet.
+ * per RJ45 sensor jack; their gain, threshold and pull-up are set by
+ * board_v3.c.
  *
  * Only the four flashes get an RMT channel: the chip has four, and the
  * flash timing is the one this project is built around. Valves and the
  * camera lines pulse through the esp_timer fallback.
  *
- * Deliberately absent, owned by later work or by nobody:
+ * The relay and the spare output (header CN111) are MCP23017 bits, not
+ * GPIOs: writing them is an I2C transaction (~0.1 ms at 400 kHz) from the
+ * engine task, fine for a relay, never for anything timed.
+ *
+ * Owned by board_v3.c, never bound as a channel:
  *   IO8          +5V presence measurement (ADC, divider R107/R109)
  *   IO9 / IO10   I2C SCL / SDA (MCP23017, MCP4728 x2, ADS7828)
  *   IO11         LDAC of the second MCP4728
  *   IO17 / IO18  SPI SCK / MOSI to the six MCP6S91
- *   IO19 / IO20  native USB
- *   IO0, IO3, IO45, IO46  strapping; IO35-37 octal PSRAM
- * The relay and the servo power switch sit on the MCP23017, not on a GPIO.
+ * Untouched: IO19/IO20 native USB; IO0, IO3, IO45, IO46 strapping;
+ * IO35-37 octal PSRAM.
  */
 static const tf_board_pin_t BOARD_PINS[] = {
-    { "Entrée 1",       GPIO_NUM_4,  true,  false },
-    { "Entrée 2",       GPIO_NUM_5,  true,  false },
-    { "Entrée 3",       GPIO_NUM_6,  true,  false },
-    { "Entrée 4",       GPIO_NUM_7,  true,  false },
-    { "Entrée 5",       GPIO_NUM_15, true,  false },
-    { "Entrée 6",       GPIO_NUM_16, true,  false },
-    { "Flash 1",        GPIO_NUM_42, false, true  },
-    { "Flash 2",        GPIO_NUM_41, false, true  },
-    { "Flash 3",        GPIO_NUM_40, false, true  },
-    { "Flash 4",        GPIO_NUM_39, false, true  },
-    { "Déclencheur",    GPIO_NUM_2,  false, false },
-    { "Mise au point",  GPIO_NUM_1,  false, false },
-    { "Vanne 1",        GPIO_NUM_48, false, false },
-    { "Vanne 2",        GPIO_NUM_47, false, false },
-    { "Vanne 3",        GPIO_NUM_21, false, false },
-    { "Vanne 4",        GPIO_NUM_14, false, false },
-    { "Vanne 5",        GPIO_NUM_13, false, false },
-    { "Vanne 6",        GPIO_NUM_12, false, false },
-    { "Servo",          GPIO_NUM_38, false, false },
+    { "Entrée 1",       GPIO_NUM_4,  true,  false, -1, 0 },
+    { "Entrée 2",       GPIO_NUM_5,  true,  false, -1, 1 },
+    { "Entrée 3",       GPIO_NUM_6,  true,  false, -1, 2 },
+    { "Entrée 4",       GPIO_NUM_7,  true,  false, -1, 3 },
+    { "Entrée 5",       GPIO_NUM_15, true,  false, -1, 4 },
+    { "Entrée 6",       GPIO_NUM_16, true,  false, -1, 5 },
+    { "Flash 1",        GPIO_NUM_42, false, true,  -1, -1 },
+    { "Flash 2",        GPIO_NUM_41, false, true,  -1, -1 },
+    { "Flash 3",        GPIO_NUM_40, false, true,  -1, -1 },
+    { "Flash 4",        GPIO_NUM_39, false, true,  -1, -1 },
+    { "Déclencheur",    GPIO_NUM_2,  false, false, -1, -1 },
+    { "Mise au point",  GPIO_NUM_1,  false, false, -1, -1 },
+    { "Vanne 1",        GPIO_NUM_48, false, false, -1, -1 },
+    { "Vanne 2",        GPIO_NUM_47, false, false, -1, -1 },
+    { "Vanne 3",        GPIO_NUM_21, false, false, -1, -1 },
+    { "Vanne 4",        GPIO_NUM_14, false, false, -1, -1 },
+    { "Vanne 5",        GPIO_NUM_13, false, false, -1, -1 },
+    { "Vanne 6",        GPIO_NUM_12, false, false, -1, -1 },
+    { "Servo",          GPIO_NUM_38, false, false, -1, -1 },
+    { "Relais",         GPIO_NUM_NC, false, false, TF_V3_EXP_RELAY, -1 },
+    { "Sortie réserve", GPIO_NUM_NC, false, false, TF_V3_EXP_SPARE, -1 },
 };
 
 /* Names written by older editor versions, kept so saved programs still

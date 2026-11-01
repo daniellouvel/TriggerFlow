@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "driver/gpio.h"
 
 /*
@@ -31,6 +32,12 @@ typedef struct {
      * CANDIDATES_PER_INST). Every other pulse-capable output falls back to
      * a GPIO set + esp_timer clear, see hal_pulse_output(). */
     bool precise_pulse;
+    /* MCP23017 output bit (board_v3.h) for channels that are not on a
+     * GPIO -- gpio is then GPIO_NUM_NC. -1 for ordinary GPIO channels. */
+    int8_t expander_bit;
+    /* 0-based sensor input (gain/threshold/pull-up, board_v3.h) for the
+     * "Entrée N" channels, -1 otherwise. */
+    int8_t input_index;
 } tf_board_pin_t;
 
 /* Pin for `name`, or NULL if this board has no such channel. Always NULL

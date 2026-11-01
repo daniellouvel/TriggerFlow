@@ -269,5 +269,12 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         return sb.len;
     }
 
+    if (strcmp(cmd, "GET_SENSORS") == 0) {
+        if (dev->sensors_json == NULL) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no sensor inputs on this board\"}");
+        }
+        return dev->sensors_json(out_json, out_cap);
+    }
+
     return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"unknown or unsupported command\"}");
 }

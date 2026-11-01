@@ -44,9 +44,9 @@ export const CHANNEL_POOLS: Record<ChannelPoolId, ChannelPool> = {
   vanne: { prefix: "Vanne", count: 6 }, // IO48/47/21/14/13/12, MOSFET
   flash: { prefix: "Flash", count: 4 }, // IO42/41/40/39, opto-isolé, RMT
   camera: { prefix: "Caméra", count: 2, names: ["Déclencheur", "Mise au point"] }, // IO2/IO1, opto-isolé
-  // Pas encore relié sur la carte V3 : la seule sortie générique y est le
-  // relais, sur l'expandeur MCP23017 (étape suivante du firmware).
-  generic_out: { prefix: "Sortie", count: 8 },
+  // Sur l'expandeur MCP23017 (GPA7 et GPB1) : une écriture I2C de ~0,1 ms,
+  // très bien pour un relais, jamais pour une sortie minutée finement.
+  generic_out: { prefix: "Sortie", count: 2, names: ["Relais", "Sortie réserve"] },
   // Une seule sortie PWM sur la carte V3 : le servo (IO38, tampon 5 V).
   pwm: { prefix: "Servo", count: 1, names: ["Servo"] },
   photogate: { prefix: "Entrée", count: 6 }, // IO4/5/6/7/15/16, TLV3501

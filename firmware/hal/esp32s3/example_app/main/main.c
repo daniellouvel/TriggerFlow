@@ -8,6 +8,7 @@
 #include "tf_commands.h"
 #include "hal.h"
 #include "hal_esp32s3.h"
+#include "board_v3.h"
 #include "usb_transport.h"
 
 /*
@@ -254,9 +255,33 @@ static void engine_task(void *arg) {
     }
 }
 
+#if CONFIG_TF_BOARD_TRIGGERFLOW_V3
+/* V3 board chips (board_v3.c): follows the +5V, re-reads the sensor
+ * identification lines and re-applies each input's settings, once a
+ * second. Core 0, low priority: nothing here is timing-critical, and the
+ * engine task on Core 1 must never wait behind it except for the short
+ * MCP23017 writes of the relay and servo supply. */
+static StackType_t s_board_stack[3072];
+static StaticTask_t s_board_task_struct;
+
+static void board_task(void *arg) {
+    (void)arg;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        tf_v3_poll();
+    }
+}
+#endif
+
 void app_main(void) {
     hal_esp32s3_init();
     tf_device_init(&dev);
+#if CONFIG_TF_BOARD_TRIGGERFLOW_V3
+    tf_v3_init();
+    dev.sensors_json = tf_v3_sensors_json;
+    xTaskCreateStaticPinnedToCore(board_task, "tf_board", sizeof(s_board_stack) / sizeof(StackType_t),
+                                  NULL, 2, s_board_stack, &s_board_task_struct, 0);
+#endif
 
     s_engine_queue = xQueueCreateStatic(ENGINE_QUEUE_LEN, sizeof(engine_event_t),
                                         s_engine_queue_storage, &s_engine_queue_struct);

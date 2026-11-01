@@ -31,6 +31,7 @@ firmware/protocol/
 | `SET_OUTPUT` | Oui | Mode manuel : refusé tant qu'une séquence est active (`RUNNING` ou `PAUSED`), sinon écrit directement le canal nommé |
 | `DOWNLOAD_PROGRAM` | Oui | Renvoie le JSON exact qui a été téléversé (conservé tel quel, pas reconstruit depuis l'IR compilée) |
 | `GET_LOG` | Oui | Vide le ring buffer d'événements ([docs/02](../../docs/02-architecture-logicielle.md) §2.3, `firmware/engine/src/tf_event_log.c`) — écritures de sortie, impulsions, arrivées d'entrée, horodatées ; une lecture consomme (pas de relecture de la même fenêtre) |
+| `GET_SENSORS` | Carte V3 seulement | État des six entrées capteur : tension d'identification, capteur reconnu, gain, seuil, pull-up, réglage manuel ou automatique (`{"ok":true,"powered":true,"supply_mv":5000,"sensors":[{"input":1,"id_mv":430,"sensor":"audio",...}]}`). Fourni par la carte via `tf_device_t.sensors_json` (valeurs en cache, relues chaque seconde) ; ailleurs, réponse `ok:false` |
 
 **Limite connue (GET_INPUTS/SET_OUTPUT)** : les canaux n'existent que comme sous-produit de la compilation d'un programme précis (`intern_channel`) — il n'y a pas de registre de canaux indépendant d'un programme. Tester une E/S avant tout envoi de programme n'est donc pas encore possible ; ça demanderait un vrai registre de canaux HAL, qui a plus de sens une fois le mappage GPIO réel (Phase 6) en place.
 
