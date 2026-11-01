@@ -81,7 +81,11 @@ static exec_result_t exec_merge(Scheduler *s, ExecContext *ctx, const NodeIR *no
  * already works). */
 static exec_result_t exec_delay(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s;
-    ctx->wait_until_tick = hal_now_ticks() + node->duration_ticks;
+    /* From the path's time reference, not hal_now_ticks() (2026-11-01,
+     * see ExecContext.ref_tick): the engine's wake-up latency must not
+     * stretch the delay. If the reference is already more than
+     * duration_ticks in the past, the deadline is simply already due. */
+    ctx->wait_until_tick = ctx->ref_tick + node->duration_ticks;
     return EXEC_WAIT_TIMER;
 }
 

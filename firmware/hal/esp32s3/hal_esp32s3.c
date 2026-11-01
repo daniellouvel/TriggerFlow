@@ -256,8 +256,22 @@ bool hal_esp32s3_bind_channel(uint16_t channel, const char *name) {
 void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, void *user_ctx) {
     s_alarm_cb = callback;
     s_alarm_cb_ctx = user_ctx;
+    /* The GPTimer counts on 64 bits, the engine on 32 (hal_now_ticks()
+     * truncates). Until 2026-11-01 the 32-bit target went straight into
+     * the 64-bit alarm, which is wrong once the counter passes 2^32 us
+     * (~71.6 min uptime): every alarm then lands "in the past" of the 64-bit
+     * count. Rebuild the 64-bit target from the signed 32-bit distance
+     * instead -- same wrap-safe arithmetic as tf_tick_reached(). A target
+     * already due is set one tick ahead; main.c's rearm loop handles that
+     * case itself anyway. */
+    uint64_t now64 = 0;
+    gptimer_get_raw_count(s_gptimer, &now64);
+    int32_t ahead = (int32_t)(target_tick - (uint32_t)now64);
+    if (ahead < 1) {
+        ahead = 1;
+    }
     gptimer_alarm_config_t alarm_cfg = {
-        .alarm_count = target_tick,
+        .alarm_count = now64 + (uint64_t)ahead,
         .flags.auto_reload_on_alarm = false, /* one-shot: exec()/hal_esp32s3_arm_alarm() re-arms for the next deadline */
     };
     ESP_ERROR_CHECK(gptimer_set_alarm_action(s_gptimer, &alarm_cfg));
@@ -320,7 +334,9 @@ bool hal_digital_read(uint16_t channel) {
     return gpio_get_level(gpio) != 0;
 }
 
-uint32_t hal_now_ticks(void) {
+/* IRAM: also called from the GPIO edge ISR in main.c, to timestamp the
+ * edge before it is queued (2026-11-01). */
+uint32_t IRAM_ATTR hal_now_ticks(void) {
     uint64_t value = 0;
     gptimer_get_raw_count(s_gptimer, &value);
     return (uint32_t)value;

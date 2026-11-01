@@ -10,7 +10,10 @@ CONFIG_TINYUSB_CDC_ENABLED=y
 # (documented in tinyusb_cdc_acm.h: the deferred flush can't complete
 # until the callback returns). Sized to comfortably fit the largest
 # real response in one queue() call instead of needing a second cycle.
-CONFIG_TINYUSB_CDC_TX_BUFSIZE=4096
+# Was 4096; raised 2026-11-01 once DOWNLOAD_PROGRAM can return programs
+# up to 8 KB (usb_transport.c RESP_FRAME_CAP, ~8.5 KB) -- still one
+# queue() call per response.
+CONFIG_TINYUSB_CDC_TX_BUFSIZE=9216
 
 # Pulse outputs without an RMT channel (the S3 has only 4) end through a
 # one-shot esp_timer (hal_esp32s3.c, soft_pulse). Dispatching it from the
@@ -19,3 +22,8 @@ CONFIG_TINYUSB_CDC_TX_BUFSIZE=4096
 # may call it from interrupt context.
 CONFIG_ESP_TIMER_SUPPORTS_ISR_DISPATCH_METHOD=y
 CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y
+
+# The GPIO edge ISR timestamps each edge with gptimer_get_raw_count()
+# (main.c, on_gpio_input) so the engine times what follows from the edge,
+# not from its own wake-up: keep that call in IRAM like the ISR itself.
+CONFIG_GPTIMER_CTRL_FUNC_IN_IRAM=y

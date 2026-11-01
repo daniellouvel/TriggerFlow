@@ -3,7 +3,10 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define TF_COMPILE_MAX_TOKENS 1024
+/* Was 1024 -- below what a full 32-node program with its connections and
+ * editor positions needs (~1500 tokens for the 8 KB TF_RAW_PROGRAM_MAX_LEN),
+ * so a big program was refused as malformed (2026-11-01). */
+#define TF_COMPILE_MAX_TOKENS 1600
 
 typedef struct {
     char name[24];

@@ -102,6 +102,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                     continue; /* pool exhausted -- see alloc_context() note */
                 }
                 branch->node_index = node->out_edges[i];
+                branch->ref_tick = ctx->ref_tick; /* every branch of a fan-out shares one t0 */
                 scheduler_advance(s, branch);
             }
             ctx->node_index = node->out_edges[0];
@@ -156,6 +157,7 @@ void scheduler_init(Scheduler *s, const Graph *g) {
 void scheduler_start(Scheduler *s, uint16_t start_node_index) {
     ExecContext *ctx = alloc_context(s);
     ctx->node_index = start_node_index;
+    ctx->ref_tick = hal_now_ticks();
     scheduler_advance(s, ctx);
 }
 
@@ -165,18 +167,25 @@ void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
     }
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         ExecContext *ctx = &s->contexts[i];
-        if (ctx->state == CTX_WAITING_TIMER && ctx->wait_until_tick <= now_ticks) {
+        if (ctx->state == CTX_WAITING_TIMER && tf_tick_reached(now_ticks, ctx->wait_until_tick)) {
             /* 2026-09-21: mark the DELAY that owned this wait as "elapsed"
              * before resuming -- a single array write, same cost class as
              * the tf_log_push() every node exec already does, negligible
              * next to anything timing-relevant here. */
             scheduler_set_node_value(s, ctx->waited_node_index, 1);
+            /* The deadline, not now_ticks: the next DELAY on this path
+             * starts where this one was due to end. */
+            ctx->ref_tick = ctx->wait_until_tick;
             scheduler_advance(s, ctx);
         }
     }
 }
 
 void scheduler_on_input_event(Scheduler *s, uint16_t channel) {
+    scheduler_on_input_event_at(s, channel, hal_now_ticks());
+}
+
+void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_tick) {
     if (s->paused) {
         return;
     }
@@ -187,13 +196,14 @@ void scheduler_on_input_event(Scheduler *s, uint16_t channel) {
             if (!logged) {
                 /* Once per call, not once per matching context -- several
                  * branches can legitimately wait on the same channel. */
-                tf_log_push(TF_LOG_INPUT_EVENT, hal_now_ticks(), channel, 1);
+                tf_log_push(TF_LOG_INPUT_EVENT, event_tick, channel, 1);
                 logged = true;
             }
             /* 2026-09-21: same reasoning as scheduler_on_timer_tick() --
              * mark the WAIT_INPUT-family node that owned this wait as
              * "event happened" before resuming. */
             scheduler_set_node_value(s, ctx->waited_node_index, 1);
+            ctx->ref_tick = event_tick;
             scheduler_advance(s, ctx);
         }
     }
@@ -262,7 +272,8 @@ bool scheduler_next_wakeup(const Scheduler *s, uint32_t *out_tick) {
     uint32_t earliest = 0;
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         if (s->contexts[i].state == CTX_WAITING_TIMER) {
-            if (!found || s->contexts[i].wait_until_tick < earliest) {
+            /* Wrap-safe "earlier than" (see tf_tick_reached()). */
+            if (!found || (int32_t)(s->contexts[i].wait_until_tick - earliest) < 0) {
                 earliest = s->contexts[i].wait_until_tick;
                 found = true;
             }

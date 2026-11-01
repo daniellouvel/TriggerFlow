@@ -193,7 +193,28 @@ typedef struct ExecContext {
      * (LOGIC etc.) sees a real "has this fired yet" signal rather than
      * always reading the pre-wait default of 0. */
     uint16_t waited_node_index;
+    /* Time reference (2026-11-01): the instant this context's path last
+     * "happened" -- the START, the deadline of the DELAY it just woke from
+     * (the deadline itself, not the slightly later moment the engine got
+     * round to it), or the timestamp of the input edge it waited for, as
+     * captured in the ISR. exec_delay() counts from here instead of from
+     * hal_now_ticks(), so the engine's own wake-up latency is no longer
+     * added to every DELAY: chained DELAYs don't drift, and a
+     * sensor -> DELAY -> FLASH chain measures its delay from the edge, as
+     * docs/08-synchronisation.md §8.4's common t0 intended. A fan-out
+     * branch inherits its parent's reference. */
+    uint32_t ref_tick;
 } ExecContext;
+
+/* Tick comparison that survives the 32-bit microsecond counter wrapping
+ * every ~71.6 minutes (2026-11-01): plain `a <= b` on uint32_t was wrong
+ * for any DELAY straddling the wrap -- its deadline wrapped to a small
+ * value and compared as already due, ending the delay at once. Valid as
+ * long as the two ticks are less than ~35 minutes apart, which the 10 s
+ * product limit on any single wait keeps true. */
+static inline bool tf_tick_reached(uint32_t now, uint32_t deadline) {
+    return (int32_t)(now - deadline) >= 0;
+}
 
 typedef struct Scheduler {
     const Graph *graph;
@@ -240,8 +261,15 @@ void scheduler_start(Scheduler *s, uint16_t start_node_index);
 void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks);
 
 /* Call from the GPIO/capture ISR (real firmware) or directly from a test:
- * wakes every context waiting on this channel. */
+ * wakes every context waiting on this channel. Uses hal_now_ticks() as
+ * the event time -- see scheduler_on_input_event_at(). */
 void scheduler_on_input_event(Scheduler *s, uint16_t channel);
+
+/* Same, with the event's own timestamp (2026-11-01): the real firmware
+ * reads the time inside the GPIO ISR and passes it along through its
+ * queue, so whatever follows the input (typically a DELAY then a FLASH)
+ * is timed from the edge, not from when the engine task woke up. */
+void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_tick);
 
 /* Introspection helpers for tests/debug -- not part of the hot path. */
 int scheduler_active_context_count(const Scheduler *s);

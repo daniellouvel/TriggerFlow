@@ -9,7 +9,7 @@
 /* Must be large enough to hold the outer {"cmd":...} envelope AND, for
  * UPLOAD_PROGRAM, the entire embedded program object -- this parse walks
  * the whole payload once just to find "cmd" and "program"'s span. */
-#define TF_CMD_MAX_TOKENS 1100
+#define TF_CMD_MAX_TOKENS 1600 /* was 1100: an 8 KB program with editor positions runs to ~1500 tokens (2026-11-01) */
 #define TF_LOG_DRAIN_MAX 32
 
 void tf_device_init(tf_device_t *dev) {
@@ -155,9 +155,16 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         if (!dev->program_loaded) {
             return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
         }
+        /* An answer that doesn't fit must not go out cut in the middle of
+         * the program (sb_append() stops at the cap, which used to make
+         * invalid JSON here) -- say so instead. */
+        static const char prefix[] = "{\"ok\":true,\"program\":";
+        if (sizeof(prefix) - 1 + dev->raw_program_len + 2 > out_cap) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"program too large for the reply buffer\"}");
+        }
         tf_strbuf_t sb;
         sb_init(&sb, out_json, out_cap);
-        sb_append(&sb, "{\"ok\":true,\"program\":%.*s}", (int)dev->raw_program_len, dev->raw_program_json);
+        sb_append(&sb, "%s%.*s}", prefix, (int)dev->raw_program_len, dev->raw_program_json);
         return sb.len;
     }
 

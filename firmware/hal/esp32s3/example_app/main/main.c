@@ -80,6 +80,7 @@ static tf_device_t dev;
 typedef struct {
     uint8_t kind;
     uint16_t channel; /* ENGINE_EV_INPUT only */
+    uint32_t tick;    /* ENGINE_EV_INPUT only: edge time, read in the ISR (2026-11-01) */
 } engine_event_t;
 
 #define ENGINE_QUEUE_LEN 16
@@ -256,7 +257,7 @@ static bool IRAM_ATTR on_gptimer_alarm(gptimer_handle_t timer, const gptimer_ala
     (void)edata;
     (void)user_ctx;
     BaseType_t higher_woken = pdFALSE;
-    engine_event_t ev = { .kind = ENGINE_EV_TIMER, .channel = 0 };
+    engine_event_t ev = { .kind = ENGINE_EV_TIMER, .channel = 0, .tick = 0 };
     xQueueSendFromISR(s_engine_queue, &ev, &higher_woken);
     return higher_woken == pdTRUE; /* let the driver yield straight to the engine task */
 }
@@ -264,7 +265,11 @@ static bool IRAM_ATTR on_gptimer_alarm(gptimer_handle_t timer, const gptimer_ala
 static void IRAM_ATTR on_gpio_input(uint16_t channel, void *user_ctx) {
     (void)user_ctx;
     BaseType_t higher_woken = pdFALSE;
-    engine_event_t ev = { .kind = ENGINE_EV_INPUT, .channel = channel };
+    /* Timestamp first: everything after this line (queueing, the context
+     * switch, the engine task waiting for its lock) is latency the program
+     * must not see -- scheduler_on_input_event_at() times what follows the
+     * input from this tick. */
+    engine_event_t ev = { .kind = ENGINE_EV_INPUT, .channel = channel, .tick = hal_now_ticks() };
     xQueueSendFromISR(s_engine_queue, &ev, &higher_woken);
     if (higher_woken == pdTRUE) {
         portYIELD_FROM_ISR();
@@ -284,7 +289,7 @@ static void engine_task(void *arg) {
         }
         engine_lock(NULL);
         if (ev.kind == ENGINE_EV_INPUT) {
-            scheduler_on_input_event(&dev.scheduler, ev.channel);
+            scheduler_on_input_event_at(&dev.scheduler, ev.channel, ev.tick);
         } else {
             scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
         }
