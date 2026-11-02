@@ -209,7 +209,30 @@ export const BLOCKS: BlockDescriptor[] = [
   /* valueOut (2026-09-21) : "temps atteint" -- posé par scheduler_
    * on_timer_tick() au réveil du minuteur, pas par exec_delay() lui-même
    * (qui ne tourne qu'au début de l'attente) -- voir scheduler.c. */
-  { typeName: "DELAY", category: "time", labelKey: "block.DELAY", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { duration: 20, unit: "ms" }, fields: [duration("duration", "field.duration")] },
+  /* live (2026-11-02) : « réglable en prise de vue » -- le délai apparaît
+   * dans le panneau Prise de vue, où on l'avance ou le recule en direct
+   * (SET_TRIM). Sans effet côté firmware : tout DELAY accepte SET_TRIM. */
+  { typeName: "DELAY", category: "time", labelKey: "block.DELAY", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { duration: 20, unit: "ms", live: "off" }, fields: [duration("duration", "field.duration"), { key: "live", labelKey: "field.live", kind: "select", options: [
+    { value: "off", labelKey: "field.live.off" },
+    { value: "on", labelKey: "field.live.on" },
+  ] }] },
+  /* Délai calculé (2026-11-02) : attend que l'objet mesuré par le
+   * Chronomètre câblé en amont arrive à la cible -- firmware
+   * exec_delay_calc(). « flash » choisit la sortie dont le retard
+   * (table des flashs du programme) est retranché ; l'éditeur l'envoie
+   * en "flash_latency" au moment de l'envoi (App.tsx, buildProgram). */
+  { typeName: "DELAY_CALC", category: "time", labelKey: "block.DELAY_CALC", ins: 1, outs: 1, joinCapable: true, valueIns: 1, valueOut: true, defaultParams: { distance: 200, motion: "constant", flash: "none", correction: 0 }, fields: [
+    { key: "distance", labelKey: "field.target_mm", kind: "number" },
+    { key: "motion", labelKey: "field.motion", kind: "select", options: [
+      { value: "constant", labelKey: "field.motion.constant" },
+      { value: "fall", labelKey: "field.motion.fall" },
+    ] },
+    { key: "flash", labelKey: "field.compensate", kind: "select", options: [
+      { value: "none", labelKey: "field.compensate.none" },
+      ...["Flash 1", "Flash 2", "Flash 3", "Flash 4"].map((f) => ({ value: f, labelKey: f })),
+    ] },
+    { key: "correction", labelKey: "field.correction_us", kind: "number" },
+  ] },
 
   // ---- Entrée ----
   /** ENTRÉE unifiée (2026-09-18, refonte "schéma logique" -- voir
@@ -260,6 +283,26 @@ export const BLOCKS: BlockDescriptor[] = [
       { value: "off", labelKey: "field.pullup.off" },
       { value: "on", labelKey: "field.pullup.on" },
     ] },
+  ] },
+
+  /* Chronomètre (2026-11-02) : temps entre un front sur l'entrée de départ
+   * et le suivant sur l'entrée d'arrivée (firmware exec_chrono). Valeur =
+   * temps en µs, vers Comparer ou un Délai calculé ; « dépassé » quand
+   * l'arrivée ne vient pas dans l'attente maximale. distance = écart entre
+   * les deux capteurs, pour la vitesse et le Délai calculé. */
+  { typeName: "CHRONO", category: "input", labelKey: "block.CHRONO", ins: 1, outs: 2, outPorts: ["measured", "timeout"], joinCapable: true, valueOut: true, defaultParams: { channel: "Entrée 1", front: "rising", channel2: "Entrée 2", front2: "rising", duration: 1, unit: "s", distance: 50 }, fields: [
+    channel("channel", "field.chrono_start"),
+    { key: "front", labelKey: "field.edge", kind: "select", options: [
+      { value: "rising", labelKey: "field.edge.rising" },
+      { value: "falling", labelKey: "field.edge.falling" },
+    ] },
+    channel("channel2", "field.chrono_end"),
+    { key: "front2", labelKey: "field.edge", kind: "select", options: [
+      { value: "rising", labelKey: "field.edge.rising" },
+      { value: "falling", labelKey: "field.edge.falling" },
+    ] },
+    duration("duration", "field.max_wait"),
+    { key: "distance", labelKey: "field.gate_mm", kind: "number" },
   ] },
 
   // ---- Sortie ----

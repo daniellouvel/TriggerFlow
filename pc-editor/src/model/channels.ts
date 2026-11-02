@@ -22,7 +22,7 @@ import type { BlockNode } from "./graphAdapter";
  * Type. VARIABLE en mode capture est le seul autre lecteur direct
  * restant -- traité à part ci-dessous, son pool dépendant de son propre
  * champ Mode. */
-const DIGITAL_READER_TYPES = new Set(["INPUT"]);
+const DIGITAL_READER_TYPES = new Set(["INPUT", "CHRONO"]);
 const OUTPUT_TYPES = new Set([
   "DIGITAL_OUTPUT",
   "VALVE",
@@ -51,6 +51,12 @@ export function deriveChannels(nodes: BlockNode[]): { inputs: ChannelInfo[]; out
         if (node.data.params.mode === "capture_analog") inputs.set(channel, { name: channel, analog: true });
         else if (node.data.params.mode === "capture_digital") inputs.set(channel, { name: channel, analog: false });
       } else if (OUTPUT_TYPES.has(type)) outputs.set(channel, { name: channel, analog: false });
+    }
+    /* Chronomètre (2026-11-02) : son entrée de départ est "channel",
+     * classée ci-dessus via DIGITAL_READER_TYPES ; l'arrivée est à part. */
+    const arrival = node.data.params.channel2;
+    if (type === "CHRONO" && typeof arrival === "string" && arrival) {
+      inputs.set(arrival, { name: arrival, analog: false });
     }
   }
 

@@ -41,6 +41,17 @@ static bool fake_count_start(bool falling) {
 }
 static uint32_t fake_count_read(void) { return edge_count; }
 static void fake_end(void) { end_calls++; }
+static char flashed_output[24];
+static uint16_t flashed_channel;
+static int flash_rc;
+static int fake_flash_latency(const char *name, uint16_t spare_channel, uint32_t pulse_us, uint32_t timeout_ms,
+                              bool falling, uint32_t *latency_us) {
+    (void)pulse_us; (void)timeout_ms; (void)falling;
+    snprintf(flashed_output, sizeof(flashed_output), "%s", name);
+    flashed_channel = spare_channel;
+    *latency_us = 420;
+    return flash_rc;
+}
 
 static const tf_input_test_ops_t FAKE_OPS = {
     .begin = fake_begin,
@@ -49,6 +60,7 @@ static const tf_input_test_ops_t FAKE_OPS = {
     .count_start = fake_count_start,
     .count_read = fake_count_read,
     .end = fake_end,
+    .flash_latency = fake_flash_latency,
 };
 
 static bool response_ok(const char *json) {
@@ -182,6 +194,23 @@ void test_input_test(TestResult *r) {
         end_calls = 0;
         send(&dev, "{\"cmd\":\"PROBE_INPUT\",\"input\":1}", resp, sizeof(resp));
         TF_CHECK(r, response_ok(resp) && end_calls == 2 && dev.watch_input == 0);
+    }
+
+    {
+        /* FLASH_TEST: one flash, latency back, input given back; spare
+         * channel is the last index. */
+        end_calls = 0;
+        flash_rc = TF_FLASH_TEST_OK;
+        send(&dev, "{\"cmd\":\"FLASH_TEST\",\"output\":\"Flash 2\",\"input\":4,\"threshold_mv\":2000}",
+             resp, sizeof(resp));
+        TF_CHECK(r, response_ok(resp) && response_int(resp, "latency_us") == 420);
+        TF_CHECK(r, strcmp(flashed_output, "Flash 2") == 0 && flashed_channel == TF_MAX_CHANNELS - 1);
+        TF_CHECK(r, begun_index == 3 && threshold == 2000 && end_calls == 1);
+        flash_rc = TF_FLASH_TEST_NO_FLASH;
+        send(&dev, "{\"cmd\":\"FLASH_TEST\",\"output\":\"Flash 2\",\"input\":4}", resp, sizeof(resp));
+        TF_CHECK(r, !response_ok(resp) && strstr(resp, "no flash") != NULL && end_calls == 2);
+        send(&dev, "{\"cmd\":\"FLASH_TEST\",\"input\":4}", resp, sizeof(resp));
+        TF_CHECK(r, !response_ok(resp)); /* no output named */
     }
 
     {

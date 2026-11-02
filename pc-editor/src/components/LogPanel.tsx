@@ -11,6 +11,9 @@ interface Props {
   events: LogEvent[];
   onRefresh: () => void;
   onClear: () => void;
+  /** Texte d'une mesure de Chronomètre ou d'un Délai calculé (2026-11-02),
+   * fourni par App.tsx qui connaît le programme envoyé ; null sinon. */
+  describe?: (e: LogEvent) => string | null;
 }
 
 /** Execution log (docs/mockups/block-editor-preview.html's "Journal
@@ -29,7 +32,7 @@ interface Props {
  * comme une ligne d'événement ordinaire ("start · undefined ·
  * undefined", channel/value n'ayant aucun sens pour ce genre -- voir
  * tf_event_log.h) ; affiché ici comme un séparateur visuel distinct. */
-export function LogPanel({ connected, events, onRefresh, onClear }: Props) {
+export function LogPanel({ connected, events, onRefresh, onClear, describe }: Props) {
   const visible = events.filter((e) => e.kind !== "node_exec");
   return (
     <div className="panel log">
@@ -52,6 +55,11 @@ export function LogPanel({ connected, events, onRefresh, onClear }: Props) {
             e.kind === "start" ? (
               <div className="log-run-marker" key={i}>
                 <span className="t">{e.tick} µs</span> — {t("log.run_started")}
+              </div>
+            ) : describe?.(e) ? (
+              <div className="log-line mono log-measure" key={i}>
+                <span className="t">{e.tick} µs</span>
+                <span className="evt">{describe(e)}</span>
               </div>
             ) : (
               <div className="log-line mono" key={i}>

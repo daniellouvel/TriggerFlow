@@ -33,7 +33,8 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_logic_shortcircuit.c \
     test_timing_reference.c \
     test_input_test.c \
+    test_chrono.c \
     main.c \
-    -o "$OUT"
+    -o "$OUT" -lm
 
 "$OUT"

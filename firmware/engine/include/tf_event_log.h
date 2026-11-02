@@ -37,7 +37,9 @@ typedef enum {
     TF_LOG_OUTPUT_WRITE,
     TF_LOG_PULSE,
     TF_LOG_INPUT_EVENT,
-    TF_LOG_NODE_EXEC
+    TF_LOG_NODE_EXEC,
+    TF_LOG_MEASURE,    /* CHRONO (2026-11-02): node index, measured us (0 = arrival not seen in time) */
+    TF_LOG_DELAY_CALC  /* DELAY_CALC: node index, delay actually waited in us */
 } tf_log_kind_t;
 
 typedef struct {

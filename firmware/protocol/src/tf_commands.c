@@ -120,6 +120,8 @@ static const char *log_kind_name(tf_log_kind_t k) {
         case TF_LOG_PULSE: return "pulse";
         case TF_LOG_INPUT_EVENT: return "input";
         case TF_LOG_NODE_EXEC: return "node_exec";
+        case TF_LOG_MEASURE: return "measure";
+        case TF_LOG_DELAY_CALC: return "delay_calc";
         default: return "?";
     }
 }
@@ -316,6 +318,14 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
                            (unsigned)events[i].tick, (unsigned)events[i].channel);
                 continue;
             }
+            if (events[i].kind == TF_LOG_MEASURE || events[i].kind == TF_LOG_DELAY_CALC) {
+                /* Same node_index shape (2026-11-02): a CHRONO's measure or
+                 * a DELAY_CALC's delay, in microseconds. */
+                sb_append(&sb, "{\"tick\":%u,\"kind\":\"%s\",\"node_index\":%u,\"value\":%u}",
+                           (unsigned)events[i].tick, log_kind_name(events[i].kind),
+                           (unsigned)events[i].channel, (unsigned)events[i].value);
+                continue;
+            }
             const char *chan_name = events[i].channel < dev->graph.channel_count
                                          ? dev->graph.channel_names[events[i].channel]
                                          : "";
@@ -372,6 +382,83 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         char buf[64];
         unsigned edges = (dev->watch_input != 0) ? (unsigned)dev->input_test->count_read() : 0u;
         snprintf(buf, sizeof(buf), "{\"ok\":true,\"input\":%d,\"edges\":%u}", dev->watch_input, edges);
+        return respond(out_json, out_cap, buf);
+    }
+
+    if (strcmp(cmd, "FLASH_TEST") == 0) {
+        /* One flash of a calibration series (2026-11-02): the editor sends
+         * one per shot, waiting for the flash to recharge in between, so a
+         * series never holds the USB link for long. The pulse goes out
+         * through the last channel index, which the loaded program must
+         * leave free. */
+        if (dev->graph.channel_count >= TF_MAX_CHANNELS) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"program uses every channel\"}");
+        }
+        int out_idx = tf_json_object_get(js, toks, 0, "output");
+        if (out_idx < 0) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing output\"}");
+        }
+        char output[24];
+        tf_json_string(js, &toks[out_idx], output, sizeof(output));
+        size_t len = 0;
+        int input = input_test_begin(dev, js, toks, out_json, out_cap, &len);
+        if (input == 0) return len;
+        int threshold = field_int(js, toks, "threshold_mv", 1650);
+        if (threshold < 0) threshold = 0;
+        if (threshold > TF_PROBE_FULL_SCALE_MV) threshold = TF_PROBE_FULL_SCALE_MV;
+        int pulse = field_int(js, toks, "pulse_us", 1000);
+        if (pulse < 1) pulse = 1;
+        if (pulse > 100000) pulse = 100000;
+        int timeout = field_int(js, toks, "timeout_ms", 100);
+        if (timeout < 1) timeout = 1;
+        if (timeout > TF_FLASH_TEST_TIMEOUT_MAX_MS) timeout = TF_FLASH_TEST_TIMEOUT_MAX_MS;
+        bool falling = false;
+        int edge_idx = tf_json_object_get(js, toks, 0, "edge");
+        if (edge_idx >= 0) falling = tf_json_streq(js, &toks[edge_idx], "falling");
+        dev->input_test->set_threshold((uint16_t)threshold);
+        uint32_t latency = 0;
+        int rc = dev->input_test->flash_latency(output, TF_MAX_CHANNELS - 1, (uint32_t)pulse,
+                                                (uint32_t)timeout, falling, &latency);
+        dev->input_test->end();
+        switch (rc) {
+            case TF_FLASH_TEST_OK: {
+                char buf[64];
+                snprintf(buf, sizeof(buf), "{\"ok\":true,\"latency_us\":%u}", (unsigned)latency);
+                return respond(out_json, out_cap, buf);
+            }
+            case TF_FLASH_TEST_NO_OUTPUT:
+                return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"unknown output\"}");
+            case TF_FLASH_TEST_ALREADY_ON:
+                return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"sensor already above threshold before the flash\"}");
+            default:
+                return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no flash seen\"}");
+        }
+    }
+
+    if (strcmp(cmd, "SET_TRIM") == 0) {
+        /* Live fine adjustment of a DELAY / DELAY_CALC while shooting
+         * (2026-11-02): `node` is the compiled index, i.e. the position in
+         * the uploaded program's "nodes" array, like GET_LOG's node_index.
+         * Accepted while a sequence runs -- it's one number the next pass
+         * through that block reads. Lost at the next UPLOAD_PROGRAM: the
+         * editor is where a trim gets saved. */
+        if (!dev->program_loaded) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
+        }
+        int node = field_int(js, toks, "node", -1);
+        if (node < 0 || node >= dev->graph.node_count) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"unknown node\"}");
+        }
+        const char *type = dev->nodes[node].descriptor->type_name;
+        if (strcmp(type, "DELAY") != 0 && strcmp(type, "DELAY_CALC") != 0) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"only a delay can be trimmed\"}");
+        }
+        int trim = field_int(js, toks, "trim_us", 0);
+        if (trim > 1000000) trim = 1000000;
+        if (trim < -1000000) trim = -1000000;
+        dev->nodes[node].trim_us = trim;
+        char buf[64];
+        snprintf(buf, sizeof(buf), "{\"ok\":true,\"node\":%d,\"trim_us\":%d}", node, trim);
         return respond(out_json, out_cap, buf);
     }
 

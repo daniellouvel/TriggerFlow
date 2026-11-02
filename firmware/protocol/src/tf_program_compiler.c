@@ -233,6 +233,43 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 node.channel = (uint16_t)ch;
             }
 
+            /* CHRONO's arrival input (2026-11-02), same interning as
+             * "channel" (its start input). Read for edges like any input. */
+            int channel2_idx = tf_json_object_get(js, toks, params_idx, "channel2");
+            if (channel2_idx >= 0 && strcmp(type_buf, "CHRONO") == 0) {
+                char chan_buf[24];
+                tf_json_string(js, &toks[channel2_idx], chan_buf, sizeof(chan_buf));
+                int ch = intern_channel(channels, &channel_count, TF_COMPILE_MAX_CHANNELS, chan_buf);
+                if (ch < 0) return error_result(TF_COMPILE_TOO_MANY_CHANNELS, i, "too many distinct channels in this program");
+                node.channel2 = (uint16_t)ch;
+                out_graph->channel_is_input[ch] = true;
+                int edge2_idx = tf_json_object_get(js, toks, params_idx, "front2");
+                if (edge2_idx >= 0) {
+                    char edge_buf[8];
+                    tf_json_string(js, &toks[edge2_idx], edge_buf, sizeof(edge_buf));
+                    out_graph->channel_edge_falling[ch] = (strcmp(edge_buf, "falling") == 0);
+                }
+            }
+
+            /* CHRONO: gap between its sensors; DELAY_CALC: distance from
+             * the arrival sensor to the target, its motion and the
+             * correction (flash latency, resolved by the editor). mm and
+             * us, as numbers or numeric strings. */
+            if (strcmp(type_buf, "CHRONO") == 0 || strcmp(type_buf, "DELAY_CALC") == 0) {
+                int32_t distance = param_int(js, toks, params_idx, "distance", 0);
+                node.distance_mm = (uint32_t)(distance > 0 ? distance : 0);
+            }
+            if (strcmp(type_buf, "DELAY_CALC") == 0) {
+                int motion_idx = tf_json_object_get(js, toks, params_idx, "motion");
+                if (motion_idx >= 0) node.motion_fall = tf_json_streq(js, &toks[motion_idx], "fall");
+                /* "correction" is the user's own figure, "flash_latency" the
+                 * one the editor looks up in its flash table for the
+                 * compensated output -- kept apart so a downloaded program
+                 * still shows what the user typed. */
+                node.correction_us = param_int(js, toks, params_idx, "correction", 0) +
+                                     param_int(js, toks, params_idx, "flash_latency", 0);
+            }
+
             /* Impulsion mode (2026-09-18): state=="pulse" reuses the
              * exact one-shot mechanism PULSE_OUTPUT etc. already use
              * (out_pulse, checked by exec_digital_output) instead of
@@ -338,6 +375,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                                       strcmp(type_buf, "TRIGGER") == 0 ||
                                       strcmp(type_buf, "PIEZO") == 0 ||
                                       strcmp(type_buf, "INPUT") == 0 || /* unified editor block, 2026-09-18/21 */
+                                      strcmp(type_buf, "CHRONO") == 0 || /* start input; channel2 marked above */
                                       (is_variable && strcmp(mode_buf, "capture_digital") == 0);
             bool is_analog_reader = is_variable && strcmp(mode_buf, "capture_analog") == 0;
             if ((is_digital_reader || is_analog_reader) && channel_idx >= 0) {
@@ -604,6 +642,12 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         if (value_ins < 0 && out_nodes[i].value_source_count < 1) {
             return error_result(TF_COMPILE_VALUE_INPUT_COUNT_MISMATCH, i,
                                  "this block requires at least one wired value input");
+        }
+        /* DELAY_CALC needs a CHRONO's measure and its sensor gap: any
+         * other value source would give a meaningless delay. */
+        if (strcmp(out_nodes[i].descriptor->type_name, "DELAY_CALC") == 0 &&
+            strcmp(out_nodes[out_nodes[i].value_sources[0]].descriptor->type_name, "CHRONO") != 0) {
+            return error_result(TF_COMPILE_UNKNOWN_VALUE_SOURCE, i, "DELAY_CALC must follow a CHRONO");
         }
     }
 

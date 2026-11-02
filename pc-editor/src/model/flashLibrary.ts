@@ -1,0 +1,127 @@
+import { loadJSON, saveJSON } from "../storage";
+
+/**
+ * Bibliothèque des flashs étalonnés et table des flashs d'un programme
+ * (2026-11-02).
+ *
+ * Un flash ne s'allume pas à l'instant où on le déclenche, et ce retard
+ * dépend de sa puissance : à faible puissance l'éclair est court et son
+ * front arrive plus tôt. Chaque flash a donc un étalonnage par puissance,
+ * mesuré par le boîtier (FLASH_TEST : impulsion, puis front du capteur de
+ * lumière). La bibliothèque vit dans ce navigateur (localStorage), avec
+ * export/import en fichier ; un programme garde dans `flashes` une copie
+ * du retard de chaque sortie, pour rester juste ouvert ailleurs.
+ */
+
+export interface FlashCalibration {
+  power: string; // "1/16", ou saisie libre
+  latencyUs: number; // moyenne
+  minUs: number;
+  maxUs: number;
+  shots: number;
+  date: string; // ISO
+}
+
+export interface FlashProfile {
+  id: string;
+  name: string;
+  calibrations: FlashCalibration[];
+}
+
+/** Une sortie flash du programme : quel flash, à quelle puissance, et le
+ * retard retenu au moment du choix (copie, voir plus haut). */
+export interface FlashAssignment {
+  profileId: string;
+  name: string;
+  power: string;
+  latencyUs: number;
+  estimated: boolean;
+}
+
+export type FlashTable = Record<string, FlashAssignment>;
+
+export const FLASH_OUTPUTS = ["Flash 1", "Flash 2", "Flash 3", "Flash 4"];
+export const STANDARD_POWERS = ["1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128"];
+
+const STORAGE_KEY = "flashLibrary";
+
+export function loadLibrary(): FlashProfile[] {
+  const lib = loadJSON<FlashProfile[]>(STORAGE_KEY);
+  return Array.isArray(lib) ? lib.filter((p) => p && typeof p.id === "string" && Array.isArray(p.calibrations)) : [];
+}
+
+export function saveLibrary(lib: FlashProfile[]): void {
+  saveJSON(STORAGE_KEY, lib);
+}
+
+/** "1/16" -> 0.0625, "0.5" -> 0.5 ; null si illisible. */
+export function powerFraction(power: string): number | null {
+  const text = power.trim().replace(",", ".");
+  const m = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(text);
+  const value = m ? Number(m[1]) / Number(m[2]) : Number(text);
+  return Number.isFinite(value) && value > 0 && value <= 1 ? value : null;
+}
+
+/** Retard d'un flash à une puissance : la mesure si cette puissance est
+ * étalonnée, sinon une estimation entre les deux puissances étalonnées
+ * les plus proches (interpolation linéaire en stops, log2 de la
+ * puissance), ou la plus proche si on sort de la plage. null sans aucun
+ * étalonnage. */
+export function latencyFor(profile: FlashProfile, power: string): { latencyUs: number; estimated: boolean } | null {
+  const exact = profile.calibrations.find((c) => c.power === power);
+  if (exact) return { latencyUs: exact.latencyUs, estimated: false };
+  const target = powerFraction(power);
+  const points = profile.calibrations
+    .map((c) => ({ stops: Math.log2(powerFraction(c.power) ?? NaN), us: c.latencyUs }))
+    .filter((p) => Number.isFinite(p.stops))
+    .sort((a, b) => a.stops - b.stops);
+  if (target === null || points.length === 0) return null;
+  const x = Math.log2(target);
+  if (x <= points[0].stops) return { latencyUs: points[0].us, estimated: true };
+  const last = points[points.length - 1];
+  if (x >= last.stops) return { latencyUs: last.us, estimated: true };
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (x <= b.stops) {
+      const k = (x - a.stops) / (b.stops - a.stops);
+      return { latencyUs: Math.round(a.us + k * (b.us - a.us)), estimated: true };
+    }
+  }
+  return { latencyUs: last.us, estimated: true };
+}
+
+/** Ajoute ou remplace l'étalonnage d'une puissance (un ré-étalonnage
+ * remplace l'ancien). Crée le flash si `profileId` n'existe pas. */
+export function withCalibration(
+  lib: FlashProfile[],
+  profileId: string | null,
+  name: string,
+  calib: FlashCalibration,
+): { lib: FlashProfile[]; profileId: string } {
+  const existing = profileId ? lib.find((p) => p.id === profileId) : undefined;
+  const id = existing?.id ?? `flash-${Date.now().toString(36)}`;
+  const base: FlashProfile = existing ?? { id, name, calibrations: [] };
+  const updated: FlashProfile = {
+    ...base,
+    name: name || base.name,
+    calibrations: [...base.calibrations.filter((c) => c.power !== calib.power), calib].sort(
+      (a, b) => (powerFraction(b.power) ?? 0) - (powerFraction(a.power) ?? 0),
+    ),
+  };
+  return { lib: existing ? lib.map((p) => (p.id === id ? updated : p)) : [...lib, updated], profileId: id };
+}
+
+/** Moyenne, mini et maxi d'une série d'éclairs. */
+export function summarizeShots(shots: number[]): { latencyUs: number; minUs: number; maxUs: number } {
+  const sum = shots.reduce((a, b) => a + b, 0);
+  return {
+    latencyUs: Math.round(sum / shots.length),
+    minUs: Math.min(...shots),
+    maxUs: Math.max(...shots),
+  };
+}
+
+export function isFlashTable(value: unknown): value is FlashTable {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}

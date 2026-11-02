@@ -2,6 +2,7 @@
 #include "scheduler.h"
 #include "hal.h"
 #include "tf_event_log.h"
+#include <math.h>
 #include <string.h>
 
 /*
@@ -85,7 +86,56 @@ static exec_result_t exec_delay(Scheduler *s, ExecContext *ctx, const NodeIR *no
      * see ExecContext.ref_tick): the engine's wake-up latency must not
      * stretch the delay. If the reference is already more than
      * duration_ticks in the past, the deadline is simply already due. */
-    ctx->wait_until_tick = ctx->ref_tick + node->duration_ticks;
+    /* trim_us: live adjustment while shooting (SET_TRIM, 2026-11-02),
+     * never taking the delay below zero. */
+    int64_t duration = (int64_t)node->duration_ticks + node->trim_us;
+    ctx->wait_until_tick = ctx->ref_tick + (uint32_t)(duration > 0 ? duration : 0);
+    return EXEC_WAIT_TIMER;
+}
+
+uint32_t tf_time_to_target_us(uint32_t measured_us, uint32_t gate_mm, uint32_t target_mm, bool fall) {
+    if (measured_us == 0 || gate_mm == 0) return 0;
+    /* float, not double: the ESP32-S3 FPU is single precision, and 24 bits
+     * keep the result within 1 us over the whole 10 s range. */
+    float t_us;
+    if (!fall) {
+        t_us = (float)target_mm * (float)measured_us / (float)gate_mm;
+    } else {
+        /* SI units. The average speed between the sensors is the speed at
+         * the middle of the measured interval; half an interval of gravity
+         * more gives the speed at the arrival sensor. Then the time to fall
+         * d from speed v: d = v t + g t^2 / 2, solved as
+         * t = 2 d / (v + sqrt(v^2 + 2 g d)) -- the form that stays accurate
+         * when g t is small next to v (a fast drop). */
+        const float g = 9.80665f;
+        float dt = (float)measured_us * 1e-6f;
+        float v = ((float)gate_mm * 1e-3f) / dt + g * dt / 2.0f;
+        float d = (float)target_mm * 1e-3f;
+        t_us = 2.0f * d / (v + sqrtf(v * v + 2.0f * g * d)) * 1e6f;
+    }
+    if (t_us > (float)TF_DELAY_CALC_MAX_US) return TF_DELAY_CALC_MAX_US;
+    return (uint32_t)(t_us + 0.5f);
+}
+
+/* DELAY_CALC (2026-11-02): waits until the object measured by the CHRONO
+ * wired into it reaches the target -- the time from tf_time_to_target_us(),
+ * minus the correction (flash latency), plus the live trim. Counted from
+ * the context's reference, which after a CHRONO is the arrival edge's own
+ * timestamp. A delay that comes out negative (target too close, or a
+ * correction larger than the travel time) is due at once. Its value, like
+ * DELAY's, becomes "elapsed" when the wait ends; the delay itself goes to
+ * the log. */
+static exec_result_t exec_delay_calc(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
+    uint16_t src = node->value_sources[0];
+    int32_t measured = scheduler_get_node_value(s, src);
+    uint32_t gate_mm = s->graph->nodes[src].distance_mm;
+    int64_t delay = (int64_t)tf_time_to_target_us(measured > 0 ? (uint32_t)measured : 0u, gate_mm,
+                                                  node->distance_mm, node->motion_fall);
+    delay = delay - node->correction_us + node->trim_us;
+    if (delay < 0) delay = 0;
+    if (delay > (int64_t)TF_DELAY_CALC_MAX_US) delay = TF_DELAY_CALC_MAX_US;
+    tf_log_push(TF_LOG_DELAY_CALC, ctx->ref_tick, ctx->node_index, (uint32_t)delay);
+    ctx->wait_until_tick = ctx->ref_tick + (uint32_t)delay;
     return EXEC_WAIT_TIMER;
 }
 
@@ -146,6 +196,42 @@ static exec_result_t exec_wait_input(Scheduler *s, ExecContext *ctx, const NodeI
     (void)s;
     ctx->waiting_channel = node->channel;
     return EXEC_WAIT_INPUT;
+}
+
+/* CHRONO (2026-11-02): time between an edge on `channel` and the next
+ * edge on `channel2` -- a speed measured with two sensors, or a period
+ * when both are the same input. Three passes through exec() on the same
+ * node (EXEC_WAIT_INPUT_REENTER): wait for the start edge (no time limit,
+ * like an INPUT), then for the arrival edge for at most duration_ticks
+ * (0 = no limit), then report. Both edges are the ISR timestamps, so the
+ * measure doesn't include the engine's latency. The value is the time in
+ * microseconds ("measured" port), or 0 with the "timeout" port taken when
+ * the arrival didn't come in time. The context's reference becomes the
+ * arrival edge, so a DELAY_CALC after it counts from there. */
+static exec_result_t exec_chrono(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
+    switch (ctx->phase) {
+    case 0:
+        ctx->phase = 1;
+        ctx->waiting_channel = node->channel;
+        ctx->has_timeout = false;
+        return EXEC_WAIT_INPUT_REENTER;
+    case 1:
+        ctx->mark_tick = ctx->ref_tick;
+        ctx->phase = 2;
+        ctx->waiting_channel = node->channel2;
+        ctx->has_timeout = node->duration_ticks > 0;
+        ctx->wait_until_tick = ctx->ref_tick + node->duration_ticks;
+        return EXEC_WAIT_INPUT_REENTER;
+    default: {
+        bool measured = !ctx->timed_out;
+        uint32_t elapsed = measured ? ctx->ref_tick - ctx->mark_tick : 0u;
+        ctx->timed_out = false;
+        scheduler_set_node_value(s, ctx->node_index, (int32_t)elapsed);
+        tf_log_push(TF_LOG_MEASURE, ctx->ref_tick, ctx->node_index, elapsed);
+        ctx->chosen_port = measured ? 0 : 1;
+        return EXEC_BRANCH;
+    }
+    }
 }
 
 /* FLASH_TRIGGER / PULSE_OUTPUT / CAMERA_TRIGGER: hands the whole
@@ -343,6 +429,10 @@ static const BlockDescriptor REGISTRY[] = {
      * see scheduler.c/scheduler.h. */
     { "DELAY",           exec_delay,          1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
 
+    /* DELAY_CALC (2026-11-02): one value input, which must be a CHRONO
+     * (checked by the compiler) -- see exec_delay_calc. */
+    { "DELAY_CALC",      exec_delay_calc,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 1,  true,  false, { NULL, NULL, NULL, NULL } },
+
     { "DIGITAL_OUTPUT",  exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
     { "VALVE",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
     { "PWM",             exec_pwm,            1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
@@ -371,6 +461,10 @@ static const BlockDescriptor REGISTRY[] = {
      * real hardware. Reverted to an ordinary "wait for an event on this
      * channel" step wired into a sequence, per the user's own diagnosis. */
     { "INPUT",            exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
+
+    /* CHRONO (2026-11-02): two inputs in turn, value = time between them;
+     * "timeout" when the second edge doesn't come in time. */
+    { "CHRONO",          exec_chrono,         1, 2, { "measured", "timeout", NULL, NULL },   true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
 
     { "PULSE_OUTPUT",    exec_pulse_output,   1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
     /* Same settings as VALVE, decided 2026-09-21 (user request): state

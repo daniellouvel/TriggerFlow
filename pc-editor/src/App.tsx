@@ -25,6 +25,18 @@ import { IoMonitorPanel } from "./components/IoMonitorPanel";
 import { InputTunerPanel } from "./components/InputTunerPanel";
 import { LogPanel, type LogEvent } from "./components/LogPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { FlashPanel } from "./components/FlashPanel";
+import { ShootingPanel } from "./components/ShootingPanel";
+import { pendingTrim, type KeepTarget, type TrimTable } from "./model/trims";
+import {
+  isFlashTable,
+  latencyFor,
+  loadLibrary,
+  saveLibrary,
+  withCalibration,
+  type FlashProfile,
+  type FlashTable,
+} from "./model/flashLibrary";
 import { BLOCK_BY_TYPE } from "./model/blocks";
 import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
 import { validateGraph, MAX_PROGRAM_BLOCKS } from "./model/validate";
@@ -63,9 +75,25 @@ import { t } from "./i18n";
  * qui diffère forcément d'un appel à l'autre même pour un contenu
  * identique ; l'exclure est nécessaire, sinon la comparaison ne matche
  * jamais et le bouton reste rouge indéfiniment. */
-function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[]): string {
-  const { metadata: _metadata, ...rest } = flowToProgram(name, nodes, edges);
+function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable): string {
+  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes);
   return JSON.stringify(rest);
+}
+
+/** Le programme tel qu'il s'enregistre et s'envoie (2026-11-02) : celui du
+ * canevas, plus la table des flashs, et pour chaque Délai calculé le
+ * retard du flash qu'il compense ("flash_latency", ajouté par le firmware
+ * à la correction saisie). */
+function buildProgram(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable): ProgramFile {
+  const program = flowToProgram(name, nodes, edges);
+  program.nodes = program.nodes.map((n) => {
+    if (n.type !== "DELAY_CALC") return n;
+    const flash = String(n.params.flash ?? "none");
+    const latency = flash !== "none" ? flashes[flash]?.latencyUs ?? 0 : 0;
+    return { ...n, params: { ...n.params, flash_latency: latency } };
+  });
+  if (Object.keys(flashes).length > 0) program.flashes = flashes;
+  return program;
 }
 
 const nodeTypes: NodeTypes = { block: BlockNode };
@@ -112,6 +140,15 @@ function Editor() {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [programName, setProgramName] = useState(initialProgram.name);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /* Flashs (2026-11-02) : bibliothèque de ce navigateur, table du
+   * programme (enregistrée avec lui), et corrections en direct du panneau
+   * Prise de vue -- voir model/flashLibrary.ts et ShootingPanel.tsx. */
+  const [flashOpen, setFlashOpen] = useState(false);
+  const [flashLibrary, setFlashLibrary] = useState<FlashProfile[]>(() => loadLibrary());
+  const [flashTable, setFlashTable] = useState<FlashTable>(() =>
+    isFlashTable(initialProgram.flashes) ? initialProgram.flashes : {},
+  );
+  const [trims, setTrims] = useState<TrimTable>({});
   const { hidden: hiddenBlocks, toggle: toggleHiddenBlock, showAll: showAllBlocks } = useHiddenBlocks();
   const { screenToFlowPosition } = useReactFlow();
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -136,12 +173,17 @@ function Editor() {
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
+  const flashTableRef = useRef(flashTable);
+  const trimsRef = useRef(trims);
+  useEffect(() => { flashTableRef.current = flashTable; }, [flashTable]);
+  useEffect(() => { trimsRef.current = trims; }, [trims]);
+  useEffect(() => { saveLibrary(flashLibrary); }, [flashLibrary]);
   /** Snapshot of `program.nodes` from the last successful UPLOAD_PROGRAM
    * (Envoyer) -- GET_LOG's node_exec events carry a compiled node index,
    * which is only meaningful against the exact array that was compiled
    * (tf_program_compiler.c preserves nodes[] order 1:1), not against
    * whatever the canvas currently looks like if it's been edited since. */
-  const uploadedNodesRef = useRef<{ id: number }[]>([]);
+  const uploadedNodesRef = useRef<ProgramFile["nodes"]>([]);
   useEffect(() => { nodesRef.current = nodes; }, [nodes]);
   useEffect(() => { edgesRef.current = edges; }, [edges]);
   useEffect(() => () => { transportRef.current?.disconnect(); }, []);
@@ -247,10 +289,10 @@ function Editor() {
    * chaque frappe. */
   useEffect(() => {
     const id = setTimeout(() => {
-      saveJSON("draft", flowToProgram(programName, nodes, edges));
+      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable));
     }, 500);
     return () => clearTimeout(id);
-  }, [nodes, edges, programName]);
+  }, [nodes, edges, programName, flashTable]);
 
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
@@ -635,7 +677,7 @@ function Editor() {
   );
 
   const handleExport = useCallback(() => {
-    const program = flowToProgram(programName, nodesRef.current, edgesRef.current);
+    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current);
     const blob = new Blob([JSON.stringify(program, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -658,6 +700,7 @@ function Editor() {
             setProgramName(program.name ?? "programme");
             setSelectedId(null);
           });
+          setFlashTable(isFlashTable(program.flashes) ? program.flashes : {});
         } catch {
           alert(t("error.import_failed"));
         }
@@ -727,14 +770,19 @@ function Editor() {
   const handleSendProgram = useCallback(async () => {
     const transport = transportRef.current;
     if (!transport?.connected) return;
+    /* Un envoi efface sur le contrôleur toute correction de Prise de vue :
+     * demander d'abord si certaines ne sont pas gardées. */
+    const unsaved = Object.values(trimsRef.current).some((s) => pendingTrim(s) !== 0);
+    if (unsaved && !window.confirm(t("shoot.confirm_send"))) return;
     setDeviceState("busy");
     setDeviceMessage(null);
     try {
-      const program = flowToProgram(programName, nodesRef.current, edgesRef.current);
+      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current);
       const reply = await transport.sendFrame(uploadProgramFrame(program));
       if (reply.ok) {
         uploadedNodesRef.current = program.nodes;
-        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current));
+        setTrims({});
+        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current));
         setCompileErrorNodeId(null);
       } else if (typeof reply.node_index === "number") {
         /* node_index is the compiled IR index -- the same order as
@@ -742,7 +790,7 @@ function Editor() {
          * relied on already by GET_LOG's node_exec mapping). */
         const badNodeId = program.nodes[reply.node_index]?.id;
         setCompileErrorNodeId(badNodeId !== undefined ? String(badNodeId) : null);
-        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current));
+        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current));
       }
       setDeviceMessage(reply.ok ? t("device.upload_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
     } catch (err) {
@@ -770,10 +818,13 @@ function Editor() {
           setSelectedId(null);
         });
         uploadedNodesRef.current = program.nodes;
+        const flashes = isFlashTable(program.flashes) ? program.flashes : {};
+        setFlashTable(flashes);
+        setTrims({});
         /* Same shape as currentProgramJson will settle to once nodes/edges/
          * programName above actually commit, so the button reads "synced"
          * immediately rather than flashing red for one render. */
-        setSyncedProgramJson(programSignature(name, n, e));
+        setSyncedProgramJson(programSignature(name, n, e, flashes));
         setDeviceMessage(t("device.download_ok"));
       } else {
         setDeviceMessage(t("error.send_failed", { message: String(reply.error ?? "?") }));
@@ -848,6 +899,88 @@ function Editor() {
     }
   }, []);
 
+  /* Flashs et Prise de vue (2026-11-02). Une bibliothèque modifiée
+   * (étalonnage, import, correction gardée) remet à jour le retard de
+   * chaque sortie de la table qui utilise ce flash. */
+  const handleLibraryChange = useCallback((lib: FlashProfile[]) => {
+    setFlashLibrary(lib);
+    setFlashTable((table) => {
+      const next: FlashTable = { ...table };
+      for (const [out, entry] of Object.entries(table)) {
+        const prof = lib.find((p) => p.id === entry.profileId);
+        const lat = prof ? latencyFor(prof, entry.power) : null;
+        if (prof && lat) next[out] = { ...entry, name: prof.name, latencyUs: lat.latencyUs, estimated: lat.estimated };
+      }
+      return next;
+    });
+  }, []);
+
+  const uploadedIndexOf = useCallback(
+    (nodeId: string) => uploadedNodesRef.current.findIndex((n) => String(n.id) === nodeId),
+    [],
+  );
+
+  /** « Garder » une correction de Prise de vue : dans le programme (durée
+   * du Délai, ou correction du Délai calculé : plus tard = moins de
+   * correction), ou dans la bibliothèque pour le retard du flash compensé.
+   * La correction reste appliquée sur le contrôleur ; elle est marquée
+   * gardée, et le programme modifié est à renvoyer. */
+  const handleKeepTrim = useCallback(
+    (nodeId: string, target: KeepTarget, amount: number) => {
+      const node = nodesRef.current.find((n) => n.id === nodeId);
+      if (!node) return;
+      const p = node.data.params;
+      if (target === "program") {
+        if (node.data.blockType === "DELAY") {
+          const mult = p.unit === "s" ? 1e6 : p.unit === "ms" ? 1e3 : 1;
+          const us = Math.max(0, Math.round(Number(p.duration) * mult + amount));
+          onParamChange(nodeId, "duration", us / mult);
+        } else {
+          onParamChange(nodeId, "correction", Number(p.correction ?? 0) - amount);
+        }
+      } else {
+        const entry = flashTableRef.current[String(p.flash ?? "none")];
+        if (!entry) return;
+        const latency = Math.max(0, entry.latencyUs - amount);
+        const prof = flashLibrary.find((x) => x.id === entry.profileId);
+        const old = prof?.calibrations.find((c) => c.power === entry.power);
+        const { lib } = withCalibration(flashLibrary, prof ? prof.id : null, entry.name, {
+          power: entry.power,
+          latencyUs: latency,
+          minUs: old?.minUs ?? latency,
+          maxUs: old?.maxUs ?? latency,
+          shots: old?.shots ?? 0,
+          date: new Date().toISOString(),
+        });
+        handleLibraryChange(lib);
+        setFlashTable((table) => ({ ...table, [String(p.flash)]: { ...entry, latencyUs: latency, estimated: false } }));
+      }
+      setTrims((tr) => {
+        const st = tr[nodeId];
+        return st ? { ...tr, [nodeId]: { ...st, kept: st.kept + amount } } : tr;
+      });
+    },
+    [onParamChange, flashLibrary, handleLibraryChange],
+  );
+
+  /** Texte du Journal pour une mesure de Chronomètre ou un Délai calculé,
+   * résolu contre le programme envoyé (comme node_exec). */
+  const describeLogEvent = useCallback((e: LogEvent): string | null => {
+    if (e.node_index === undefined) return null;
+    const node = uploadedNodesRef.current[e.node_index];
+    const value = e.value ?? 0;
+    if (e.kind === "measure") {
+      if (value === 0) return t("log.measure_timeout", { id: node?.id ?? "?" });
+      const distance = Number(node?.params.distance ?? 0);
+      const speed = distance > 0 ? t("log.speed", { mm: distance, speed: ((distance / value) * 1000).toFixed(2) }) : "";
+      return t("log.measure", { id: node?.id ?? "?", us: value }) + speed;
+    }
+    if (e.kind === "delay_calc") return t("log.delay_calc", { id: node?.id ?? "?", us: value });
+    return null;
+  }, []);
+
+  const unsavedTrims = Object.values(trims).some((st) => pendingTrim(st) !== 0);
+
   const sendFrameToDevice = useCallback((frame: Uint8Array) => {
     if (!transportRef.current) return Promise.reject(new Error("Non connecté."));
     return transportRef.current.sendFrame(frame);
@@ -859,8 +992,8 @@ function Editor() {
    * blocs) rend ça négligeable ; à revoir si ça devient un vrai graphe
    * énorme. */
   const currentProgramJson = useMemo(
-    () => programSignature(programName, nodes, edges),
-    [programName, nodes, edges],
+    () => programSignature(programName, nodes, edges, flashTable),
+    [programName, nodes, edges, flashTable],
   );
   const programDirty = syncedProgramJson === null || currentProgramJson !== syncedProgramJson;
 
@@ -1039,6 +1172,10 @@ function Editor() {
             {deviceMessage ?? t(`device.status.${pillState}`)}
           </span>
         </div>
+        {unsavedTrims && (
+          <div className="warning-pill" title={t("shoot.unsaved_hint")}>± {t("shoot.unsaved")}</div>
+        )}
+        <button className="tool-btn" onClick={() => setFlashOpen(true)} title={t("flash.title")}>{t("action.flashes")}</button>
         <button className="tool-btn" onClick={() => setSettingsOpen(true)} title={t("action.settings")}>⚙</button>
       </div>
 
@@ -1082,7 +1219,24 @@ function Editor() {
             />
           )}
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
-          <LogPanel connected={deviceState === "connected"} events={logEvents} onRefresh={pollLog} onClear={() => setLogEvents([])} />
+          <ShootingPanel
+            nodes={nodes}
+            trims={trims}
+            onTrimsChange={setTrims}
+            nodeIndex={uploadedIndexOf}
+            synced={!programDirty}
+            connected={deviceState === "connected"}
+            sendFrame={sendFrameToDevice}
+            flashTable={flashTable}
+            onKeep={handleKeepTrim}
+          />
+          <LogPanel
+            connected={deviceState === "connected"}
+            events={logEvents}
+            onRefresh={pollLog}
+            onClear={() => setLogEvents([])}
+            describe={describeLogEvent}
+          />
         </div>
       </div>
 
@@ -1098,6 +1252,18 @@ function Editor() {
           }
           onDelete={() => deleteNode(contextMenu.nodeId)}
           onClose={() => setContextMenu(null)}
+        />
+      )}
+
+      {flashOpen && (
+        <FlashPanel
+          library={flashLibrary}
+          onLibraryChange={handleLibraryChange}
+          table={flashTable}
+          onTableChange={setFlashTable}
+          idle={deviceState === "connected"}
+          sendFrame={sendFrameToDevice}
+          onClose={() => setFlashOpen(false)}
         />
       )}
 

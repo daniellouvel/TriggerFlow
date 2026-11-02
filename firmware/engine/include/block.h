@@ -44,7 +44,15 @@ typedef enum {
      * followed, not run in parallel. If out_edges[chosen_port] is
      * TF_NO_EDGE (that port was left unwired), the context is freed, same
      * as reaching a dead end. */
-    EXEC_BRANCH
+    EXEC_BRANCH,
+
+    /* CHRONO (2026-11-02): exec() has set ctx->waiting_channel (and maybe
+     * ctx->has_timeout + wait_until_tick) and ctx->phase. The context
+     * waits like EXEC_WAIT_INPUT, but on the event (or the timeout) the
+     * scheduler runs exec() again on this SAME node instead of moving on
+     * -- how a block waits for two things in turn. ctx->ref_tick is the
+     * event's timestamp (or the deadline) when exec() runs again. */
+    EXEC_WAIT_INPUT_REENTER
 } exec_result_t;
 
 typedef exec_result_t (*block_exec_fn)(Scheduler *s, ExecContext *ctx, const NodeIR *node);
@@ -143,5 +151,16 @@ typedef struct {
  * time on the real firmware (docs/05-format-programme.md §5.4), never on
  * the timing-critical path. */
 const BlockDescriptor *block_registry_find(const char *type_name);
+
+/* DELAY_CALC (2026-11-02): time for an object to cover `target_mm` past
+ * the arrival sensor of a CHRONO, given the `measured_us` it took between
+ * that CHRONO's two sensors `gate_mm` apart. At constant speed, or
+ * falling freely (gravity 9.81 m/s^2, the speed at the arrival sensor
+ * taken as the average speed plus g * measured / 2). 0 if it can't be
+ * computed (no measure, no gap). */
+uint32_t tf_time_to_target_us(uint32_t measured_us, uint32_t gate_mm, uint32_t target_mm, bool fall);
+
+/* Longest delay DELAY_CALC computes, the 10 s product limit of any wait. */
+#define TF_DELAY_CALC_MAX_US 10000000u
 
 #endif /* TF_BLOCK_H */

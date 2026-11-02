@@ -6,6 +6,7 @@
 static ExecContext *alloc_context(Scheduler *s) {
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         if (s->contexts[i].state == CTX_FREE) {
+            memset(&s->contexts[i], 0, sizeof(s->contexts[i])); /* no phase/timeout left over from its last use */
             return &s->contexts[i];
         }
     }
@@ -45,7 +46,12 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
     for (;;) {
         const NodeIR *node = &s->graph->nodes[ctx->node_index];
 
-        if (node->in_edge_count > 1 && !node->descriptor->counting_gate) {
+        /* Back on the same node after an EXEC_WAIT_INPUT_REENTER wait: not
+         * a new arrival, so no join bookkeeping. */
+        bool resuming = ctx->reenter;
+        ctx->reenter = false;
+
+        if (!resuming && node->in_edge_count > 1 && !node->descriptor->counting_gate) {
             /* Explicit join point (docs/08-synchronisation.md §8.3): park
              * every arrival except the last one, which carries on. LOOP
              * also has in_edge_count > 1 (upstream + back-edge) but is
@@ -101,11 +107,12 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                 if (branch == NULL) {
                     continue; /* pool exhausted -- see alloc_context() note */
                 }
-                branch->node_index = node->out_edges[i];
+                branch->node_index = node->out_edges[i]; /* phase 0: fresh from alloc_context() */
                 branch->ref_tick = ctx->ref_tick; /* every branch of a fan-out shares one t0 */
                 scheduler_advance(s, branch);
             }
             ctx->node_index = node->out_edges[0];
+            ctx->phase = 0;
             continue;
 
         case EXEC_WAIT_TIMER:
@@ -118,6 +125,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
              * special-cased re-entry into node. */
             ctx->waited_node_index = ctx->node_index;
             ctx->node_index = node->out_edges[0];
+            ctx->phase = 0;
             ctx->state = CTX_WAITING_TIMER;
             return;
 
@@ -126,6 +134,13 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
              * WAIT_INPUT-family blocks' own "event happened" value. */
             ctx->waited_node_index = ctx->node_index;
             ctx->node_index = node->out_edges[0];
+            ctx->phase = 0;
+            ctx->state = CTX_WAITING_INPUT;
+            return;
+
+        case EXEC_WAIT_INPUT_REENTER:
+            /* Stays on this node: exec() runs again on the event. */
+            ctx->reenter = true;
             ctx->state = CTX_WAITING_INPUT;
             return;
 
@@ -143,6 +158,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                 return;
             }
             ctx->node_index = target;
+            ctx->phase = 0;
             continue;
         }
         }
@@ -177,6 +193,14 @@ void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
              * starts where this one was due to end. */
             ctx->ref_tick = ctx->wait_until_tick;
             scheduler_advance(s, ctx);
+        } else if (ctx->state == CTX_WAITING_INPUT && ctx->has_timeout &&
+                   tf_tick_reached(now_ticks, ctx->wait_until_tick)) {
+            /* A REENTER input wait that ran out (CHRONO's arrival never
+             * came): exec() runs again on the same node and sees it. */
+            ctx->has_timeout = false;
+            ctx->timed_out = true;
+            ctx->ref_tick = ctx->wait_until_tick;
+            scheduler_advance(s, ctx);
         }
     }
 }
@@ -201,8 +225,14 @@ void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_
             }
             /* 2026-09-21: same reasoning as scheduler_on_timer_tick() --
              * mark the WAIT_INPUT-family node that owned this wait as
-             * "event happened" before resuming. */
-            scheduler_set_node_value(s, ctx->waited_node_index, 1);
+             * "event happened" before resuming. A REENTER wait has no such
+             * node: its own exec() runs again and sets its own value. */
+            if (ctx->reenter) {
+                ctx->has_timeout = false;
+                ctx->timed_out = false;
+            } else {
+                scheduler_set_node_value(s, ctx->waited_node_index, 1);
+            }
             ctx->ref_tick = event_tick;
             scheduler_advance(s, ctx);
         }
@@ -271,7 +301,8 @@ bool scheduler_next_wakeup(const Scheduler *s, uint32_t *out_tick) {
     bool found = false;
     uint32_t earliest = 0;
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
-        if (s->contexts[i].state == CTX_WAITING_TIMER) {
+        const ExecContext *c = &s->contexts[i];
+        if (c->state == CTX_WAITING_TIMER || (c->state == CTX_WAITING_INPUT && c->has_timeout)) {
             /* Wrap-safe "earlier than" (see tf_tick_reached()). */
             if (!found || (int32_t)(s->contexts[i].wait_until_tick - earliest) < 0) {
                 earliest = s->contexts[i].wait_until_tick;
@@ -296,8 +327,9 @@ void scheduler_resume(Scheduler *s, uint32_t now_ticks) {
     }
     uint32_t elapsed = now_ticks - s->paused_at_tick;
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
-        if (s->contexts[i].state == CTX_WAITING_TIMER) {
-            s->contexts[i].wait_until_tick += elapsed;
+        ExecContext *c = &s->contexts[i];
+        if (c->state == CTX_WAITING_TIMER || (c->state == CTX_WAITING_INPUT && c->has_timeout)) {
+            c->wait_until_tick += elapsed;
         }
     }
     s->paused = false;

@@ -41,7 +41,21 @@ typedef struct {
     /* Returns the input to the settings the program or the sensor code
      * gives it. */
     void (*end)(void);
+    /* Flash latency (FLASH_TEST, 2026-11-02): fires a `pulse_us` pulse on
+     * output `name` through channel index `spare_channel` (free in the
+     * loaded program), then waits up to `timeout_ms` for the test input's
+     * comparator to go above the threshold (below if `falling`) -- the
+     * light sensor seeing the flash. *latency_us is the time from the
+     * pulse command to that edge. Returns a TF_FLASH_TEST_* code. */
+    int (*flash_latency)(const char *name, uint16_t spare_channel, uint32_t pulse_us, uint32_t timeout_ms,
+                         bool falling, uint32_t *latency_us);
 } tf_input_test_ops_t;
+
+#define TF_FLASH_TEST_OK          0
+#define TF_FLASH_TEST_NO_OUTPUT   1 /* no such output on this board */
+#define TF_FLASH_TEST_ALREADY_ON  2 /* the sensor saw light before the flash */
+#define TF_FLASH_TEST_NO_FLASH    3 /* nothing within timeout_ms */
+#define TF_FLASH_TEST_TIMEOUT_MAX_MS 1000
 
 #define TF_PROBE_FULL_SCALE_MV 3300
 /* 3300 mV / 2^8 = 13 mV, below the comparator's ~48 mV hysteresis. */

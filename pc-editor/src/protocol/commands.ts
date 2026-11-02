@@ -109,6 +109,36 @@ export function watchStopFrame(): Uint8Array {
   return jsonFrame({ cmd: "WATCH_STOP" });
 }
 
+/** Un éclair d'une série d'étalonnage (2026-11-02, carte V3, hors
+ * séquence) : impulsion sur `output`, puis temps jusqu'au front du capteur
+ * de lumière branché sur `input` -> `latency_us`. */
+export function flashTestFrame(o: {
+  output: string;
+  input: number;
+  thresholdMv: number;
+  edge: "rising" | "falling";
+  pulseUs: number;
+  timeoutMs: number;
+}): Uint8Array {
+  return jsonFrame({
+    cmd: "FLASH_TEST",
+    output: o.output,
+    input: o.input,
+    threshold_mv: o.thresholdMv,
+    edge: o.edge,
+    pulse_us: o.pulseUs,
+    timeout_ms: o.timeoutMs,
+  });
+}
+
+/** Correction en direct d'un Délai ou d'un Délai calculé (2026-11-02),
+ * acceptée même pendant une séquence. `node` = position du bloc dans le
+ * programme envoyé (même index que node_index de GET_LOG). Perdue au
+ * prochain envoi du programme. */
+export function setTrimFrame(node: number, trimUs: number): Uint8Array {
+  return jsonFrame({ cmd: "SET_TRIM", node, trim_us: trimUs });
+}
+
 /** Decodes one response frame's JSON payload. Throws if the frame isn't a
  * complete, valid TF_FRAME_JSON/ACK frame -- callers on a real transport
  * should buffer bytes until decodeFrame() stops returning "incomplete"

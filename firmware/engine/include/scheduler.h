@@ -70,6 +70,14 @@ typedef struct NodeIR {
     uint8_t  formula_rpn[TF_LOGIC_MAX_RPN]; /* LOGIC: compiled formula (a-d, AND/OR/NOT), reverse Polish */
     uint8_t  formula_rpn_len;
     uint16_t repeat_count;                 /* LOOP: target iteration count */
+    uint16_t channel2;                     /* CHRONO: arrival input (`channel` is the start input) */
+    uint32_t distance_mm;                  /* CHRONO: gap between its two sensors; DELAY_CALC: distance from the arrival sensor to the target */
+    bool     motion_fall;                  /* DELAY_CALC: object falling freely (gravity) instead of moving at constant speed */
+    int32_t  correction_us;                /* DELAY_CALC: subtracted from the computed delay (flash latency, from the editor) */
+    /* DELAY / DELAY_CALC: fine adjustment added to the delay, changed live
+     * by SET_TRIM while shooting (2026-11-02) -- the only NodeIR field
+     * written after compilation, see tf_commands.c. */
+    int32_t  trim_us;
     uint16_t pwm_duty_pct;                 /* PWM: duty cycle, 0..100 */
     uint32_t pwm_freq_hz;                  /* PWM: carrier frequency in Hz */
     uint8_t  variable_mode;                /* VARIABLE: 0=capture_digital, 1=capture_analog, 2=constant */
@@ -204,6 +212,17 @@ typedef struct ExecContext {
      * docs/08-synchronisation.md §8.4's common t0 intended. A fan-out
      * branch inherits its parent's reference. */
     uint32_t ref_tick;
+    /* Multi-step blocks (CHRONO, 2026-11-02): exec() returns
+     * EXEC_WAIT_INPUT_REENTER to wait for an input and then run again on
+     * the same node, at the next `phase` -- 0 on every arrival at a node.
+     * While such a wait has `has_timeout`, it also ends at wait_until_tick,
+     * with `timed_out` set for that next exec(). mark_tick is CHRONO's
+     * start-edge timestamp. */
+    uint8_t  phase;
+    bool     reenter;
+    bool     has_timeout;
+    bool     timed_out;
+    uint32_t mark_tick;
 } ExecContext;
 
 /* Tick comparison that survives the 32-bit microsecond counter wrapping

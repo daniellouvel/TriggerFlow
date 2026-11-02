@@ -145,6 +145,19 @@ function summarize(descriptor: BlockDescriptor, params: Record<string, unknown>)
   if (descriptor.typeName === "VARIABLE") {
     return params.mode === "constant" ? `= ${params.value}` : String(params.channel ?? "");
   }
+  if (descriptor.typeName === "CHRONO") {
+    const a = params.front === "falling" ? "↓" : "↑";
+    const b = params.front2 === "falling" ? "↓" : "↑";
+    return `${params.channel} ${a} → ${params.channel2} ${b}`;
+  }
+  if (descriptor.typeName === "DELAY_CALC") {
+    const motion = params.motion === "fall" ? t("field.motion.fall_short") : t("field.motion.constant_short");
+    const flash = params.flash && params.flash !== "none" ? ` · ${params.flash}` : "";
+    return `${params.distance} mm · ${motion}${flash}`;
+  }
+  if (descriptor.typeName === "DELAY" && params.live === "on") {
+    return `${params.duration} ${params.unit} · ±`;
+  }
   if (descriptor.typeName === "INPUT") {
     const arrow = params.front === "falling" ? "↓" : "↑";
     return `${params.channel} ${arrow}`;

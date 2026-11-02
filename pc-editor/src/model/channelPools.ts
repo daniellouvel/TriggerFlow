@@ -72,6 +72,7 @@ export const BLOCK_TYPE_TO_POOL: Partial<Record<string, ChannelPoolId>> = {
   DIGITAL_OUTPUT: "generic_out",
   PULSE_OUTPUT: "generic_out",
   PWM: "pwm",
+  CHRONO: "generic_in", // ses deux champs canal (départ, arrivée)
 };
 
 function channelNames(pool: ChannelPool): string[] {

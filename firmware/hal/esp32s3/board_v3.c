@@ -15,6 +15,8 @@ const char *tf_v3_sensor_name(tf_sensor_code_t code) {
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
 
 #include "board_pins.h"
+#include "hal.h"
+#include "hal_esp32s3.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/pulse_cnt.h"
@@ -748,6 +750,34 @@ static void test_end(void) {
     xSemaphoreGive(s_lock);
 }
 
+/* Busy-waits on the test input rather than using its interrupt, which a
+ * program may own: the latency is read on the same microsecond clock as
+ * the pulse command, so a flash latency here and a delay in a program are
+ * measured the same way. Interrupts on this core can add a few us. */
+static int test_flash_latency(const char *name, uint16_t spare_channel, uint32_t pulse_us, uint32_t timeout_ms,
+                              bool falling, uint32_t *latency_us) {
+    const tf_board_pin_t *pin = tf_board_find(name);
+    if (pin == NULL || pin->is_input || s_test_gpio == GPIO_NUM_NC) return TF_FLASH_TEST_NO_OUTPUT;
+    int target = falling ? 0 : 1;
+    if (gpio_get_level(s_test_gpio) == target) return TF_FLASH_TEST_ALREADY_ON;
+    hal_esp32s3_bind_channel(spare_channel, name);
+    uint32_t t0 = hal_now_ticks();
+    hal_pulse_output(spare_channel, pulse_us);
+    int rc = TF_FLASH_TEST_NO_FLASH;
+    uint32_t limit = timeout_ms * 1000u;
+    for (;;) {
+        uint32_t now = hal_now_ticks();
+        if (gpio_get_level(s_test_gpio) == target) {
+            *latency_us = now - t0;
+            rc = TF_FLASH_TEST_OK;
+            break;
+        }
+        if (now - t0 >= limit) break;
+    }
+    hal_esp32s3_bind_channel(spare_channel, NULL);
+    return rc;
+}
+
 const tf_input_test_ops_t tf_v3_input_test_ops = {
     .begin = test_begin,
     .set_threshold = test_set_threshold,
@@ -755,6 +785,7 @@ const tf_input_test_ops_t tf_v3_input_test_ops = {
     .count_start = test_count_start,
     .count_read = pcnt_read,
     .end = test_end,
+    .flash_latency = test_flash_latency,
 };
 
 #else /* DevKit: no peripheral chips */

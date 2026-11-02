@@ -4,6 +4,8 @@
  * synchroniser (docs/06-moteur-de-blocs.md §6.1).
  */
 
+import type { FlashTable } from "./flashLibrary";
+
 export const PROGRAM_FORMAT_VERSION = 1;
 
 export type ParamValue = string | number | boolean;
@@ -33,6 +35,10 @@ export interface ProgramFile {
   metadata?: { created?: string; author?: string };
   nodes: ProgramNode[];
   connections: ProgramConnection[];
+  /** Flashs du programme (2026-11-02) : quel flash étalonné, à quelle
+   * puissance, sur chaque sortie flash, avec une copie de son retard --
+   * voir model/flashLibrary.ts. Ignoré par le firmware. */
+  flashes?: FlashTable;
 }
 
 export function createEmptyProgram(name: string): ProgramFile {
