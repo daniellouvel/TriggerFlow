@@ -1,3 +1,4 @@
+#include "tf_event_log.h"
 #include "tf_commands.h"
 #include "tf_json.h"
 #include "hal.h"
@@ -163,4 +164,34 @@ void test_io_and_log(TestResult *r) {
         int events_idx2 = tf_json_object_get(resp, toks, 0, "events");
         TF_CHECK(r, nt2 > 0 && events_idx2 >= 0 && toks[events_idx2].size == 0);
     }
+}
+
+/* tf_log_drain(max) used to clear the whole buffer even when it returned
+ * only `max` entries, silently losing the rest (found 2026-11-04). */
+void test_log_partial_drain(TestResult *r) {
+    printf("test_log_partial_drain\n");
+    tf_log_event_t ev[64];
+
+    tf_log_reset();
+    for (uint32_t i = 0; i < 50; i++) tf_log_push(TF_LOG_PULSE, i, 0, 0);
+
+    size_t n = tf_log_drain(ev, 32);
+    TF_CHECK(r, n == 32);
+    TF_CHECK(r, ev[0].tick == 0 && ev[31].tick == 31);
+
+    n = tf_log_drain(ev, 32);
+    TF_CHECK(r, n == 18);
+    TF_CHECK(r, ev[0].tick == 32 && ev[17].tick == 49);
+
+    TF_CHECK(r, tf_log_drain(ev, 32) == 0);
+
+    /* Wrap-around: full buffer overwritten, partial drain, then push. */
+    tf_log_reset();
+    for (uint32_t i = 0; i < 70; i++) tf_log_push(TF_LOG_PULSE, i, 0, 0);
+    n = tf_log_drain(ev, 10);
+    TF_CHECK(r, n == 10 && ev[0].tick == 6 && ev[9].tick == 15);
+    tf_log_push(TF_LOG_PULSE, 100, 0, 0);
+    n = tf_log_drain(ev, 64);
+    TF_CHECK(r, n == 55 && ev[0].tick == 16 && ev[54].tick == 100);
+    tf_log_reset();
 }

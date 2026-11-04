@@ -30,7 +30,9 @@ size_t tf_log_drain(tf_log_event_t *out, size_t max) {
     for (size_t i = 0; i < n; i++) {
         out[i] = g_buffer[(g_head + i) % TF_LOG_CAPACITY];
     }
-    g_head = 0;
-    g_count = 0;
+    /* Remove only what was copied: entries beyond `max` stay for the next
+     * drain (GET_LOG reads 32 at a time out of 64). */
+    g_head = (g_head + n) % TF_LOG_CAPACITY;
+    g_count -= n;
     return n;
 }

@@ -52,9 +52,9 @@ typedef struct {
 void tf_log_reset(void);
 void tf_log_push(tf_log_kind_t kind, uint32_t tick, uint16_t channel, uint32_t value);
 
-/* Copies up to `max` oldest-first entries into `out` and clears the
- * buffer (this is a drain, not a peek -- matches GET_LOG's one-shot
- * semantics; nothing here supports re-reading the same window twice). */
+/* Copies up to `max` oldest-first entries into `out` and removes exactly
+ * those from the buffer. Entries beyond `max` stay for the next call
+ * (this is a drain, not a peek: nothing re-reads the same entry twice). */
 size_t tf_log_drain(tf_log_event_t *out, size_t max);
 
 #endif /* TF_EVENT_LOG_H */

@@ -11,6 +11,7 @@ void test_conditionals(TestResult *r);
 void test_safe_state(TestResult *r);
 void test_pause_resume(TestResult *r);
 void test_io_and_log(TestResult *r);
+void test_log_partial_drain(TestResult *r);
 void test_pwm(TestResult *r);
 void test_variable(TestResult *r);
 void test_merge_join(TestResult *r);
@@ -34,6 +35,7 @@ int main(void) {
     test_safe_state(&r);
     test_pause_resume(&r);
     test_io_and_log(&r);
+    test_log_partial_drain(&r);
     test_pwm(&r);
     test_variable(&r);
     test_merge_join(&r);
