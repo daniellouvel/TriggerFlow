@@ -10,6 +10,8 @@
 #include "esp_check.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "soc/soc_caps.h"
 #include "sdkconfig.h"
 #include <inttypes.h>
@@ -171,7 +173,37 @@ static void init_board_pins(void) {
     }
 }
 
-void hal_esp32s3_init(void) {
+/* An interrupt belongs to the core that allocates it (esp_intr_alloc), and
+ * the GPIO driver also takes the core of the first caller as the one that
+ * serves every GPIO interrupt. app_main() and the TinyUSB task run on
+ * Core 0, but the engine task is pinned to Core 1 and Core 0 is where
+ * Wi-Fi/BLE and USB will compete for time: both time-critical interrupts
+ * (GPTimer alarm, GPIO edge) are therefore allocated from a short-lived
+ * task pinned to Core 1 (2026-11-04 audit). A plain task rather than
+ * esp_ipc_call_blocking(): the IPC task's stack is small and this code
+ * logs and allocates. */
+typedef struct {
+    void (*fn)(void);
+    TaskHandle_t waiter;
+} core1_job_t;
+
+static void core1_job_task(void *arg) {
+    core1_job_t *job = (core1_job_t *)arg;
+    job->fn();
+    TaskHandle_t waiter = job->waiter; /* job lives on the waiter's stack: not touched after the notify */
+    xTaskNotifyGive(waiter);
+    vTaskDelete(NULL);
+}
+
+static void run_on_core1(void (*fn)(void)) {
+    core1_job_t job = { .fn = fn, .waiter = xTaskGetCurrentTaskHandle() };
+    BaseType_t ok = xTaskCreatePinnedToCore(core1_job_task, "tf_isr_init", 4096, &job, 5, NULL, 1);
+    ESP_ERROR_CHECK(ok == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+}
+
+/* Runs on Core 1 (see above). */
+static void init_isr_resources_core1(void) {
     gptimer_config_t timer_cfg = {
         .clk_src = GPTIMER_CLK_SRC_DEFAULT,
         .direction = GPTIMER_COUNT_UP,
@@ -185,6 +217,12 @@ void hal_esp32s3_init(void) {
     ESP_ERROR_CHECK(gptimer_enable(s_gptimer));
     ESP_ERROR_CHECK(gptimer_start(s_gptimer));
 
+    /* Installed here, before any gpio_intr_enable() could run on another
+     * core: the first caller decides which core serves GPIO interrupts. */
+    ESP_ERROR_CHECK(gpio_install_isr_service(ESP_INTR_FLAG_IRAM));
+}
+
+void hal_esp32s3_init(void) {
     for (int ch = 0; ch < TF_ESP32S3_MAX_CHANNELS; ch++) {
         s_channel_gpio[ch] = GPIO_NUM_NC;
         s_channel_pin[ch] = NULL;
@@ -204,9 +242,11 @@ void hal_esp32s3_init(void) {
     s_pwm_configured_count = 0;
     s_input_cb = NULL;
     s_input_cb_ctx = NULL;
-    s_gpio_isr_service_installed = false;
     s_alarm_cb = NULL;
     s_alarm_cb_ctx = NULL;
+
+    run_on_core1(init_isr_resources_core1);
+    s_gpio_isr_service_installed = true;
 
     init_board_pins();
 }
