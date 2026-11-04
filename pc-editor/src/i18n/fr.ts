@@ -223,6 +223,8 @@ export const fr: Record<string, string> = {
   "flash.library_empty": "Aucun flash étalonné pour l'instant.",
   "flash.import": "Importer la bibliothèque",
   "flash.export": "Exporter la bibliothèque",
+  "flash.save_needs_shots": "Pour enregistrer, lancez d'abord une série : aucun éclair mesuré pour l'instant.",
+  "flash.export_needs_library": "Rien à exporter : la bibliothèque est vide.",
   "flash.import_failed": "Fichier de bibliothèque invalide.",
   "flash.unnamed": "Flash sans nom",
 

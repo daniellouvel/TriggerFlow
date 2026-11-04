@@ -296,6 +296,8 @@ export function FlashPanel({ library, onLibraryChange, table, onTableChange, idl
               {t("flash.save")}
             </button>
           </div>
+          {!running && !idle && <p className="empty-hint">{t("tuner.needs_idle")}</p>}
+          {!running && shots.length === 0 && <p className="empty-hint">{t("flash.save_needs_shots")}</p>}
           {shots.length > 0 && (
             <p className="mono flash-shots">
               {shots.map((s) => `${s} µs`).join(" · ")}
@@ -329,6 +331,7 @@ export function FlashPanel({ library, onLibraryChange, table, onTableChange, idl
             }}
           />
           <button className="tool-btn" disabled={library.length === 0} onClick={exportLibrary}>{t("flash.export")}</button>
+          {library.length === 0 && <span className="empty-hint">{t("flash.export_needs_library")}</span>}
         </div>
       </div>
     </div>
