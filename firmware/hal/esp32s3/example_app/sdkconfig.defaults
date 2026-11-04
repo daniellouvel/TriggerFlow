@@ -27,3 +27,12 @@ CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y
 # (main.c, on_gpio_input) so the engine times what follows from the edge,
 # not from its own wake-up: keep that call in IRAM like the ISR itself.
 CONFIG_GPTIMER_CTRL_FUNC_IN_IRAM=y
+
+# Interrupt latency must not depend on flash activity (NVS, program save).
+# Both ISRs (GPIO edge, GPTimer alarm) and everything they call are already
+# in IRAM (main.c, hal_esp32s3.c). GPTIMER_ISR_IRAM_SAFE makes the timer
+# driver's own interrupt path cache-safe; the GPIO equivalent in this IDF
+# (6.0) is gpio_install_isr_service(ESP_INTR_FLAG_IRAM) in hal_esp32s3.c,
+# there is no GPIO_ISR_IRAM_SAFE Kconfig. Needed before Wi-Fi/BLE (audit
+# 2026-11-04).
+CONFIG_GPTIMER_ISR_IRAM_SAFE=y

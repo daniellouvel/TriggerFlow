@@ -761,7 +761,7 @@ void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_inp
     s_digital_configured[gpio] = true;
 
     if (!s_gpio_isr_service_installed) {
-        ESP_ERROR_CHECK(gpio_install_isr_service(0));
+        ESP_ERROR_CHECK(gpio_install_isr_service(ESP_INTR_FLAG_IRAM));
         s_gpio_isr_service_installed = true;
     }
     s_input_cb = callback;
