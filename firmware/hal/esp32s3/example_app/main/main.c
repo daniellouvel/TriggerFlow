@@ -234,7 +234,13 @@ static void sync_input_pins_locked(void) {
  * before getting here. */
 static void after_command(void *ctx) {
     (void)ctx;
+    /* Read-only commands (GET_STATUS every second, GET_LOG, ...) change
+     * nothing to follow: skip the engine lock, so the engine task never
+     * waits for them (2026-11-04, see tf_device_t.needs_sync). Set under
+     * the lock by tf_dispatch_command(), cleared here under the lock. */
+    if (!dev.needs_sync) return;
     engine_lock(NULL);
+    dev.needs_sync = false;
     sync_channel_bindings_locked();
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
     sync_input_settings_locked();

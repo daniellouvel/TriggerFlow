@@ -195,3 +195,39 @@ void test_log_partial_drain(TestResult *r) {
     TF_CHECK(r, n == 55 && ev[0].tick == 16 && ev[54].tick == 100);
     tf_log_reset();
 }
+
+/* Read-only commands must leave tf_device_t.needs_sync alone, the others
+ * must set it (2026-11-04: the board layer skips its lock when clear). */
+void test_needs_sync(TestResult *r) {
+    printf("test_needs_sync\n");
+    tf_device_t dev;
+    tf_device_init(&dev);
+    char resp[2048];
+    TF_CHECK(r, dev.needs_sync);
+
+    static const char *const READ_ONLY[] = {
+        "{\"cmd\":\"CONNECT\"}", "{\"cmd\":\"GET_INFO\"}", "{\"cmd\":\"GET_STATUS\"}",
+        "{\"cmd\":\"GET_INPUTS\"}", "{\"cmd\":\"GET_LOG\"}", "{\"cmd\":\"GET_SENSORS\"}",
+        "{\"cmd\":\"DOWNLOAD_PROGRAM\"}", "{\"cmd\":\"WATCH_STATUS\"}",
+    };
+    for (size_t i = 0; i < sizeof(READ_ONLY) / sizeof(READ_ONLY[0]); i++) {
+        dev.needs_sync = false;
+        tf_dispatch_command(&dev, READ_ONLY[i], strlen(READ_ONLY[i]), resp, sizeof(resp));
+        TF_CHECK(r, !dev.needs_sync);
+    }
+    static const char *const MUTATING[] = {
+        "{\"cmd\":\"START\"}", "{\"cmd\":\"STOP\"}", "{\"cmd\":\"PAUSE\"}", "{\"cmd\":\"RESUME\"}",
+        "{\"cmd\":\"SET_OUTPUT\",\"channel\":\"OUT 1\",\"state\":\"on\"}",
+        "{\"cmd\":\"PROBE_INPUT\",\"input\":1}", "{\"cmd\":\"WATCH_STOP\"}",
+    };
+    for (size_t i = 0; i < sizeof(MUTATING) / sizeof(MUTATING[0]); i++) {
+        dev.needs_sync = false;
+        tf_dispatch_command(&dev, MUTATING[i], strlen(MUTATING[i]), resp, sizeof(resp));
+        TF_CHECK(r, dev.needs_sync);
+    }
+    char upload_cmd[1024];
+    snprintf(upload_cmd, sizeof(upload_cmd), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", PROGRAM_JSON);
+    dev.needs_sync = false;
+    tf_dispatch_command(&dev, upload_cmd, strlen(upload_cmd), resp, sizeof(resp));
+    TF_CHECK(r, dev.needs_sync);
+}

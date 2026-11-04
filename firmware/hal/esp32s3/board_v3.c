@@ -536,6 +536,12 @@ void tf_v3_init(void) {
     xSemaphoreGive(s_lock);
 }
 
+/* The lock is released between chip accesses (2026-11-04): the engine task
+ * writes the relay and the servo supply through tf_v3_expander_write()
+ * under the same lock, and used to wait out a whole poll (+5V sense, six
+ * ADC conversions, settings writes). It now waits for at most one chip
+ * transaction. Only this task changes s_powered after tf_v3_init(), so
+ * the state read in one step is still valid in the next. */
 bool tf_v3_poll(void) {
     bool lost = false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -547,10 +553,14 @@ bool tf_v3_poll(void) {
         power_down();
         lost = true;
     }
-    if (s_powered) {
-        for (int i = 0; i < TF_V3_INPUTS; i++) {
-            uint16_t mv = ids_read_mv(i);
-            if (mv == UINT16_MAX) continue; /* bus error: keep the previous reading */
+    bool powered = s_powered;
+    xSemaphoreGive(s_lock);
+    if (!powered) return lost;
+
+    for (int i = 0; i < TF_V3_INPUTS; i++) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        uint16_t mv = ids_read_mv(i);
+        if (mv != UINT16_MAX) { /* bus error: keep the previous reading */
             s_id_mv[i] = mv;
             tf_sensor_code_t code = decode_id(mv);
             if (code != s_code[i]) {
@@ -558,8 +568,10 @@ bool tf_v3_poll(void) {
                 s_code[i] = code;
             }
         }
-        apply_inputs_locked();
+        xSemaphoreGive(s_lock);
     }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_powered) apply_inputs_locked();
     xSemaphoreGive(s_lock);
     return lost;
 }

@@ -16,6 +16,7 @@ void tf_device_init(tf_device_t *dev) {
     memset(dev, 0, sizeof(*dev));
     dev->state = TF_ENGINE_IDLE;
     dev->program_loaded = false;
+    dev->needs_sync = true;
 }
 
 static size_t respond(char *out, size_t cap, const char *json) {
@@ -126,6 +127,20 @@ static const char *log_kind_name(tf_log_kind_t k) {
     }
 }
 
+/* Commands that never change the program, the channel bindings, the input
+ * settings or the engine state. Anything not listed counts as changing
+ * (see tf_device_t.needs_sync): a new command is safe by default. */
+static bool is_read_only_cmd(const char *cmd) {
+    static const char *const READ_ONLY[] = {
+        "CONNECT", "GET_INFO", "GET_STATUS", "DOWNLOAD_PROGRAM",
+        "GET_INPUTS", "GET_LOG", "GET_SENSORS", "WATCH_STATUS",
+    };
+    for (size_t i = 0; i < sizeof(READ_ONLY) / sizeof(READ_ONLY[0]); i++) {
+        if (strcmp(cmd, READ_ONLY[i]) == 0) return true;
+    }
+    return false;
+}
+
 size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *out_json, size_t out_cap) {
     static tf_json_token_t toks[TF_CMD_MAX_TOKENS];
     int n = tf_json_parse(js, len, toks, TF_CMD_MAX_TOKENS);
@@ -139,6 +154,9 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
     }
     char cmd[24];
     tf_json_string(js, &toks[cmd_idx], cmd, sizeof(cmd));
+    if (!is_read_only_cmd(cmd)) {
+        dev->needs_sync = true;
+    }
 
     if (strcmp(cmd, "CONNECT") == 0) {
         return respond(out_json, out_cap, "{\"ok\":true}");

@@ -67,6 +67,14 @@ typedef struct {
     /* Input (1-based) under WATCH_INPUT, 0 if none. Ended by WATCH_STOP,
      * by a new PROBE_INPUT/WATCH_INPUT and by START. */
     int watch_input;
+
+    /* Set by tf_dispatch_command() for every command that can change what
+     * the hardware layer has to follow (program, channel bindings, input
+     * settings, engine state); left alone by the read-only ones (GET_STATUS,
+     * GET_LOG, ...). The board layer clears it once it has re-synced, so
+     * the editor's once-a-second poll costs the engine no lock
+     * (2026-11-04). Starts true. */
+    volatile bool needs_sync;
 } tf_device_t;
 
 void tf_device_init(tf_device_t *dev);
