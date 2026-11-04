@@ -10,10 +10,14 @@
  * Peripheral chips of the TriggerFlow V3 main board (2026-11-01), all on
  * the +3V3 rail that only exists when the +5V (12 V input) is present:
  *
- *   MCP23017  I2C 0x20  GPA0-5 chip selects of the six MCP6S91,
- *                       GPA6 SERVO_OFF (high = servo supply off),
- *                       GPA7 relay, GPB1 spare output (header CN111),
- *                       GPB2-7 sensor pull-up enable of inputs 1-6
+ *   MCP23017  I2C 0x20  per input, an interleaved pair "MCP6S91 chip
+ *                       select, sensor pull-up enable": inputs 1-3 on
+ *                       GPB2/3, GPB4/5, GPB6/7, inputs 4-6 on GPA0/1,
+ *                       GPA2/3, GPA4/5 (EXP_CS_BIT/EXP_PU_BIT in
+ *                       board_v3.c); GPA6 SERVO_OFF (high = servo
+ *                       supply off), GPA7 relay, GPB1 spare output
+ *                       (header CN111), GPB0 unused. Reference: hardware
+ *                       repo TriggerFlow_V3/docs/BROCHAGE.md
  *   MCP4728   I2C 0x60  comparator thresholds of inputs 1-4 (LDAC to GND)
  *   MCP4728   I2C 0x61  thresholds of inputs 5-6 -- leaves the factory at
  *                       0x60 too; moved once with the LDAC pin on IO11,

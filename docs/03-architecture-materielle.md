@@ -262,7 +262,7 @@ Toutes alimentées par le +3V3, qui n'existe qu'avec le +5V (entrée 12 V). Le f
 
 | Puce | Adresse | Rôle |
 |---|---|---|
-| MCP23017 | I2C 0x20 | GPA0-5 sélection des MCP6S91, GPA6 coupure du servo, GPA7 relais, GPB1 réserve, GPB2-7 pull-up 4,7 kΩ des entrées 1 à 6 |
+| MCP23017 | I2C 0x20 | Par entrée, une paire entrelacée « sélection du MCP6S91, pull-up 4,7 kΩ » : entrées 1 à 3 sur GPB2/3, GPB4/5, GPB6/7 ; entrées 4 à 6 sur GPA0/1, GPA2/3, GPA4/5. GPA6 coupure du servo, GPA7 relais, GPB1 réserve, GPB0 libre. Référence : `TriggerFlow_V3/docs/BROCHAGE.md` du dépôt matériel |
 | MCP4728 | I2C 0x60 | seuils des entrées 1 à 4 (LDAC à GND) |
 | MCP4728 | I2C 0x61 | seuils des entrées 5 et 6 ; sort d'usine en 0x60, déplacé une fois par le firmware (commande « Write Address » synchronisée sur LDAC, IO11, en I2C logiciel) |
 | ADS7828 | I2C 0x48 | tension d'identification de chaque entrée, référence interne 2,5 V |

@@ -27,7 +27,7 @@ When more of the roadmap lands, keep this section current rather than letting it
 
 The V3 board (hardware repo `daniellouvel/TriggerFlow-hard`, local folder `D:\dev\TriggerFlow-hard`) has one reference sheet for every GPIO, I2C address and MCP23017 bit: `TriggerFlow_V3/docs/BROCHAGE.md`, read pin by pin from the EasyEDA schematic, matching git tag `carte-v3-validee-2026-11-04` there. Any change to `firmware/hal/esp32s3/board_v3.c`, `board_v3.h` or `board_pins.c` must be checked against that sheet first — never against `docs/03-architecture-materielle.md`, older README tables, or memory. If the sheet and this firmware disagree, the sheet wins (it reflects the board actually being manufactured).
 
-Known mismatch as of 2026-11-04, not yet fixed: `board_v3.h`/`board_v3.c` assume MCP23017 GPA0-5 = CS_1..6 and GPB2-7 = PU_EN_1..6. On the real board CS and PU_EN are interleaved (CS_1 GPB2, PU_EN_1 GPB3, CS_2 GPB4, PU_EN_2 GPB5, CS_3 GPB6, PU_EN_3 GPB7, CS_4 GPA0, PU_EN_4 GPA1, CS_5 GPA2, PU_EN_5 GPA3, CS_6 GPA4, PU_EN_6 GPA5). GPIOs, I2C addresses, SERVO_OFF (GPA6), relay (GPA7) and spare (GPB1) already match.
+MCP23017 layout fixed 2026-11-04 to match the board: CS and PU_EN are interleaved per input (`EXP_CS_BIT`/`EXP_PU_BIT` tables in `board_v3.c`: CS_1 GPB2, PU_EN_1 GPB3, ..., CS_4 GPA0, PU_EN_4 GPA1, ..., CS_6 GPA4, PU_EN_6 GPA5). Do not go back to `1 << i` arithmetic for these two. Built clean with `idf.py -B build_v3` (V3 config) on 2026-11-04; not yet flashed or tested on the board.
 
 ## What this project is
 

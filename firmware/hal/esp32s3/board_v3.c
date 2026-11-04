@@ -76,10 +76,18 @@ static bool s_dac2_ok;
 static spi_device_handle_t s_pga;
 static bool s_spi_bus_up;
 
+/* MCP23017 bit of each input's PGA chip select and sensor pull-up enable,
+ * as wired on the V3 board (hardware repo TriggerFlow_V3/docs/BROCHAGE.md,
+ * read from the EasyEDA schematic 2026-11-04): interleaved CS/PU_EN pairs,
+ * inputs 1-3 on port B (GPB2..GPB7), inputs 4-6 on port A (GPA0..GPA5). */
+static const uint8_t EXP_CS_BIT[TF_V3_INPUTS] = { 10, 12, 14, 0, 2, 4 };
+static const uint8_t EXP_PU_BIT[TF_V3_INPUTS] = { 11, 13, 15, 1, 3, 5 };
+
 /* Desired MCP23017 outputs, kept while unpowered and written at power-up.
- * Rest state: the six PGA chip selects high, SERVO_OFF high (servo supply
- * off), relay off, spare off, every sensor pull-up off. */
-#define EXPANDER_REST 0x007Fu
+ * Rest state: the six PGA chip selects high (bits 0, 2, 4, 10, 12, 14),
+ * SERVO_OFF high (bit 6, servo supply off), relay off, spare off, every
+ * sensor pull-up off. */
+#define EXPANDER_REST 0x5455u
 static uint16_t s_exp_shadow = EXPANDER_REST;
 
 static uint16_t s_sense_mv;
@@ -422,7 +430,7 @@ static uint8_t gain_code(uint8_t gain) {
 
 static esp_err_t pga_write_gain(int i, uint8_t gain) {
     if (s_pga == NULL) return ESP_ERR_INVALID_STATE;
-    s_exp_shadow &= (uint16_t)~(1u << i); /* CS low */
+    s_exp_shadow &= (uint16_t)~(1u << EXP_CS_BIT[i]); /* CS low */
     esp_err_t err = expander_flush();
     if (err == ESP_OK) {
         spi_transaction_t t = {
@@ -432,7 +440,7 @@ static esp_err_t pga_write_gain(int i, uint8_t gain) {
         };
         err = spi_device_polling_transmit(s_pga, &t);
     }
-    s_exp_shadow |= (uint16_t)(1u << i); /* CS high, even after an error */
+    s_exp_shadow |= (uint16_t)(1u << EXP_CS_BIT[i]); /* CS high, even after an error */
     esp_err_t err2 = expander_flush();
     return (err != ESP_OK) ? err : err2;
 }
@@ -490,7 +498,7 @@ static void apply_inputs_locked(void) {
                 continue;
             }
         }
-        uint16_t bit = (uint16_t)(1u << (10 + i));
+        uint16_t bit = (uint16_t)(1u << EXP_PU_BIT[i]);
         uint16_t before = s_exp_shadow;
         if (want[i].pullup) s_exp_shadow |= bit; else s_exp_shadow &= (uint16_t)~bit;
         exp_dirty |= (before != s_exp_shadow);
