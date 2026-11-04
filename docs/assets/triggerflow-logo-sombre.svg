@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-label="TriggerFlow - Smart Trigger Controller">
+  <title>TriggerFlow - Smart Trigger Controller</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101c30"/><stop offset="1" stop-color="#070d18"/></linearGradient>
+    <linearGradient id="cy" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5fd0ff"/><stop offset="1" stop-color="#0b8fd1"/></linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8edf2"/><stop offset="1" stop-color="#7b8794"/></linearGradient>
+    <radialGradient id="lens" cx="0.4" cy="0.35" r="0.8"><stop offset="0" stop-color="#4a5666"/><stop offset="1" stop-color="#1a2230"/></radialGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d98a5"/><stop offset="1" stop-color="#59636f"/></linearGradient>
+    <linearGradient id="chipl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6ebf0"/><stop offset="1" stop-color="#bcc7d2"/></linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="1200" height="800" rx="36" fill="url(#bg)"/>
+  <!-- signal en creneau -->
+  <g fill="none" stroke="#2cb6f2" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+    <path d="M140 236 H355 V140 H438 V236 H560"/>
+    <path d="M900 236 H1010" opacity=".85"/>
+  </g>
+  <circle cx="125" cy="236" r="13" fill="#0c1424" stroke="#2cb6f2" stroke-width="6" filter="url(#glow)"/>
+  <!-- appareil photo -->
+  <path d="M560 236 V136 Q560 120 578 120 H632 L664 82 Q672 72 686 72 H786 Q800 72 808 82 L842 120 H884 Q900 120 900 138 V236" fill="none" stroke="#ffffff" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+  <g transform="translate(735 190)">
+    <circle r="112" fill="#0c1424" stroke="#ffffff" stroke-width="12"/>
+    <circle r="92" fill="url(#lens)"/>
+    <g><path d="M12 -6 L78 -30 L44 -82 Z" fill="url(#blade)" stroke="#1a2230" stroke-width="1.5" transform="rotate(0)"/><path d="M12 -6 L78 -30 L44 -82 Z" fill="url(#blade)" stroke="#1a2230" stroke-width="1.5" transform="rotate(60)"/><path d="M12 -6 L78 -30 L44 -82 Z" fill="url(#blade)" stroke="#1a2230" stroke-width="1.5" transform="rotate(120)"/><path d="M12 -6 L78 -30 L44 -82 Z" fill="url(#blade)" stroke="#1a2230" stroke-width="1.5" transform="rotate(180)"/><path d="M12 -6 L78 -30 L44 -82 Z" fill="url(#blade)" stroke="#1a2230" stroke-width="1.5" transform="rotate(240)"/><path d="M12 -6 L78 -30 L44 -82 Z" fill="url(#blade)" stroke="#1a2230" stroke-width="1.5" transform="rotate(300)"/></g>
+    <circle r="30" fill="#0c1424" stroke="#1a2230" stroke-width="2"/>
+  </g>
+  <!-- eclair du flash -->
+  <g transform="translate(868 62)" filter="url(#glow)">
+    <path d="M0 -44 L7 -7 L44 0 L7 7 L0 44 L-7 7 L-44 0 L-7 -7 Z" fill="#ffffff"/>
+    <path d="M-28 -28 L28 28 M28 -28 L-28 28" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+  </g>
+  <!-- virgules -->
+  <path d="M50 392 C40 470 150 540 290 552 C190 520 120 490 100 410 Z" fill="url(#cy)" opacity=".95"/>
+  <path d="M1110 238 C1160 250 1170 330 1120 380 C1160 330 1130 262 1040 252 Z" fill="url(#cy)" opacity=".95"/>
+  <!-- nom -->
+  <g font-family="'Segoe UI','Arial Black','Helvetica Neue',Arial,sans-serif" font-weight="900" font-style="italic" font-size="190">
+    <text x="92" y="404" fill="#ffffff" textLength="520" lengthAdjust="spacingAndGlyphs" transform="skewX(-8) translate(36 0)">Trigger</text>
+    <text x="638" y="404" fill="url(#cy)" textLength="470" lengthAdjust="spacingAndGlyphs" transform="skewX(-8) translate(36 0)" filter="url(#glow)">Flow</text>
+  </g>
+  <!-- sous-titre -->
+  <g stroke="#aebccb" stroke-width="2" opacity=".7"><path d="M190 482 H312"/><path d="M888 482 H1010"/></g>
+  <text x="600" y="492" text-anchor="middle" font-family="'Segoe UI',Arial,sans-serif" font-style="italic" font-size="42" letter-spacing="4" fill="#aebccb">Smart Trigger Controller</text>
+  <!-- puce ESP32 et pistes -->
+  <g stroke="#2cb6f2" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M500 560 H420 L395 535 H315"/><path d="M500 590 H400 L380 570 H340"/><path d="M500 620 H395 L375 640 H330"/>
+    <path d="M700 560 H800 L830 530 H965"/><path d="M700 590 H850 L875 565 H930"/><path d="M700 620 H860 L880 640 H945"/>
+  </g>
+  <g fill="#0c1424" stroke="#2cb6f2" stroke-width="4"><circle cx="308" cy="535" r="8"/><circle cx="333" cy="570" r="8"/><circle cx="322" cy="640" r="8"/><circle cx="972" cy="530" r="8"/><circle cx="937" cy="565" r="8"/><circle cx="952" cy="640" r="8"/></g>
+  <g fill="#c9d3dc"><rect x="512" y="522" width="9" height="16" rx="2"/><rect x="512" y="642" width="9" height="16" rx="2"/><rect x="532" y="522" width="9" height="16" rx="2"/><rect x="532" y="642" width="9" height="16" rx="2"/><rect x="552" y="522" width="9" height="16" rx="2"/><rect x="552" y="642" width="9" height="16" rx="2"/><rect x="572" y="522" width="9" height="16" rx="2"/><rect x="572" y="642" width="9" height="16" rx="2"/><rect x="592" y="522" width="9" height="16" rx="2"/><rect x="592" y="642" width="9" height="16" rx="2"/><rect x="612" y="522" width="9" height="16" rx="2"/><rect x="612" y="642" width="9" height="16" rx="2"/><rect x="632" y="522" width="9" height="16" rx="2"/><rect x="632" y="642" width="9" height="16" rx="2"/><rect x="652" y="522" width="9" height="16" rx="2"/><rect x="652" y="642" width="9" height="16" rx="2"/><rect x="672" y="522" width="9" height="16" rx="2"/><rect x="672" y="642" width="9" height="16" rx="2"/></g>
+  <rect x="500" y="535" width="200" height="108" rx="14" fill="url(#chip)" stroke="#e3e9ef" stroke-width="4"/>
+  <text x="600" y="590" text-anchor="middle" font-family="'Segoe UI',Arial,sans-serif" font-weight="700" font-size="36" fill="#ffffff">ESP32-S3</text>
+  <text x="600" y="624" text-anchor="middle" font-family="'Segoe UI',Arial,sans-serif" font-style="italic" font-size="24" fill="#ffffff" opacity=".85">N16R8</text>
+  <!-- separateurs et icones -->
+  <g stroke="#2cb6f2" stroke-width="4"><path d="M285 700 V770"/><path d="M485 700 V770"/><path d="M695 700 V770"/><path d="M905 700 V770"/></g>
+  <g fill="none" stroke="#aebccb" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(150 700)"><path d="M-30 25 L-6 -20 L30 -2 L6 40 Z"/><path d="M12 14 L58 -4 M14 24 L62 14" stroke-dasharray="5 7"/></g>
+    <g transform="translate(385 700)"><path d="M6 -26 L-18 14 H2 L-6 48 L22 6 H2 Z" fill="#aebccb" opacity=".85"/></g>
+    <g transform="translate(590 705)"><rect x="-42" y="-10" width="84" height="56" rx="10"/><path d="M-16 -10 L-10 -22 H10 L16 -10"/><circle cx="0" cy="18" r="16"/></g>
+    <g transform="translate(800 700)"><rect x="-32" y="0" width="52" height="42" rx="6"/><path d="M-6 0 V-22 M-22 -22 H10"/><path d="M20 12 H40 V34 H20"/></g>
+    <g transform="translate(1030 705)"><rect x="-30" y="-8" width="62" height="54" rx="10"/><path d="M-30 18 H-52 M-52 8 V28"/><circle cx="10" cy="18" r="14"/></g>
+  </g>
+  <g font-family="'Segoe UI',Arial,sans-serif" font-style="italic" font-size="34" fill="#aebccb" text-anchor="middle">
+    <text x="150" y="786">Sensors</text><text x="385" y="786">Flash</text><text x="590" y="786">Camera</text><text x="800" y="786">Valves</text><text x="1030" y="786">Motor</text>
+  </g>
+</svg>
