@@ -23,6 +23,12 @@ There is an ESP-IDF v6.0 checkout already on this dev machine at `C:\esp\v6.0\es
 
 When more of the roadmap lands, keep this section current rather than letting it drift from what `README.md`'s phase table says.
 
+## Board pinout: single source of truth lives in the hardware repo
+
+The V3 board (hardware repo `daniellouvel/TriggerFlow-hard`, local folder `D:\dev\TriggerFlow-hard`) has one reference sheet for every GPIO, I2C address and MCP23017 bit: `TriggerFlow_V3/docs/BROCHAGE.md`, read pin by pin from the EasyEDA schematic, matching git tag `carte-v3-validee-2026-11-04` there. Any change to `firmware/hal/esp32s3/board_v3.c`, `board_v3.h` or `board_pins.c` must be checked against that sheet first — never against `docs/03-architecture-materielle.md`, older README tables, or memory. If the sheet and this firmware disagree, the sheet wins (it reflects the board actually being manufactured).
+
+Known mismatch as of 2026-11-04, not yet fixed: `board_v3.h`/`board_v3.c` assume MCP23017 GPA0-5 = CS_1..6 and GPB2-7 = PU_EN_1..6. On the real board CS and PU_EN are interleaved (CS_1 GPB2, PU_EN_1 GPB3, CS_2 GPB4, PU_EN_2 GPB5, CS_3 GPB6, PU_EN_3 GPB7, CS_4 GPA0, PU_EN_4 GPA1, CS_5 GPA2, PU_EN_5 GPA3, CS_6 GPA4, PU_EN_6 GPA5). GPIOs, I2C addresses, SERVO_OFF (GPA6), relay (GPA7) and spare (GPB1) already match.
+
 ## What this project is
 
 A programmable, block-based, real-time event automaton on ESP32-S3, aimed first at high-speed/water-drop photography triggering but architected to be generic. A PC app is used only to design a sequence as a node graph and upload it; the ESP32-S3 then runs it **fully autonomously** — the PC is never in the real-time execution loop and is not required after upload.
