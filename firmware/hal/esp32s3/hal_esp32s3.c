@@ -103,6 +103,12 @@ static void *s_input_cb_ctx;
 static bool s_gpio_isr_service_installed;
 static bool s_input_isr_attached[TF_GPIO_COUNT];
 
+/* Real-time ISRs (GPTimer alarm, GPIO photogate edge, RMT end) at level 3,
+ * above the TinyUSB/comms ISR (docs/08-synchronisation.md §8.5). Level 3
+ * is still C-callable, so the FromISR calls in the handlers stay valid. */
+#define RT_INTR_PRIORITY 3
+#define RT_ISR_FLAGS (ESP_INTR_FLAG_IRAM | ESP_INTR_FLAG_LEVEL3)
+
 static gptimer_alarm_cb_t s_alarm_cb;
 static void *s_alarm_cb_ctx;
 
@@ -208,6 +214,7 @@ static void init_isr_resources_core1(void) {
         .clk_src = GPTIMER_CLK_SRC_DEFAULT,
         .direction = GPTIMER_COUNT_UP,
         .resolution_hz = 1000000, /* 1 tick = 1us, matches the engine's own convention exactly */
+        .intr_priority = RT_INTR_PRIORITY,
     };
     ESP_ERROR_CHECK(gptimer_new_timer(&timer_cfg, &s_gptimer));
 
@@ -219,7 +226,7 @@ static void init_isr_resources_core1(void) {
 
     /* Installed here, before any gpio_intr_enable() could run on another
      * core: the first caller decides which core serves GPIO interrupts. */
-    ESP_ERROR_CHECK(gpio_install_isr_service(ESP_INTR_FLAG_IRAM));
+    ESP_ERROR_CHECK(gpio_install_isr_service(RT_ISR_FLAGS));
 }
 
 void hal_esp32s3_init(void) {
@@ -473,6 +480,7 @@ static int ensure_rmt_configured(gpio_num_t gpio) {
          * engine moved out of the timer ISR), so give the driver room to
          * queue them back to back instead of failing. */
         .trans_queue_depth = 4,
+        .intr_priority = RT_INTR_PRIORITY,
     };
     esp_err_t err = rmt_new_tx_channel(&chan_cfg, &s_rmt_channel[slot]);
     if (err != ESP_OK) {
@@ -801,7 +809,7 @@ void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_inp
     s_digital_configured[gpio] = true;
 
     if (!s_gpio_isr_service_installed) {
-        ESP_ERROR_CHECK(gpio_install_isr_service(ESP_INTR_FLAG_IRAM));
+        ESP_ERROR_CHECK(gpio_install_isr_service(RT_ISR_FLAGS));
         s_gpio_isr_service_installed = true;
     }
     s_input_cb = callback;
