@@ -4,6 +4,7 @@ import {
   ReactFlowProvider,
   Background,
   Controls,
+  MiniMap,
   addEdge,
   useNodesState,
   useEdgesState,
@@ -37,7 +38,8 @@ import {
   type FlashProfile,
   type FlashTable,
 } from "./model/flashLibrary";
-import { BLOCK_BY_TYPE } from "./model/blocks";
+import { BLOCK_BY_TYPE, CATEGORY_COLOR_VAR } from "./model/blocks";
+import { blockColorHex } from "./model/blockColors";
 import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
 import { validateGraph, MAX_PROGRAM_BLOCKS } from "./model/validate";
 import { distanceToSegment } from "./model/geometry";
@@ -1247,11 +1249,31 @@ function Editor() {
             multiSelectionKeyCode={["Shift", "Control", "Meta"]}
             selectionKeyCode={["Shift", "Control", "Meta"]}
             deleteKeyCode={null}
+            /* Molette = défilement du canevas (haut/bas, Maj pour gauche/droite) ;
+             * Ctrl (Cmd sur Mac) + molette = zoom. */
+            panOnScroll
+            zoomOnScroll={false}
             fitView
             proOptions={{ hideAttribution: true }}
           >
             <Background gap={18} />
             <Controls />
+            {/* Mini-carte : aperçu du programme entier, cliquable pour déplacer
+             * la vue. Chaque bloc prend sa couleur de repérage, sinon celle de
+             * sa catégorie. */}
+            <MiniMap
+              pannable
+              zoomable
+              nodeStrokeWidth={2}
+              nodeColor={(n) => {
+                const data = n.data as BlockNodeType["data"];
+                const own = blockColorHex(data.ui?.color);
+                if (own) return own;
+                const cat = BLOCK_BY_TYPE[data.blockType]?.category;
+                return cat ? `var(${CATEGORY_COLOR_VAR[cat]})` : "#94a3b8";
+              }}
+              ariaLabel={t("minimap.label")}
+            />
           </ReactFlow>
         </div>
 

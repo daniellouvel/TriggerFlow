@@ -111,6 +111,7 @@ export const fr: Record<string, string> = {
   "panel.properties.empty": "Sélectionnez un bloc sur le canevas pour voir ses propriétés.",
   "panel.properties.node_id": "Nœud",
   "size.hint": "Taille du programme : {bytes} o sur {maxBytes} o max (envoi) ; {tokens} tokens sur {maxTokens} max (compilation)",
+  "minimap.label": "Mini-carte du programme",
   "field.ui.label": "Nom sur le canevas",
   "field.ui.label_hint": "Vide = nom du type de bloc",
   "field.ui.color": "Couleur de repérage",
