@@ -1,5 +1,5 @@
 import type { Edge, Node } from "@xyflow/react";
-import type { ProgramFile, ProgramNode } from "./program";
+import type { ProgramFile, ProgramNode, ProgramNodeUi } from "./program";
 import { PROGRAM_FORMAT_VERSION } from "./program";
 import { BLOCK_BY_TYPE } from "./blocks";
 
@@ -14,6 +14,8 @@ import { BLOCK_BY_TYPE } from "./blocks";
 export type BlockNodeData = {
   blockType: string;
   params: Record<string, string | number | boolean>;
+  /** Nom et couleur de repérage (présentation seulement). */
+  ui?: ProgramNodeUi;
 };
 
 export type BlockNode = Node<BlockNodeData, "block">;
@@ -23,7 +25,7 @@ export function programToFlow(program: ProgramFile): { nodes: BlockNode[]; edges
     id: String(n.id),
     type: "block",
     position: n.position,
-    data: { blockType: n.type, params: n.params },
+    data: { blockType: n.type, params: n.params, ui: n.ui },
   }));
 
   /* Fils unifiés (2026-09-18) : un ancien fichier .tfprog.json exporté
@@ -57,6 +59,8 @@ export function flowToProgram(
     type: n.data.blockType,
     params: n.data.params,
     position: n.position,
+    // Champ absent plutôt que vide : un fichier sans repérage reste identique à avant.
+    ...(n.data.ui && (n.data.ui.label || n.data.ui.color) ? { ui: n.data.ui } : {}),
   }));
 
   const connections = edges.map((e) => ({

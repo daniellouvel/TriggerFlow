@@ -1,17 +1,20 @@
 import { BLOCK_BY_TYPE } from "../model/blocks";
 import { channelOptionsFor } from "../model/channelPools";
+import { BLOCK_COLORS } from "../model/blockColors";
 import { t } from "../i18n";
 import type { BlockNode } from "../model/graphAdapter";
+import type { ProgramNodeUi } from "../model/program";
 
 interface Props {
   node: BlockNode | null;
   onChange: (nodeId: string, key: string, value: string | number) => void;
+  onUiChange: (nodeId: string, patch: ProgramNodeUi) => void;
 }
 
 /** Panneau de propriétés -- champs générés depuis le schéma du bloc
  * sélectionné (docs/06-moteur-de-blocs.md §6.4), jamais codés en dur par
  * type de nœud. */
-export function PropertiesPanel({ node, onChange }: Props) {
+export function PropertiesPanel({ node, onChange, onUiChange }: Props) {
   if (!node) {
     return (
       <div className="panel">
@@ -47,6 +50,43 @@ export function PropertiesPanel({ node, onChange }: Props) {
         </span>
       </h2>
       <div className="prop-node-tag">{t(descriptor.labelKey)}</div>
+
+      <div className="field">
+        <label>{t("field.ui.label")}</label>
+        <input
+          className="select-input"
+          type="text"
+          maxLength={40}
+          placeholder={t(descriptor.labelKey)}
+          value={node.data.ui?.label ?? ""}
+          onChange={(e) => onUiChange(node.id, { label: e.target.value })}
+        />
+        <div className="faint">{t("field.ui.label_hint")}</div>
+      </div>
+      <div className="field">
+        <label>{t("field.ui.color")}</label>
+        <div className="color-swatches">
+          <button
+            type="button"
+            className={`color-swatch none ${!node.data.ui?.color ? "checked" : ""}`}
+            title={t("field.ui.color.none")}
+            onClick={() => onUiChange(node.id, { color: undefined })}
+          >
+            ∅
+          </button>
+          {BLOCK_COLORS.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              className={`color-swatch ${node.data.ui?.color === c.key ? "checked" : ""}`}
+              style={{ background: c.hex }}
+              title={t(`color.${c.key}`)}
+              aria-label={t(`color.${c.key}`)}
+              onClick={() => onUiChange(node.id, { color: c.key })}
+            />
+          ))}
+        </div>
+      </div>
 
       {descriptor.fields.length === 0 && <p className="empty-hint">—</p>}
 

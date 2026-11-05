@@ -65,7 +65,8 @@ import {
   TF_MAX_VALUE_INPUTS,
   type BlockNode as BlockNodeType,
 } from "./model/graphAdapter";
-import type { ProgramFile } from "./model/program";
+import type { ProgramFile, ProgramNodeUi } from "./model/program";
+import { FW_MAX_PROGRAM_BYTES, FW_MAX_PROGRAM_TOKENS, measureProgram, sizeLevel } from "./model/programSize";
 import { loadJSON, saveJSON } from "./storage";
 import { t } from "./i18n";
 
@@ -676,6 +677,25 @@ function Editor() {
     [commit, setNodes],
   );
 
+  /* Nom et couleur de repérage d'un bloc (présentation seulement, jamais
+   * envoyés au firmware dans les params). */
+  const onUiChange = useCallback(
+    (nodeId: string, patch: ProgramNodeUi) => {
+      /* Une frappe dans le nom = une seule entrée d'annulation (même logique
+       * que onParamChange), pas une par caractère. */
+      const key = `ui:${Object.keys(patch).join(",")}`;
+      const continuingEdit = activeEditRef.current?.nodeId === nodeId && activeEditRef.current?.key === key;
+      if (!continuingEdit) {
+        commit(() => {});
+        activeEditRef.current = { nodeId, key };
+      }
+      setNodes((ns) =>
+        ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ui: { ...n.data.ui, ...patch } } } : n)),
+      );
+    },
+    [commit, setNodes],
+  );
+
   const handleExport = useCallback(() => {
     const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current);
     const blob = new Blob([JSON.stringify(program, null, 2)], { type: "application/json" });
@@ -996,6 +1016,13 @@ function Editor() {
     [programName, nodes, edges, flashTable],
   );
   const programDirty = syncedProgramJson === null || currentProgramJson !== syncedProgramJson;
+  /* Taille du programme telle que le firmware la vérifiera à l'envoi
+   * (octets et tokens, voir model/programSize.ts). */
+  const programSize = useMemo(
+    () => measureProgram(buildProgram(programName, nodes, edges, flashTable)),
+    [programName, nodes, edges, flashTable],
+  );
+  const programSizeLevel = sizeLevel(programSize);
 
   const incomingCounts = useMemo(() => {
     const m: Record<string, number> = {};
@@ -1117,6 +1144,27 @@ function Editor() {
               {t("action.disconnect")}
             </button>
           )}
+          <span
+            className={`size-meter ${programSizeLevel}`}
+            title={t("size.hint", {
+              bytes: programSize.bytes,
+              maxBytes: FW_MAX_PROGRAM_BYTES,
+              tokens: programSize.tokens,
+              maxTokens: FW_MAX_PROGRAM_TOKENS,
+            })}
+          >
+            <span className="size-meter-bar">
+              <span
+                className="size-meter-fill"
+                style={{
+                  width: `${Math.min(100, Math.max(programSize.bytes / FW_MAX_PROGRAM_BYTES, programSize.tokens / FW_MAX_PROGRAM_TOKENS) * 100)}%`,
+                }}
+              />
+            </span>
+            <span className="mono">
+              {(programSize.bytes / 1024).toFixed(1)}/{FW_MAX_PROGRAM_BYTES / 1024} ko · {programSize.tokens}/{FW_MAX_PROGRAM_TOKENS} tok
+            </span>
+          </span>
           <button
             className={`tool-btn ${programDirty ? "dirty" : "synced"}`}
             onClick={handleSendProgram}
@@ -1208,7 +1256,7 @@ function Editor() {
         </div>
 
         <div className="props-col">
-          <PropertiesPanel node={selectedNode} onChange={onParamChange} />
+          <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} />
           {selectedNode?.data.blockType === "INPUT" && (
             <InputTunerPanel
               key={`${selectedNode.id}:${String(selectedNode.data.params.channel)}`}

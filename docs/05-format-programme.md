@@ -51,7 +51,9 @@ Les connexions référencent donc `(node_id, port)` et non seulement `node_id`.
 }
 ```
 
-Chaque type de nœud déclare son propre schéma de `params` (voir catalogue de blocs, [06](06-moteur-de-blocs.md) §6.4). Le champ `unit` pour toute durée est **obligatoire** et vaut `us`, `ms` ou `s` (exigence §3 de la demande) ; en interne, tout est normalisé en microsecondes dès la compilation (voir §5.4).
+Chaque type de nœud déclare son propre schéma de `params` (voir catalogue de blocs, [06](06-moteur-de-blocs.md) §6.4).
+
+**Repérage d'un bloc (`ui`, ajouté le 2026-11-05).** Champ optionnel au niveau du nœud, à côté de `position` : `"ui": { "label": "Vanne goutte", "color": "red" }`. `label` est le nom affiché sur le canevas (40 caractères max dans l'éditeur), `color` une clé de `pc-editor/src/model/blockColors.ts` (`red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink`). Les deux sont **présentation seulement** : le firmware ne les lit pas et les ignore, comme `position`. Absent = bloc sans nom ni couleur, et un fichier sans `ui` reste valide tel quel. Le champ `unit` pour toute durée est **obligatoire** et vaut `us`, `ms` ou `s` (exigence §3 de la demande) ; en interne, tout est normalisé en microsecondes dès la compilation (voir §5.4).
 
 ## 5.4 Compilation JSON → IR (côté ESP32)
 

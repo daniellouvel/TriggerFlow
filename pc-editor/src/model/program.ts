@@ -17,6 +17,14 @@ export interface ProgramNode {
   /** Position d'édition sur le canevas -- pas dans le contrat d'exécution,
    * mais fait partie du fichier .tfprog pour rouvrir le graphe tel quel. */
   position: { x: number; y: number };
+  /** Présentation seulement (nom affiché, couleur) -- jamais lu par le
+   * firmware, qui ignore ce champ. Absent = bloc sans nom ni couleur. */
+  ui?: ProgramNodeUi;
+}
+
+export interface ProgramNodeUi {
+  label?: string;
+  color?: string; // une des clés de model/blockColors.ts
 }
 
 export interface ProgramPort {

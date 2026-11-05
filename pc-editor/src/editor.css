@@ -508,3 +508,23 @@
   .main-row { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
   .palette { max-height: 160px; }
 }
+
+/* Repérage par couleur et nom de bloc (2026-11-05) : sélecteur de couleur
+ * dans le panneau de propriétés, sous-titre du type sur le bloc. */
+.block-node-type { font-size: 10px; margin-top: 1px; }
+.color-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.color-swatch {
+  width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent;
+  cursor: pointer; padding: 0; color: inherit; font-size: 12px; line-height: 1;
+}
+.color-swatch.none { background: transparent; border-color: var(--border, #888); }
+.color-swatch.checked { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* Jauge de taille du programme (barre d'outils) : octets et tokens
+ * face aux limites du firmware (model/programSize.ts). */
+.size-meter { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 0 6px; }
+.size-meter-bar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: var(--border, #ccc); overflow: hidden; }
+.size-meter-fill { display: block; height: 100%; background: #30a46c; }
+.size-meter.warn .size-meter-fill { background: #f5a524; }
+.size-meter.over .size-meter-fill { background: #e5484d; }
+.size-meter.over { color: #e5484d; font-weight: 600; }

@@ -1,6 +1,7 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { BLOCK_BY_TYPE, CATEGORY_COLOR_VAR, CATEGORY_LABEL_KEY, type BlockDescriptor } from "../model/blocks";
 import { type BlockNode as BlockNodeType } from "../model/graphAdapter";
+import { blockColorHex } from "../model/blockColors";
 import { t } from "../i18n";
 
 export type BlockNodeExtra = {
@@ -62,6 +63,10 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
   }
 
   const colorVar = `var(${CATEGORY_COLOR_VAR[descriptor.category]})`;
+  /* Couleur de repérage choisie par l'utilisateur (présentation seule) :
+   * remplace la couleur de catégorie sur la barre et le contour du bloc. */
+  const userColor = blockColorHex(data.ui?.color);
+  const userLabel = data.ui?.label?.trim() ? data.ui.label.trim() : undefined;
   const outPorts = descriptor.outPorts ?? (descriptor.outs > 0 ? ["out"] : []);
   const isJoin = (data.incomingCount ?? 0) > 1;
 
@@ -77,8 +82,20 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
     <div
       className={`block-node ${selected ? "selected" : ""} ${data.unreachable ? "unreachable" : ""} ${data.illegalCycle ? "illegal-cycle" : ""} ${data.compileError ? "compile-error" : ""} ${data.valueSourceUnreachable ? "value-source-unreachable" : ""}`}
       title={stateTitle}
+      style={
+        userColor
+          ? {
+              borderColor: userColor,
+              borderWidth: 2,
+              background: `color-mix(in srgb, ${userColor} 22%, var(--surface))`,
+            }
+          : undefined
+      }
     >
-      <div className="block-node-bar" style={{ background: colorVar }} />
+      <div
+        className="block-node-bar"
+        style={userColor ? { background: userColor, width: 10, borderRadius: "5px 0 0 5px" } : { background: colorVar }}
+      />
       {data.executed && <div className="block-node-executed-dot" />}
       {descriptor.valuePortNames ? (
         descriptor.valuePortNames.map((port, i) => (
@@ -107,7 +124,8 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
           {t(CATEGORY_LABEL_KEY[descriptor.category])}
           {isJoin && <span className="join-badge" title={t(descriptor.joinRace ? "graph.join_hint_race" : "graph.join_hint", { count: data.incomingCount ?? 0 })}>⋈</span>}
         </div>
-        <div className="block-node-title">{t(descriptor.labelKey)}</div>
+        <div className="block-node-title">{userLabel ?? t(descriptor.labelKey)}</div>
+        {userLabel && <div className="block-node-type faint">{t(descriptor.labelKey)}</div>}
         {sub && <div className="block-node-sub mono">{sub}</div>}
       </div>
       {outPorts.map((port, i) => (
