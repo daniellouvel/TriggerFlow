@@ -1,0 +1,51 @@
+* TriggerFlow V3 - latence d'une entree capteur (voie 1) : capteur -> R17/C12 -> PGA MCP6S91 -> R15 -> TLV3501 (hysteresis R20) -> R16 -> GPIO
+* PGA modelise par l'ampli generique level3a avec le GBW et le slew rate de la fiche MCP6S91 pour chaque gain (tableau 4-1)
+* Cas 1 : module numerique 0 -> 3,3 V, gain 1, seuil 1,65 V
+* Cas 2 : carte Photo, 10 uA de lumiere (0,108 -> 0,578 V), gain 4, seuil au milieu
+* Cas 3 : carte Photo, signal faible de 50 mV (0,108 -> 0,158 V), gain 16, seuil au milieu
+.param cas=1
+.param G={table(cas,1,1,2,4,3,16)}
+.param GBW={table(cas,1,12Meg,2,20Meg,3,64Meg)}
+.param SR={table(cas,1,4Meg,2,11Meg,3,22Meg)}
+.param V0={table(cas,1,0,2,0.108,3,0.108)}
+.param V1={table(cas,1,3.3,2,0.578,3,0.158)}
+.param THR={table(cas,1,1.65,2,G*(0.108+0.578)/2,3,G*(0.108+0.158)/2)}
+.lib UniversalOpAmp3a.lib
+V33 vdd 0 3.3
+* capteur : sortie de la carte fille (R2 100 ohm) + cable, front de 10 ns a t = 1 us
+Vs src 0 PULSE({V0} {V1} 1u 10n 10n 20u 40u)
+R2 src sensor 100
+Ccab sensor 0 100p
+R18 sensor 0 1Meg
+* filtre d'entree et ecretage
+R17 sensor clamp 2.2k
+C12 clamp 0 100p
+D13a 0 clamp BAT54
+D13b clamp vdd BAT54
+* PGA non inverseur de gain G (VREF = GND)
+XPGA clamp fb vdd 0 pga level3a Avol=300k GBW={GBW} Slew={SR} Phimargin=60 rail=0.02
+Rfb pga fb {if(G>1,(G-1)*1k,1m)}
+Rg fb 0 {if(G>1,1k,1G)}
+* comparateur TLV3501 : entree + par R15 10k, hysteresis R20 680k depuis la sortie, entree - = seuil (R13 1k, C11 100 nF)
+R15 pga inp 10k
+Cinp inp 0 2p
+R20 cmpout inp 680k
+Vthr thr0 0 {THR}
+R13 thr0 inn 1k
+C11 inn 0 100n
+* comparateur ideal (le retard propre du TLV3501, 4,5 ns typ., 7 ns au pire, est ajoute au calcul)
+Bcmp craw 0 V=if(V(inp)>V(inn),3.3,0)
+Rco craw cmpout 10
+Cco cmpout 0 5p
+R16 cmpout gpio 33
+Cgpio gpio 0 5p
+.model BAT54 D(Is=.1u Rs=.9 N=1 Cjo=10p M=.5 Vj=.35 Eg=.69 BV=30 type=Schottky)
+.step param cas list 1 2 3
+.tran 0 5u 0 0.5n
+.meas TRAN tin WHEN V(sensor)={(V0+V1)/2} RISE=1
+.meas TRAN tpga WHEN V(pga)={THR} RISE=1
+.meas TRAN tgpio WHEN V(gpio)=1.65 RISE=1
+.meas TRAN retard_ns PARAM (tgpio-tin)*1e9
+.meas TRAN pga_repos FIND V(pga) AT 0.9u
+.meas TRAN pga_haut FIND V(pga) AT 4.5u
+.end

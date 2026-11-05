@@ -1,0 +1,82 @@
+* TriggerFlow - carte capteur universelle (versions 3 et 4), modes MICRO et PIEZO
+* Capteur sur J2 (broche S), aiguille par ponts : JP14 (micro) ou JP15 (piezo) ; JP9 relie C8 en mode micro.
+* Ampli partage : JP7 (entree + sur l'entree audio) et JP8 (contre-reaction R12 // C9) fermes,
+* contre-reaction photo R6 // C5 vers un noeud mort (JP5 ouvert), polarisation photo isolee (JP4 ouvert).
+* Pont ferme = 1 mohm, pont ouvert = 1 Gohm.
+* cas 1 : micro, salve 1 kHz, 20 mV crete ; cas 2 : micro, 100 mV crete ; cas 3 : piezo, choc sinus amorti 3 kHz 20 V crete
+* puce=1 : version 3, TLV9062 + BAT54 ; puce=2 : version 4, MCP6022 + BAT85 (ampli generique level3a, valeurs des fiches techniques)
+.param cas=1 puce=1
+.param gbw=10Meg sr={if(puce==1,6.5Meg,7Meg)} pm={if(puce==1,55,65)}
+.param jm={if(cas<3,1m,1G)} jz={if(cas==3,1m,1G)}
+.lib UniversalOpAmp3a.lib
+V5 vcc 0 5
+R7 vcc vmid 10k
+R8 vmid 0 10k
+C7 vmid 0 1u
+* micro : source + resistance interne, sur S
+Vmic micsig 0 SINE(0 {if(cas==1,20m,if(cas==2,100m,0))} 1k 2m 0 0 5)
+Rmic micsig s {if(cas<3,2.2k,1G)}
+* piezo : 20 V amorti en serie avec 10 nF, sur S seulement dans le cas 3
+Vpz pzs 0 SINE(0 {if(cas==3,20,0)} 3k 2m 1k 0 30)
+Cpz pzs pzc 10n
+Rpzc pzc s {jz}
+* aiguillage de S
+Rjp14 s mic {jm}
+Rjp15 s piezo {jz}
+Rjp13 s fb 1G
+* polarisation micro R11, liaison C8, JP9
+R11 vcc mic 2.2k
+C8 mic micc 1u
+Rjp9 micc ain {jm}
+* entree piezo R10, polarisation R9, limitation D2 / D4
+R10 piezo ain 10k
+R9 vmid ain 1Meg
+D2 0 ain DS
+D4 ain vcc DS
+* JP7 ferme : entree + sur l'entree audio ; JP4 ouvert : polarisation photo isolee
+Rjp7 ain inp 1m
+R4 vcc pbias 10k
+R5 pbias 0 220
+C4 pbias 0 100n
+Rjp4 pbias inp 1G
+* U1A : contre-reaction audio (JP8 ferme), photo (JP5 ouvert), gain R13 + C10
+XU1A inp fb vcc 0 outa level3a Avol=300k GBW={gbw} Slew={sr} Phimargin={pm} rail=0.02
+R12 fb rfa 100k
+C9 fb rfa 100p
+Rjp8 rfa outa 1m
+R6 fb rfp 47k
+C5 fb rfp 10p
+Rjp5 rfp outa 1G
+R13 fb ag 4.7k
+C10 ag vmid 1u
+* liaison vers U1B, diodes de protection d'entree de U1B
+C11 outa abin 1u
+R14 vmid abin 100k
+DesdL 0 abin DESD
+DesdH abin vcc DESD
+* U1B detecteur de crete
+XU1B abin env vcc 0 about level3a Avol=300k GBW={gbw} Slew={sr} Phimargin={pm} rail=0.02
+D3 about env DS
+C12 env 0 100n
+R15 env 0 10k
+* JP10 ferme : enveloppe sur SIG ; JP6 ouvert
+Rjp10 env sig 1m
+Rjp6 outa sig 1G
+R1 sig sens 100
+Csens sens 0 100p
+.model DS D(Is={if(puce==1,0.1u,0.2u)} Rs={if(puce==1,0.9,2.6)} N=1 Cjo={if(puce==1,10p,13p)} M=.5 Vj=.35 BV=30)
+.model DESD D(Is=1e-14 Rs=10 N=1)
+.step param puce list 1 2
+.step param cas list 1 2 3
+.tran 0 20m 0 1u
+.meas TRAN repos FIND V(sens) AT 1.9m
+.meas TRAN env_max MAX V(sens) FROM 2m TO 8m
+.meas TRAN t_env WHEN V(sens)=3.0 RISE=1 TD=2m
+.meas TRAN delai_ms PARAM (t_env-2m)*1e3
+.meas TRAN outA_max MAX V(outa) FROM 2m TO 8m
+.meas TRAN outA_min MIN V(outa) FROM 2m TO 8m
+.meas TRAN ain_max MAX V(ain) FROM 2m TO 20m
+.meas TRAN ain_min MIN V(ain) FROM 2m TO 20m
+.meas TRAN Iesd_max MAX I(DesdL) FROM 2m TO 20m
+.meas TRAN t_decr WHEN V(sens)={repos+(env_max-repos)*0.1} FALL=1 TD=7.2m
+.end

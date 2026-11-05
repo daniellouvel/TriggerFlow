@@ -1,0 +1,65 @@
+LTspice 26.1.1 for Windows
+Circuit: D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\flash_sortie.cir
+Start Time: Sat Oct 31 02:39:08 2026
+
+.step tphl=5e-08
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration succeeded in finding operating point.
+
+.step tphl=7.5e-08
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 0.222 seconds.
+Total iterations: 40189
+
+Files loaded:
+D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\flash_sortie.cir
+
+
+Measurement: tcmd
+  step	V(gpio)=1.65
+     1	1.00250000003e-06
+     2	1.00250000003e-06
+
+Measurement: tvo
+  step	V(vo)=1.65
+     1	1.05102889026e-06
+     2	1.07602889026e-06
+
+Measurement: tgate
+  step	V(gate)=1.65
+     1	1.05534743636e-06
+     2	1.08034743623e-06
+
+Measurement: tflash
+  step	V(fl)=3
+     1	1.08097958714e-06
+     2	1.10597958638e-06
+
+Measurement: retard_flash_ns
+  step	(tflash-tcmd)*1e9
+     1	78.4795871116
+     2	103.479586351
+
+Measurement: iled
+  step	I(Dled)	at
+     1	0.00960554275662	3e-06
+     2	0.00960554275662	3e-06
+
+Measurement: vfl_bas
+  step	V(fl)	at
+     1	0.000456464278756	5e-06
+     2	0.000456461094871	5e-06
+
+Measurement: toff
+  step	V(gate)=1.65
+     1	6.12851233955e-06
+     2	6.15351233955e-06
+
+Measurement: relache_ns
+  step	(toff-6u)*1e9
+     1	128.512339552
+     2	153.512339551

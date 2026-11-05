@@ -1,0 +1,29 @@
+* TriggerFlow V3 - entree capteur : tension continue anormale sur SENS (mauvais cable ou mauvais capteur)
+* Vf balaye de -12 V a +15 V ; Rsrc = 1 ohm (alimentation franche) ou 100 ohm (sortie d'une carte fille par R2)
+* D14 PESD5V0S1BB (TVS bidirectionnelle, VRWM 5 V) modelisee par deux Zener tete-beche de 6,5 V
+.param Rsrc=1
+V33 vdd 0 3.3
+Vf f 0 0
+Rs f sensor {Rsrc}
+R18 sensor 0 1Meg
+Dz1 sensor m PZ
+Dz2 0 m PZ
+R17 sensor clamp 2.2k
+C12 clamp 0 100p
+D13a 0 clamp BAT54
+D13b clamp vdd BAT54
+* entree du PGA : tres haute impedance (non modelisee)
+.model PZ D(Is=1p Rs=1 bv=6.5 Ibv=1m nbv=1.5 type=Zener)
+.model BAT54 D(Is=.1u Rs=.9 N=1 Cjo=10p M=.5 Vj=.35 Eg=.69 BV=30 type=Schottky)
+.step param Rsrc list 1 100
+.dc Vf -12 15 0.05
+.meas DC Itvs_5V FIND I(Dz1) AT 5
+.meas DC Itvs_12V FIND I(Dz1) AT 12
+.meas DC Ptvs_12V FIND I(Dz1)*V(sensor) AT 12
+.meas DC Iclamp_12V FIND I(D13b) AT 12
+.meas DC Vclamp_12V FIND V(clamp) AT 12
+.meas DC Vclamp_5V FIND V(clamp) AT 5
+.meas DC Vclamp_m12V FIND V(clamp) AT -12
+.meas DC Itvs_m12V FIND I(Dz2) AT -12
+.meas DC Vsens_12V FIND V(sensor) AT 12
+.end

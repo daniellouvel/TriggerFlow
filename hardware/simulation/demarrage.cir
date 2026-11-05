@@ -1,0 +1,41 @@
+* TriggerFlow V3 - mise sous tension : bloc 12 V -> LM2596 5 V -> SS14 -> AMS1117 (3V3_MCU) et AMS1117 (+3V3), EN de l'ESP32 (R108 10 k, C102 1 uF)
+* Regulateurs modelises par leur comportement (sortie = min(consigne, entree - chute)), pas par leur commutation.
+* Montee du bloc 12 V : trise = 1 ms (bloc rapide), 10 ms, 50 ms (bloc lent).
+.param trise=10m
+V12 in 0 PWL(0 0 {trise} 12)
+Rin in p12 0.05
+C121 p12 0 470u
+C122 p12 0 20u
+* LM2596-5.0 : besoin d'environ 1,5 V de marge, courant limite par la resistance de sortie
+B5 v5r 0 V=min(5,max(V(p12)-1.5,0))
+R5 v5r p5 0.05
+C125 p5 0 330u
+C128 p5 0 10u
+Rl5 p5 0 33
+* 5V_MCU par SS14 (D101), puis AMS1117 U103 vers 3V3_MCU
+D101 p5 v5mcu SS14
+C107 v5mcu 0 10u
+B3m v3mr 0 V=min(3.3,max(V(v5mcu)-1.1,0))
+R3m v3mr v3mcu 0.1
+C141 v3mcu 0 22u
+C103 v3mcu 0 30u
+Rlmcu v3mcu 0 66
+* EN de l'ESP32
+R108 v3mcu en 10k
+C102 en 0 1u
+* +3V3 des peripheriques : AMS1117 U124 depuis +5V
+B3p v3pr 0 V=min(3.3,max(V(p5)-1.1,0))
+R3p v3pr v3p 0.1
+C129 v3p 0 32u
+Rl3p v3p 0 80
+.model SS14 D(Is=5u Rs=0.06 N=1.1 Cjo=110p type=Schottky)
+.step param trise list 1m 10m 50m
+.tran 0 {trise*3+60m} 0 10u
+.meas TRAN t3v0 WHEN V(v3mcu)=3.0 RISE=1
+.meas TRAN ten WHEN V(en)={0.75*3.3} RISE=1
+.meas TRAN marge_ms PARAM (ten-t3v0)*1e3
+.meas TRAN Ven_a_3v0 FIND V(en) WHEN V(v3mcu)=3.0 RISE=1
+.meas TRAN V3mcu_final FIND V(v3mcu) AT {trise*3+55m}
+.meas TRAN t3p WHEN V(v3p)=3.0 RISE=1
+.meas TRAN t5 WHEN V(p5)=4.75 RISE=1
+.end

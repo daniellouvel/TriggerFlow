@@ -1,0 +1,37 @@
+* TriggerFlow V3 - entree capteur : front lent et bruite, avec et sans hysteresis (R20)
+* Capteur : rampe de 0,4 a 1,2 V en 200 us (signal analogique lent, ex. lumiere qui monte) + bruit de 30 mV crete a crete (sinus 1 MHz + 230 kHz)
+* Gain du PGA = 1, seuil a 0,8 V. hyst=1 : R20 680 k (carte actuelle) ; hyst=0 : R20 retiree
+.param hyst=1
+.lib UniversalOpAmp3a.lib
+V33 vdd 0 3.3
+Vr ramp 0 PWL(0 0.4 10u 0.4 210u 1.2 400u 1.2)
+Vn1 n1 ramp SINE(0 10m 1Meg)
+Vn2 src n1 SINE(0 5m 230k)
+R2 src sensor 100
+Ccab sensor 0 100p
+R17 sensor clamp 2.2k
+C12 clamp 0 100p
+D13a 0 clamp BAT54
+D13b clamp vdd BAT54
+XPGA clamp pga vdd 0 pga level3a Avol=300k GBW=12Meg Slew=4Meg Phimargin=60 rail=0.02
+R15 pga inp 10k
+Cinp inp 0 2p
+R20 cmpout inp {if(hyst,680k,1T)}
+Vthr thr0 0 0.8
+R13 thr0 inn 1k
+C11 inn 0 100n
+Bcmp craw 0 V=if(V(inp)>V(inn),3.3,0)
+Rco craw cmpout 10
+Cco cmpout 0 5p
+R16 cmpout gpio 33
+Cgpio gpio 0 5p
+.model BAT54 D(Is=.1u Rs=.9 N=1 Cjo=10p M=.5 Vj=.35 Eg=.69 BV=30 type=Schottky)
+.ic V(inn)=0.8 V(cmpout)=0 V(gpio)=0
+.step param hyst list 0 1
+.tran 0 400u 0 5n uic
+.meas TRAN front1 WHEN V(gpio)=1.65 RISE=1
+.meas TRAN front2 WHEN V(gpio)=1.65 RISE=2
+.meas TRAN front3 WHEN V(gpio)=1.65 RISE=3
+.meas TRAN front10 WHEN V(gpio)=1.65 RISE=10
+.meas TRAN retombe1 WHEN V(gpio)=1.65 FALL=1
+.end

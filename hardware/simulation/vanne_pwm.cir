@@ -1,0 +1,28 @@
+* TriggerFlow V3 - maintien d'une electrovanne en PWM apres l'ouverture (option firmware)
+* 20 ms a pleine tension, puis PWM a la frequence f et au rapport cyclique D. Bobine 60 mH / 24 ohm.
+* clamp=1 : carte actuelle (SS34 + TVS SMF9.0A) ; clamp=0 : TVS pontee (diode seule)
+.param f=5k D=0.5 clamp=1
+V12 pwr 0 12
+L1 pwr n1 60m
+R1 n1 drain 24
+D91 drain clamp MBRS340
+Dtvs pwr clamp SMF9
+Rshort clamp pwr {if(clamp,1G,1m)}
+* commande : 1 pendant 20 ms, puis PWM (B-source logique)
+Bcmd cmd 0 V=if(time<20m,3.3,if(time-floor(time*f)/f<D/f,3.3,0))
+Rg cmd gate 220
+Rpd gate 0 10k
+M1 drain gate 0 0 IRLML6344
+.model SMF9 D(Is=1p Rs=0.38 Cjo=800p bv=10.5 Ibv=1m nbv=1.2 type=Zener)
+.model MBRS340 D(Is=22.6u Rs=.042 N=1.094 Cjo=480p M=.61 Eg=.69 Xti=2 Iave=3 Vpk=40 mfg=OnSemi type=Schottky)
+.model IRLML6344 VDMOS(Rg=1.7 Vto=0.95 Rd=12m Rs=0.0m Rb=16m Kp=28 Cgdmax=1n Cgdmin=20p Cgs=0.15n Cjo=0.10n Is=22p ksubthres=.1 mfg=International_Rectifier Vds=30 Ron=22m Qg=6.8n)
+.step param f list 1k 5k 20k
+.step param clamp list 0 1
+.tran 0 80m 0 0.5u
+.meas TRAN Imoy AVG I(L1) FROM 60m TO 80m
+.meas TRAN Imin MIN I(L1) FROM 60m TO 80m
+.meas TRAN Imax MAX I(L1) FROM 60m TO 80m
+.meas TRAN Ptvs AVG abs((V(pwr)-V(clamp))*I(Dtvs)) FROM 60m TO 80m
+.meas TRAN Pdiode AVG abs((V(drain)-V(clamp))*I(D91)) FROM 60m TO 80m
+.meas TRAN Pbobine AVG I(L1)*I(L1)*24 FROM 60m TO 80m
+.end

@@ -1,0 +1,42 @@
+* TriggerFlow V3 - sortie flash : GPIO -> 180 ohm -> LED du HCPL-063L -> sortie collecteur ouvert (rappel 10 k sur VISO_3V3)
+*   -> SN74LVC2G04 (inverseur) -> grille 2N7002 (rappel 100 k) -> drain = contact de synchro du flash (TVS SMF24A)
+* HCPL-063L modelise par ses temps de fiche : retard tPHL 50 ns typ / 75 ns max (sortie qui descend quand la LED s'allume),
+*   tPLH 48 ns typ, front de sortie selon le rappel. Seuil de LED 3 mA (ITH), Ron de sortie environ 20 ohm.
+* Flash moderne : contact de synchro tire a 6 V par 47 k dans le flash, 1 nF dans le flash, 100 pF de cable.
+.param tphl=50n
+V33 viso 0 3.3
+Vg gpio 0 PULSE(0 3.3 1u 5n 5n 5u 20u)
+Rled gpio a 180
+Dled a 0 LEDIR
+* commande retardee de la sortie de l'opto
+Bctl ctl 0 V=delay(if(I(Dled)>3m,1,0),{tphl})
+S1 vo 0 ctl 0 SWO
+Rpu viso vo 10k
+Cvo vo 0 10p
+* inverseur SN74LVC2G04 : seuil 1,6 V, retard 3 ns, sortie 30 ohm
+Binv invraw 0 V=delay(if(V(vo)<1.6,3.3,0),3n)
+Rinv invraw gate 30
+Rpd gate 0 100k
+M1 drain gate 0 0 2N7002
+Ctvs drain 0 150p
+Ccable drain fl 1m
+Ccab fl 0 100p
+Rflash v6 fl 47k
+Cflash fl 0 1n
+Vf6 v6 0 6
+.model LEDIR D(Is=1e-18 N=1.6 Rs=5 Cjo=20p)
+.model SWO SW(Ron=20 Roff=1G Vt=0.5 Vh=0)
+.model 2N7002 VDMOS(Rg=3 Vto=1.6 Rd=0 Rs=.75 Rb=.14 Kp=.17 mtriode=1.25 Cgdmax=80p Cgdmin=12p Cgs=50p Cjo=50p Is=.04p ksubthres=.1 mfg=Fairchild Vds=60 Ron=2 Qg=1.5n)
+.ic V(fl)=6 V(drain)=6
+.step param tphl list 50n 75n
+.tran 0 10u 0 0.5n
+.meas TRAN tcmd WHEN V(gpio)=1.65 RISE=1
+.meas TRAN tvo WHEN V(vo)=1.65 FALL=1
+.meas TRAN tgate WHEN V(gate)=1.65 RISE=1
+.meas TRAN tflash WHEN V(fl)=3 FALL=1
+.meas TRAN retard_flash_ns PARAM (tflash-tcmd)*1e9
+.meas TRAN Iled FIND I(Dled) AT 3u
+.meas TRAN Vfl_bas FIND V(fl) AT 5u
+.meas TRAN toff WHEN V(gate)=1.65 FALL=1
+.meas TRAN relache_ns PARAM (toff-6u)*1e9
+.end

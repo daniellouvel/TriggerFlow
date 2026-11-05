@@ -23,9 +23,9 @@ There is an ESP-IDF v6.0 checkout already on this dev machine at `C:\esp\v6.0\es
 
 When more of the roadmap lands, keep this section current rather than letting it drift from what `README.md`'s phase table says.
 
-## Board pinout: single source of truth lives in the hardware repo
+## Board pinout: single source of truth lives in `hardware/`
 
-The V3 board (hardware repo `daniellouvel/TriggerFlow-hard`, local folder `D:\dev\TriggerFlow-hard`) has one reference sheet for every GPIO, I2C address and MCP23017 bit: `TriggerFlow_V3/docs/BROCHAGE.md`, read pin by pin from the EasyEDA schematic, matching git tag `carte-v3-validee-2026-11-04` there. Any change to `firmware/hal/esp32s3/board_v3.c`, `board_v3.h` or `board_pins.c` must be checked against that sheet first — never against `docs/03-architecture-materielle.md`, older README tables, or memory. If the sheet and this firmware disagree, the sheet wins (it reflects the board actually being manufactured).
+The V3 board files live in `hardware/` of this repo (imported 2026-11-05 from the former `daniellouvel/TriggerFlow-hard` repo, whose history was not carried over; see `hardware/CLAUDE.md`). `hardware/docs/BROCHAGE.md` is the one reference sheet for every GPIO, I2C address and MCP23017 bit, read pin by pin from the EasyEDA schematic of the validated board revision (2026-11-04). Any change to `firmware/hal/esp32s3/board_v3.c`, `board_v3.h` or `board_pins.c` must be checked against that sheet first — never against `docs/03-architecture-materielle.md`, older README tables, or memory. If the sheet and this firmware disagree, the sheet wins (it reflects the board actually being manufactured).
 
 MCP23017 layout fixed 2026-11-04 to match the board: CS and PU_EN are interleaved per input (`EXP_CS_BIT`/`EXP_PU_BIT` tables in `board_v3.c`: CS_1 GPB2, PU_EN_1 GPB3, ..., CS_4 GPA0, PU_EN_4 GPA1, ..., CS_6 GPA4, PU_EN_6 GPA5). Do not go back to `1 << i` arithmetic for these two. Built clean with `idf.py -B build_v3` (V3 config) on 2026-11-04; not yet flashed or tested on the board.
 

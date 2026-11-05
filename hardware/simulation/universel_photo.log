@@ -1,0 +1,102 @@
+LTspice 26.1.1 for Windows
+Circuit: D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\universel_photo.cir
+Start Time: Sun Nov  1 16:39:41 2026
+
+.step puce=1 cd=4e-11
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step puce=2 cd=4e-11
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step puce=1 cd=1e-10
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step puce=2 cd=1e-10
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+Total elapsed time: 1.376 seconds.
+Total iterations: 100474
+
+Files loaded:
+D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\universel_photo.cir
+C:\Users\Daniel\AppData\Local\LTspice\lib\sub\UniversalOpAmp3a.lib
+
+
+Measurement: vb
+  step	V(outa)	at
+     1	0.107416294515	1.9e-05
+     2	0.107416294515	1.9e-05
+     3	0.107416294515	1.9e-05
+     4	0.107416294515	1.9e-05
+
+Measurement: vh
+  step	V(outa)	at
+     1	0.5758446455	5.5e-05
+     2	0.575844690204	5.5e-05
+     3	0.5758446455	5.5e-05
+     4	0.57584463805	5.5e-05
+
+Measurement: vmax
+  step	MAX(V(outa))	FROM	TO
+     1	0.577213406563	2e-05	6e-05
+     2	0.577214121819	2e-05	6e-05
+     3	0.577617943287	2e-05	6e-05
+     4	0.577699780464	2e-05	6e-05
+
+Measurement: t10
+  step	V(outa)={Vb+0.1*(Vh-Vb)}
+     1	2.01733286927e-05
+     2	2.01704561302e-05
+     3	2.02062814644e-05
+     4	2.02030129615e-05
+
+Measurement: t90
+  step	V(outa)={Vb+0.9*(Vh-Vb)}
+     1	2.12939410836e-05
+     2	2.12948796639e-05
+     3	2.12085948183e-05
+     4	2.12122695096e-05
+
+Measurement: trise
+  step	t90-t10
+     1	1.12061239095e-06
+     2	1.12442353367e-06
+     3	1.00231335395e-06
+     4	1.00925654814e-06
+
+Measurement: t50
+  step	V(sens)={Vb+0.5*(Vh-Vb)}
+     1	2.05286221235e-05
+     2	2.05297344635e-05
+     3	2.05823750471e-05
+     4	2.05829422724e-05
+
+Measurement: d50
+  step	t50-20u
+     1	5.28622123534e-07
+     2	5.29734463508e-07
+     3	5.8237504709e-07
+     4	5.82942272382e-07
+
+Measurement: depass
+  step	(Vmax-Vh)/(Vh-Vb)*100
+     1	0.292202865122
+     2	0.292345986597
+     3	0.37856329212
+     4	0.396035474833

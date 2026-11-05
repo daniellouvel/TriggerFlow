@@ -239,7 +239,7 @@ Raison de reporter ce choix plutôt que de le faire maintenant : ce n'est pas de
 
 ## 3.9 Carte principale TriggerFlow V3 (réelle, 2026-11-01)
 
-La carte réellement dessinée (projet EasyEDA `TriggerFlow_V3`, dépôt `daniellouvel/TriggerFlow-hard`, branche `master`) remplace les allocations théoriques des §3.6 à §3.8 pour tout ce qui touche au firmware. Module **ESP32-S3-WROOM-1-N16R8** soudé directement (U101), USB natif, six entrées capteur universelles sur RJ45, quatre flashs et l'appareil photo sur jacks, six vannes, un servo et un relais. Brochage lu dans la liste de connexions de la page MCU.
+La carte réellement dessinée (projet EasyEDA `TriggerFlow_V3`, dossier `hardware/` de ce dépôt) remplace les allocations théoriques des §3.6 à §3.8 pour tout ce qui touche au firmware. Module **ESP32-S3-WROOM-1-N16R8** soudé directement (U101), USB natif, six entrées capteur universelles sur RJ45, quatre flashs et l'appareil photo sur jacks, six vannes, un servo et un relais. Brochage lu dans la liste de connexions de la page MCU.
 
 | Canal (nom dans le programme) | GPIO | Circuit |
 |---|---|---|
@@ -262,7 +262,7 @@ Toutes alimentées par le +3V3, qui n'existe qu'avec le +5V (entrée 12 V). Le f
 
 | Puce | Adresse | Rôle |
 |---|---|---|
-| MCP23017 | I2C 0x20 | Par entrée, une paire entrelacée « sélection du MCP6S91, pull-up 4,7 kΩ » : entrées 1 à 3 sur GPB2/3, GPB4/5, GPB6/7 ; entrées 4 à 6 sur GPA0/1, GPA2/3, GPA4/5. GPA6 coupure du servo, GPA7 relais, GPB1 réserve, GPB0 libre. Référence : `TriggerFlow_V3/docs/BROCHAGE.md` du dépôt matériel |
+| MCP23017 | I2C 0x20 | Par entrée, une paire entrelacée « sélection du MCP6S91, pull-up 4,7 kΩ » : entrées 1 à 3 sur GPB2/3, GPB4/5, GPB6/7 ; entrées 4 à 6 sur GPA0/1, GPA2/3, GPA4/5. GPA6 coupure du servo, GPA7 relais, GPB1 réserve, GPB0 libre. Référence : `hardware/docs/BROCHAGE.md` |
 | MCP4728 | I2C 0x60 | seuils des entrées 1 à 4 (LDAC à GND) |
 | MCP4728 | I2C 0x61 | seuils des entrées 5 et 6 ; sort d'usine en 0x60, déplacé une fois par le firmware (commande « Write Address » synchronisée sur LDAC, IO11, en I2C logiciel) |
 | ADS7828 | I2C 0x48 | tension d'identification de chaque entrée, référence interne 2,5 V |

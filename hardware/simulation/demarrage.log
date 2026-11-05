@@ -1,0 +1,68 @@
+LTspice 26.1.1 for Windows
+Circuit: D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\demarrage.cir
+Start Time: Sat Oct 31 02:40:06 2026
+
+.step trise=0.001
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step trise=0.01
+.OP point found by inspection.
+.OP point found by inspection.
+
+.step trise=0.05
+.OP point found by inspection.
+.OP point found by inspection.
+Total elapsed time: 0.217 seconds.
+Total iterations: 42538
+
+Files loaded:
+D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\demarrage.cir
+
+
+Measurement: t3v0
+  step	V(v3mcu)=3.0
+     1	0.000539277510112
+     2	0.0049082150229
+     3	0.0241590870159
+
+Measurement: ten
+  step	V(en)={0.75*3.3}
+     1	0.0143351873182
+     2	0.0177179293399
+     3	0.0331931867019
+
+Measurement: marge_ms
+  step	(ten-t3v0)*1e3
+     1	13.7959098081
+     2	12.809714317
+     3	9.03409968601
+
+Measurement: ven_a_3v0
+  step	V(en)	at
+     1	0.0373244322492	0.000539277510112
+     2	0.346578237655	0.0049082150229
+     3	1.2901988463	0.0241590870159
+
+Measurement: v3mcu_final
+  step	V(v3mcu)	at
+     1	3.29500746727	0.058
+     2	3.29500746727	0.085
+     3	3.29500746727	0.205
+
+Measurement: t3p
+  step	V(v3p)=3.0
+     1	0.000512666853252
+     2	0.00472014267581
+     3	0.0234200351289
+
+Measurement: t5
+  step	V(p5)=4.75
+     1	0.000563725475184
+     2	0.00525630439625
+     3	0.0261136280272

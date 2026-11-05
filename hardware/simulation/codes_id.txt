@@ -1,0 +1,27 @@
+carte               R1  nominal      min      max    ecart
+contact sec          0        5        0       16       88
+laser              220      121      104      139      102
+barriere IR        510      267      242      294      126
+lumiere            910      456      420      493      168
+audio             1500      710      661      761      156
+piezo             2200      980      917     1045      132
+PIR               3000     1253     1177     1331      208
+emetteur IR       4300     1631     1539     1726      239
+module            6200     2074     1965     2187      131
+module 2          8200     2441     2319     2567      248
+micro module     12000     2954     2816     3097      232
+Hall             18000     3481     3329     3637      458
+ligne ouverte (pas de capteur) : 4095 (ADC sature, 3,3 V > 2,5 V)
+seuils de decision proposes (milieu des ecarts) :
+  contact sec / laser : 60
+  laser / barriere IR : 190
+  barriere IR / lumiere : 357
+  lumiere / audio : 577
+  audio / piezo : 839
+  piezo / PIR : 1111
+  PIR / emetteur IR : 1435
+  emetteur IR / module : 1845
+  module / module 2 : 2253
+  module 2 / micro module : 2692
+  micro module / Hall : 3213
+  Hall / ligne ouverte : 3866

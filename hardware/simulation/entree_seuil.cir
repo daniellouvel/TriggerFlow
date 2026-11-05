@@ -1,0 +1,13 @@
+* TriggerFlow V3 - reglage du seuil : sortie du MCP4728 (THR_1) -> R13 1 k -> C11 100 nF -> entree - du TLV3501
+* Changement de seuil de 0,5 a 1,65 V a t = 0,1 ms (sortie du DAC : 6 us d'etablissement, modelise par un front de 6 us)
+Vdac dac 0 PWL(0 0.5 100u 0.5 106u 1.65)
+R13 dac inn 1k
+C11 inn 0 100n
+.tran 0 1.5m 0 1u
+.meas TRAN t1pc WHEN V(inn)={1.65-0.0115} RISE=1
+.meas TRAN t5mV WHEN V(inn)={1.65-0.005} RISE=1
+.meas TRAN t1mV WHEN V(inn)={1.65-0.001} RISE=1
+.meas TRAN d1pc PARAM (t1pc-100u)*1e3
+.meas TRAN d5mV PARAM (t5mV-100u)*1e3
+.meas TRAN d1mV PARAM (t1mV-100u)*1e3
+.end

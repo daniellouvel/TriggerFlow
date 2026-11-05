@@ -1,0 +1,34 @@
+* TriggerFlow - carte Photo (PCB7) : BPW34 en amplificateur de transimpedance, TLV9062
+* TLV9062 modelise par l'ampli generique level3a : GBW 10 MHz, 6,5 V/us, marge de phase propre 55 deg, sortie rail a rail
+* BPW34 : source de courant + capacite de jonction Cd (70 pF a 0 V, moins sous polarisation)
+.param Cd=70p Rf=47k Cf=10p
+.lib UniversalOpAmp3a.lib
+V5 vcc 0 5
+* polarisation de l'entree + : R5 10k vers +5V, R6 220 ohm vers GND, C4 100 nF (VREF ~ 0,108 V)
+R5 vcc vref 10k
+R6 vref 0 220
+C4 vref 0 100n
+* photodiode : courant tire du noeud d'entree -, capacite de jonction + capacite d'entree de l'ampli (~5 pF)
+Iph inn 0 PULSE(0 10u 20u 10n 10n 40u 100u) AC 1
+Cdiode inn 0 {Cd}
+Cin inn 0 5p
+* contre-reaction R7 // C6
+R7 out inn {Rf}
+C6 out inn {Cf}
+XU1 vref inn vcc 0 out level3a Avol=300k GBW=10Meg Slew=6.5Meg Phimargin=55 rail=0.02
+* sortie vers SENS par R2 100 ohm, cable et entree de la carte principale (~100 pF)
+R2 out sens 100
+Ccable sens 0 100p
+.step param Cd list 40p 70p 100p
+.tran 0 100u 0 2n
+.meas TRAN Vb FIND V(out) AT 19u
+.meas TRAN Vh FIND V(out) AT 55u
+.meas TRAN Vmax MAX V(out) FROM 20u TO 60u
+.meas TRAN t10 WHEN V(out)={Vb+0.1*(Vh-Vb)} RISE=1 TD=20u
+.meas TRAN t90 WHEN V(out)={Vb+0.9*(Vh-Vb)} RISE=1 TD=20u
+.meas TRAN trise PARAM t90-t10
+.meas TRAN delai50 PARAM 0
+.meas TRAN t50 WHEN V(sens)={Vb+0.5*(Vh-Vb)} RISE=1 TD=20u
+.meas TRAN d50 PARAM t50-20u
+.meas TRAN depass PARAM (Vmax-Vh)/(Vh-Vb)*100
+.end

@@ -1,0 +1,60 @@
+* VARIANTE PROPOSEE : R12 reliee a VMID au lieu de GND.
+* TriggerFlow - carte Audio (PCB8) : micro ou piezo -> U1A (gain 1 + R7/R8, autour de VMID 2,5 V) -> C9 -> U1B detecteur de crete (D3, C10, R13) -> R2 -> SENS
+* TLV9062 modelise par l'ampli generique level3a (10 MHz, 6,5 V/us, rail a rail, alimentation 5 V).
+* Diodes de protection d'entree de U1B ajoutees (vers GND et +5V) pour voir le courant quand l'entree passe sous la masse.
+* cas 1 : micro, salve de 1 kHz, 20 mV crete en sortie du micro (bruit fort, ~100 dB SPL), pendant 5 ms
+* cas 2 : micro, salve de 1 kHz, 100 mV crete (claquement de mains proche)
+* cas 3 : piezo, choc : sinus amorti 3 kHz de 20 V crete (piezo modelise par 20 V en serie avec 10 nF)
+.param cas=1
+.lib UniversalOpAmp3a.lib
+V5 vcc 0 5
+R3 vcc vmid 10k
+R4 vmid 0 10k
+C3 vmid 0 1u
+* entree micro : M1 (source) + R10 2,2 k vers +5 V, C8 1 uF
+Vmic micsig 0 SINE(0 {if(cas==1,20m,if(cas==2,100m,0))} 1k 2m 0 0 5)
+Rmic micsig m1 {if(cas<3,2.2k,1G)}
+R10 vcc m1 2.2k
+C8 m1 inA 1u
+* entree piezo : source 20 V amortie en serie avec 10 nF, R11 10 k
+Vpz pzs 0 SINE(0 {if(cas==3,20,0)} 3k 2m 1k 0 30)
+Cpz pzs pz 10n
+R11 pz inA 10k
+* polarisation et ecretage de l'entree
+R9 vmid inA 1Meg
+D2a 0 inA BAT54
+D2b inA vcc BAT54
+* U1A : gain 1 + R7/R8, R7 // C6
+XU1A inA fbA vcc 0 outA level3a Avol=300k GBW=10Meg Slew=6.5Meg Phimargin=55 rail=0.02
+R7 outA fbA 100k
+C6 outA fbA 100p
+R8 fbA n47 4.7k
+C7 n47 vmid 1u
+* liaison vers U1B, rappel R12 100 k vers GND, diodes de protection d'entree de U1B
+C9 outA inB 1u
+R12 inB vmid 100k
+DesdL 0 inB DESD
+DesdH inB vcc DESD
+* U1B detecteur de crete : sortie -> D3 -> noeud enveloppe (contre-reaction sur l'entree -)
+XU1B inB env vcc 0 outB level3a Avol=300k GBW=10Meg Slew=6.5Meg Phimargin=55 rail=0.02
+D3 outB env BAT54
+C10 env 0 100n
+R13 env 0 10k
+R2 env sens 100
+Ccab sens 0 100p
+.model BAT54 D(Is=.1u Rs=.9 N=1 Cjo=10p M=.5 Vj=.35 Eg=.69 BV=30 type=Schottky)
+.model DESD D(Is=1e-14 Rs=10 N=1)
+.step param cas list 1 2 3
+.tran 0 20m 0 1u
+.meas TRAN env_max MAX V(sens) FROM 2m TO 8m
+.meas TRAN t_env WHEN V(sens)=3.0 RISE=1 TD=2m
+.meas TRAN delai_ms PARAM (t_env-2m)*1e3
+.meas TRAN outA_max MAX V(outA) FROM 2m TO 8m
+.meas TRAN outA_min MIN V(outA) FROM 2m TO 8m
+.meas TRAN inB_min MIN V(inB) FROM 2m TO 20m
+.meas TRAN Iesd_max MAX I(DesdL) FROM 2m TO 20m
+.meas TRAN env_fin FIND V(sens) AT 9m
+.meas TRAN t_decr WHEN V(sens)={2.5+(env_max-2.5)*0.1} FALL=1 TD=7.2m
+.meas TRAN repos FIND V(sens) AT 1.9m
+.meas TRAN Id2_max MAX abs(I(D2b)) FROM 2m TO 20m
+.end

@@ -1,0 +1,93 @@
+LTspice 26.1.1 for Windows
+Circuit: D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\audio.cir
+Start Time: Sat Oct 31 02:44:13 2026
+
+.step cas=1
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step cas=2
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step cas=3
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+Total elapsed time: 0.558 seconds.
+Total iterations: 76628
+
+Files loaded:
+D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\audio.cir
+C:\Users\Daniel\AppData\Local\LTspice\lib\sub\UniversalOpAmp3a.lib
+
+
+Measurement: env_max
+  step	MAX(V(sens))	FROM	TO
+     1	0.211963400245	0.002	0.008
+     2	1.539732337	0.002	0.008
+     3	4.50325298309	0.002	0.008
+
+Measurement: t_env
+  step	V(sens)=0.5
+     1	failed
+     2	0.00209220946657
+     3	0.00200266284209
+
+Measurement: delai_ms
+  step	(t_env-2m)*1e3
+     1	failed
+     2	0.0922094665728
+     3	0.00266284209234
+
+Measurement: outa_max
+  step	MAX(V(outA))	FROM	TO
+     1	2.71120023727	0.002	0.008
+     2	3.55600357056	0.002	0.008
+     3	4.97952127457	0.002	0.008
+
+Measurement: outa_min
+  step	MIN(V(outA))	FROM	TO
+     1	2.27731227875	0.002	0.008
+     2	1.38647997379	0.002	0.008
+     3	0.0208255425096	0.002	0.008
+
+Measurement: inb_min
+  step	MIN(V(inB))	FROM	TO
+     1	-0.222447693348	0.002	0.02
+     2	-0.734630167484	0.002	0.02
+     3	-0.988137483597	0.002	0.02
+
+Measurement: iesd_max
+  step	MAX(I(DesdL))	FROM	TO
+     1	5.45481472491e-11	0.002	0.02
+     2	0.00422434462234	0.002	0.02
+     3	0.0249784886837	0.002	0.02
+
+Measurement: env_fin
+  step	V(sens)	at
+     1	0.0136262481162	0.009
+     2	0.497914247984	0.009
+     3	1.85334996034	0.009
+
+Measurement: t_decr
+  step	V(sens)={env_max*0.1}
+     1	0.00855280814822
+     2	failed
+     3	failed
+
+Measurement: id2_max
+  step	MAX(abs(I(D2b)))	FROM	TO
+     1	1.00214272436e-07	0.002	0.02
+     2	1.01061417013e-07	0.002	0.02
+     3	3.0269279705e-07	0.002	0.02

@@ -1,0 +1,61 @@
+LTspice 26.1.1 for Windows
+Circuit: D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\entree_surtension.cir
+Start Time: Sat Oct 31 02:33:42 2026
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+.step rsrc=1
+.step rsrc=100
+Total elapsed time: 0.020 seconds.
+Total iterations: 1131
+
+Files loaded:
+D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\entree_surtension.cir
+
+
+Measurement: itvs_5v
+  step	I(Dz1)	at
+     1	5.94901905515e-12	5
+     2	5.88595838735e-12	5
+
+Measurement: itvs_12v
+  step	I(Dz1)	at
+     1	1.49603796005	12
+     2	0.0445517189801	12
+
+Measurement: ptvs_12v
+  step	I(Dz1)*V(sensor)	at
+     1	15.7095970363	12
+     2	0.328373355996	12
+
+Measurement: iclamp_12v
+  step	I(D13b)	at
+     1	0.00314992899075	12
+     2	0.00173470680602	12
+
+Measurement: vclamp_12v
+  step	V(clamp)	at
+     1	3.57073760033	12
+     2	3.55403518677	12
+
+Measurement: vclamp_5v
+  step	V(clamp)	at
+     1	3.528414011	5
+     2	3.52726221085	5
+
+Measurement: vclamp_m12v
+  step	V(clamp)	at
+     1	-0.282124698162	-12
+     2	-0.271410286427	-12
+
+Measurement: itvs_m12v
+  step	I(Dz2)	at
+     1	1.49554681778	-12
+     2	0.0431119352579	-12
+
+Measurement: vsens_12v
+  step	V(sensor)	at
+     1	10.5008010864	12
+     2	7.37061023712	12

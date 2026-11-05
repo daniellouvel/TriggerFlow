@@ -1,0 +1,69 @@
+LTspice 26.1.1 for Windows
+Circuit: D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\entree_latence.cir
+Start Time: Sat Oct 31 02:27:30 2026
+
+.step cas=1
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step cas=2
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step cas=3
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+Total elapsed time: 0.204 seconds.
+Total iterations: 20483
+
+Files loaded:
+D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\entree_latence.cir
+C:\Users\Daniel\AppData\Local\LTspice\lib\sub\UniversalOpAmp3a.lib
+
+
+Measurement: tin
+  step	V(sensor)={(V0+V1)/2}
+     1	1.0125054253e-06
+     2	1.01250603923e-06
+     3	1.01251000648e-06
+
+Measurement: tpga
+  step	V(pga)={THR}
+     1	1.81537894832e-06
+     2	1.22757403017e-06
+     3	1.23642635258e-06
+
+Measurement: tgpio
+  step	V(gpio)=1.65
+     1	1.84133156899e-06
+     2	1.25383156954e-06
+     3	1.27813992914e-06
+
+Measurement: retard_ns
+  step	(tgpio-tin)*1e9
+     1	828.826143687
+     2	241.325530306
+     3	265.629922666
+
+Measurement: pga_repos
+  step	V(pga)	at
+     1	0.0200030021369	9e-07
+     2	0.432006388903	9e-07
+     3	1.72794675827	9e-07
+
+Measurement: pga_haut
+  step	V(pga)	at
+     1	3.27999687195	4.5e-06
+     2	2.31177091599	4.5e-06
+     3	2.52777194977	4.5e-06

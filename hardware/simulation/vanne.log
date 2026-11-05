@@ -1,0 +1,104 @@
+LTspice 26.1.1 for Windows
+Circuit: D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\vanne.cir
+Start Time: Sat Oct 31 02:25:20 2026
+
+.step lv=0.02 clamp=0
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration succeeded in finding operating point.
+
+.step lv=0.06 clamp=0
+Direct Newton iteration succeeded in finding operating point.
+
+.step lv=0.15 clamp=0
+Direct Newton iteration succeeded in finding operating point.
+
+.step lv=0.02 clamp=1
+Direct Newton iteration succeeded in finding operating point.
+
+.step lv=0.06 clamp=1
+Direct Newton iteration succeeded in finding operating point.
+
+.step lv=0.15 clamp=1
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 1.965 seconds.
+Total iterations: 165442
+
+Files loaded:
+D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\vanne.cir
+
+
+Measurement: ion
+  step	I(L1)	at
+     1	0.499402821064	0.0309
+     2	0.499399662018	0.0309
+     3	0.49525034195	0.0309
+     4	0.499402821064	0.0309
+     5	0.499399662018	0.0309
+     6	0.495250340144	0.0309
+
+Measurement: t50
+  step	I(L1)={0.5*Ion}
+     1	0.0315589630631
+     2	0.0326756218876
+     3	0.0351879277467
+     4	0.0312510621194
+     5	0.0317517599951
+     6	0.0328701435236
+
+Measurement: t10
+  step	I(L1)={0.1*Ion}
+     1	0.0327806325367
+     2	0.036340628491
+     3	0.044344621579
+     4	0.0315282013177
+     5	0.032583174048
+     6	0.0349355440207
+
+Measurement: dt50
+  step	t50-31m
+     1	0.000558963063098
+     2	0.00167562188761
+     3	0.00418792774671
+     4	0.000251062119441
+     5	0.000751759995067
+     6	0.00187014352363
+
+Measurement: dt10
+  step	t10-31m
+     1	0.00178063253674
+     2	0.00534062849099
+     3	0.013344621579
+     4	0.000528201317678
+     5	0.00158317404803
+     6	0.00393554402066
+
+Measurement: vdmax
+  step	MAX(V(drain))	FROM	TO
+     1	12.3045310974	0.031	0.08
+     2	12.3045578003	0.031	0.08
+     3	12.304142952	0.031	0.08
+     4	23.1865406036	0.031	0.08
+     5	23.1867618561	0.031	0.08
+     6	23.1845970154	0.031	0.08
+
+Measurement: etvs
+  step	INTEG(abs((V(pwr)-V(clamp))*I(Dtvs)))	FROM	TO
+     1	3.03555341524e-14	0.031	0.08
+     2	1.02959061977e-13	0.031	0.08
+     3	5.76640271062e-14	0.031	0.08
+     4	0.00144850661865	0.031	0.08
+     5	0.00434643192197	0.031	0.08
+     6	0.0107235723887	0.031	0.08
+
+Measurement: ton90
+  step	I(L1)={0.9*Ion}
+     1	0.00291660662546
+     2	0.00674952021994
+     3	0.0149235399837
+     4	0.00291660670344
+     5	0.00674952121706
+     6	0.0149235385708

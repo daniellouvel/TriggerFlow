@@ -1,0 +1,64 @@
+* TriggerFlow - carte capteur universelle, mode PHOTO : effet des pieces audio montees ou non, et du cable capteur
+* audio=1 : R12, C9, R13, C10 montes ; audio=0 : non montes (remplaces par 1 Gohm / 0 F)
+* Ampli partage : U1A en transimpedance, avec tout ce qui reste branche sur ses noeuds dans ce mode :
+*   R13 + C10 vers VMID sur l'entree -, contre-reaction audio R12 // C9 vers un noeud mort (JP8 ouvert),
+*   C11 + R14 vers U1B (enveloppe audio) sur la sortie.
+* Photodiode deportee sur J2 (broche S) par un cable : capacite du cable ajoutee sur l'entree -.
+* puce=1 : version 3, TLV9062 (10 MHz, 6,5 V/us, marge de phase 55 deg), BAT54
+* puce=2 : version 4, MCP6022 (10 MHz, 7 V/us, marge de phase 65 deg), BAT85
+* Les deux amplis sont representes par l'ampli generique level3a avec les valeurs de leur fiche technique.
+.param puce=2 Cd=70p Ccab=50p audio=1
+.param gbw=10Meg sr={if(puce==1,6.5Meg,7Meg)} pm={if(puce==1,55,65)} cinA={if(puce==1,5p,6p)}
+.lib UniversalOpAmp3a.lib
+V5 vcc 0 5
+* polarisation photo R4, R5, C4 ; JP4 ferme : entree + sur P_BIAS
+R4 vcc pbias 10k
+R5 pbias 0 220
+C4 pbias 0 100n
+* photodiode sur S, cable, JP13 ferme : S sur l'entree - (FB)
+Iph s 0 PULSE(0 10u 20u 10n 10n 40u 100u)
+Cdiode s 0 {Cd}
+Ccable_capteur s 0 {Ccab}
+Rjp13 s fb 1m
+Cin fb 0 {cinA}
+* contre-reaction photo R6 // C5, JP5 ferme
+R6 fb rfp 47k
+C5 fb rfp 10p
+Rjp5 rfp outa 1m
+* contre-reaction audio R12 // C9, JP8 ouvert
+R12 fb rfa {if(audio,100k,1G)}
+C9 fb rfa {if(audio,100p,1f)}
+Rjp8 rfa outa 1G
+* gain audio R13 + C10 vers VMID, toujours branche
+R13 fb ag {if(audio,4.7k,1G)}
+C10 ag vmid 1u
+R7 vcc vmid 10k
+R8 vmid 0 10k
+C7 vmid 0 1u
+XU1A pbias fb vcc 0 outa level3a Avol=300k GBW={gbw} Slew={sr} Phimargin={pm} rail=0.02
+* moitie B (enveloppe audio), tourne a vide en mode photo
+C11 outa abin 1u
+R14 vmid abin 100k
+XU1B abin env vcc 0 about level3a Avol=300k GBW={gbw} Slew={sr} Phimargin={pm} rail=0.02
+D3 about env DS
+C12 env 0 100n
+R15 env 0 10k
+* JP6 ferme : sortie photo sur SIG, R1 100 ohm vers SENS, cable RJ45 et entree carte principale ~100 pF
+Rjp6 outa sig 1m
+Rjp10 env sig 1G
+R1 sig sens 100
+Csens sens 0 100p
+.model DS D(Is={if(puce==1,0.1u,0.2u)} Rs={if(puce==1,0.9,2.6)} N=1 Cjo={if(puce==1,10p,13p)} M=.5 Vj=.35 BV=30)
+.step param audio list 1 0
+.step param Ccab list 50p 1p
+.tran 0 100u 0 2n
+.meas TRAN Vb FIND V(outa) AT 19u
+.meas TRAN Vh FIND V(outa) AT 55u
+.meas TRAN Vmax MAX V(outa) FROM 20u TO 60u
+.meas TRAN t10 WHEN V(outa)={Vb+0.1*(Vh-Vb)} RISE=1 TD=20u
+.meas TRAN t90 WHEN V(outa)={Vb+0.9*(Vh-Vb)} RISE=1 TD=20u
+.meas TRAN trise PARAM t90-t10
+.meas TRAN t50 WHEN V(sens)={Vb+0.5*(Vh-Vb)} RISE=1 TD=20u
+.meas TRAN d50 PARAM t50-20u
+.meas TRAN depass PARAM (Vmax-Vh)/(Vh-Vb)*100
+.end

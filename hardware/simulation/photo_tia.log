@@ -1,0 +1,57 @@
+LTspice 26.1.1 for Windows
+Circuit: D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\photo_tia.cir
+Start Time: Sat Oct 31 02:26:16 2026
+
+.step cd=4e-11
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step cd=7e-11
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+
+.step cd=1e-10
+Direct Newton iteration failed to find operating point.
+Starting Gmin stepping
+Gmin stepping succeeded in finding the operating point.
+
+Total elapsed time: 0.035 seconds.
+Total iterations: 371
+
+Files loaded:
+D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\photo_tia.cir
+C:\Users\Daniel\AppData\Local\LTspice\lib\sub\UniversalOpAmp3a.lib
+
+
+Measurement: zdc
+  step	mag(V(out))	at
+     1	(93.4419008855dB,0°)	1000
+     2	(93.4419090468dB,0°)	1000
+     3	(93.441917208dB,0°)	1000
+
+Measurement: zpk
+  step	MAX(mag(V(out)))	FROM	TO
+     1	(93.441926187dB,0°)	100	100000000
+     2	(93.4419262686dB,0°)	100	100000000
+     3	(93.4419263502dB,0°)	100	100000000
+
+Measurement: f3db
+  step	mag(V(out))={Zdc/sqrt(2)}
+     1	403338.53771
+     2	446983.13584
+     3	475389.232058
+
+Measurement: peak_db
+  step	20*log10(Zpk/Zdc)
+     1	(-91.9370872437dB,0°)
+     2	(-95.2784194832dB,0°)
+     3	(-100.779016472dB,0°)

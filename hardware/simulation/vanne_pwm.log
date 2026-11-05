@@ -1,0 +1,86 @@
+LTspice 26.1.1 for Windows
+Circuit: D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\vanne_pwm.cir
+Start Time: Sat Oct 31 02:39:25 2026
+
+.step f=1000 clamp=0
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration succeeded in finding operating point.
+
+.step f=5000 clamp=0
+Direct Newton iteration succeeded in finding operating point.
+
+.step f=20000 clamp=0
+Direct Newton iteration succeeded in finding operating point.
+
+.step f=1000 clamp=1
+Direct Newton iteration succeeded in finding operating point.
+
+.step f=5000 clamp=1
+Direct Newton iteration succeeded in finding operating point.
+
+.step f=20000 clamp=1
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 5.819 seconds.
+Total iterations: 884329
+
+Files loaded:
+D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\vanne_pwm.cir
+
+
+Measurement: imoy
+  step	AVG(I(L1))	FROM	TO
+     1	0.244459332478	0.06	0.08
+     2	0.245616911546	0.06	0.08
+     3	0.250040608903	0.06	0.08
+     4	0.0439669472727	0.06	0.08
+     5	0.0282673926483	0.06	0.08
+     6	0.0382141500338	0.06	0.08
+
+Measurement: imin
+  step	MIN(I(L1))	FROM	TO
+     1	0.218967154622	0.06	0.08
+     2	0.240466609597	0.06	0.08
+     3	0.248621746898	0.06	0.08
+     4	-0.000609147304203	0.06	0.08
+     5	0.0186743792146	0.06	0.08
+     6	0.0355559401214	0.06	0.08
+
+Measurement: imax
+  step	MAX(I(L1))	FROM	TO
+     1	0.269946843386	0.06	0.08
+     2	0.250790059566	0.06	0.08
+     3	0.251431465149	0.06	0.08
+     4	0.0911594852805	0.06	0.08
+     5	0.0378620103002	0.06	0.08
+     6	0.0409098602831	0.06	0.08
+
+Measurement: ptvs
+  step	AVG(abs((V(pwr)-V(clamp))*I(Dtvs)))	FROM	TO
+     1	6.5487670727e-11	0.06	0.08
+     2	1.23828826532e-10	0.06	0.08
+     3	1.94503407616e-10	0.06	0.08
+     4	0.215664076995	0.06	0.08
+     5	0.148294502373	0.06	0.08
+     6	0.195846655893	0.06	0.08
+
+Measurement: pdiode
+  step	AVG(abs((V(drain)-V(clamp))*I(D91)))	FROM	TO
+     1	0.0350100740446	0.06	0.08
+     2	0.0376943677981	0.06	0.08
+     3	0.0375840531197	0.06	0.08
+     4	0.00553927873879	0.06	0.08
+     5	0.00397536118293	0.06	0.08
+     6	0.00768862388318	0.06	0.08
+
+Measurement: pbobine
+  step	AVG(I(L1)*I(L1)*24)	FROM	TO
+     1	1.4394523709	0.06	0.08
+     2	1.44807296943	0.06	0.08
+     3	1.5005004562	0.06	0.08
+     4	0.0642329819337	0.06	0.08
+     5	0.0198999497999	0.06	0.08
+     6	0.0350935072551	0.06	0.08

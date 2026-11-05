@@ -1,0 +1,21 @@
+LTspice 26.1.1 for Windows
+Circuit: D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\entree_seuil.cir
+Start Time: Sat Oct 31 02:34:00 2026
+solver = Normal
+Maximum thread count: 20
+tnom = 27
+temp = 27
+method = trap
+Direct Newton iteration succeeded in finding operating point.
+Total elapsed time: 0.014 seconds.
+Total iterations: 3049
+
+Files loaded:
+D:\dev\TriggerFlow-hard2\TriggerFlow_V3\simulation\entree_seuil.cir
+
+t1pc: V(inn)={1.65-0.0115} AT 0.000563528341667
+t5mv: V(inn)={1.65-0.005} AT 0.000646820190931
+t1mv: V(inn)={1.65-0.001} AT 0.000807760144578
+d1pc: (t1pc-100u)*1e3=0.463528341667
+d5mv: (t5mV-100u)*1e3=0.546820190931
+d1mv: (t1mV-100u)*1e3=0.707760144578

@@ -1,0 +1,3 @@
+# Résultats bruts LTspice : volumineux, régénérés en relançant les fichiers .cir
+simulation/*.raw
+simulation/*.db
