@@ -1,0 +1,86 @@
+# CLAUDE.md — firmware
+
+Guide pour Claude Code dans `firmware/`. Le contexte projet est dans `../CLAUDE.md`. Le journal des milestones est dans `README.md`, pas ici.
+
+## Rôle
+
+- `engine/` et `protocol/` : code C portable. Aucune dépendance à ESP-IDF ni au GUI.
+- `hal/esp32s3/` : HAL réel pour la carte de référence ESP32-S3-DevKitC-1 et la carte V3.
+- `hal/mock/` : HAL hôte, utilisé seulement par les tests.
+- `hal/esp32c3_poc/` : prototype jetable. Ne pas l'étendre.
+
+## Structure
+
+```
+engine/      scheduler, registre de blocs, journal d'événements (include/ + src/)
+protocol/    JSON, trames, compilateur programme → IR, commandes (include/ + src/)
+hal/mock/    HAL hôte pour les tests
+hal/esp32s3/ HAL réel, example_app/ (ESP-IDF), board_v3.*, tools/ (scripts Python)
+tests/       suite hôte (run.sh)
+tools/       validate.sh, tf_validate.c
+```
+
+## Commandes
+
+```bash
+firmware/tests/run.sh                        # suite hôte (gcc), doit finir à "0 failed"
+firmware/tools/validate.sh prog.json         # compile un programme sans matériel
+```
+
+Build ESP32-S3 (ESP-IDF v6.0, `C:\esp\v6.0\esp-idf`, lancer `export.ps1` d'abord) :
+
+```bash
+cd firmware/hal/esp32s3/example_app
+idf.py set-target esp32s3
+idf.py build                  # config devkit
+idf.py -B build_v3 build      # config V3 (sdkconfig.board_v3)
+```
+
+Flash et moniteur : voir les pièges ci-dessous. Ne pas flasher sans la présence de l'utilisateur.
+
+## Pièges matériels
+
+- **Deux ports USB, deux rôles.** Port UART (puce pont CH343) pour `esptool`/`idf.py flash`. Port USB natif pour le protocole CDC. Le port natif ne passe pas en bootloader seul : si le flash échoue, BOOT maintenu, RESET, puis relâcher BOOT.
+- **Un port COM = un seul client.** Fermer l'éditeur PC avant `firmware/hal/esp32s3/tools/hardware_smoke_test.py` ou tout script qui ouvre le port.
+- **Brochage** : `hardware/docs/BROCHAGE.md` fait foi. Ne jamais se fier à `docs/03`, aux anciens tableaux du README ou à la mémoire.
+- **MCP23017 V3** : CS et PU_EN entrelacés (`EXP_CS_BIT`/`EXP_PU_BIT` dans `board_v3.c`). Ne pas revenir à un calcul `1 << i`.
+
+## Architecture temps réel
+
+- **Core 1** : tâche `tf_engine`, seul propriétaire du scheduler et du graphe. Créée statique, épinglée.
+- **Core 0** : tâche TinyUSB / comms `tf_board`. Pile TinyUSB à 8192 octets (`tusb_cfg.task.size`), tâche épinglée Core 0.
+- **ISR GPTimer et GPIO** : `IRAM_ATTR`, priorité `ESP_INTR_FLAG_LEVEL3`. Elles ne font que poster un événement de 3 octets sur une queue statique (`xQueueSendFromISR`).
+- **Interdit dans une ISR** : allocation, `ensure_*_configured()`, appel au driver RMT quand le canal est occupé.
+- **Verrou** : mutex statique à héritage de priorité autour de chaque accès scheduler/graphe. Le verrou n'est jamais tenu pendant l'écriture USB.
+- **Réarmement GPTimer** : après chaque commande, réarmer. Si l'échéance est déjà passée, réavancer le scheduler en boucle. Sinon l'alarme attend le débordement du compteur (~71 min) et le programme semble bloqué.
+- `gptimer_register_event_callbacks()` : une seule fois par timer, avant `gptimer_enable()`.
+
+## Règles de sécurité sorties
+
+- Chaque sortie de niveau a un état sûr (`Graph.channel_safe_state`) appliqué au STOP et au RESET.
+- Impulsions : sortie momentanée, sauf l'impulsion VALVE longue (`channel_is_pulse`), qui doit être coupable par `hal_pulse_abort()`.
+- PWM : oscille en continu, doit être coupable par `hal_pwm_write(…, off)` au STOP. Forcer seulement un niveau GPIO laisserait le MCPWM tourner.
+- **Servo** : son alimentation 6 V est pilotée par `SERVO_OFF` (MCP23017 GPA6). Elle suit le PWM : coupée quand le servo est arrêté.
+- **Perte du +5 V** : le programme s'arrête. Les vannes, flashs et servo ont perdu leur alimentation.
+- Aucun GPIO ne pilote une charge directement (règle racine : GPIO → driver/opto → étage de puissance).
+- Une nouvelle sortie sans état sûr défini ne doit pas être ajoutée.
+
+## État honnête
+
+Vérifié le 06/11/2026, commit `9825e70`. Écrire ces états tels quels. Ne pas les arrondir.
+
+- **Testé sur carte (vrai matériel, DevKit ESP32-S3 uniquement)** : boot, USB CDC, DOWNLOAD/UPLOAD/START, délai réel, aller-retour éditeur ↔ firmware, MERGE, impulsion VALVE, chaîne de test `firmware/hal/esp32s3/tools/hardware_smoke_test.py` (14 scénarios, verts au 2026-09-18).
+- **Carte V3 : aucun test sur carte.** Commandée le 05/11/2026. `board_v3.c` est seulement compilé (config `build_v3`), jamais exécuté sur silicium.
+- **Compilé, mock HAL vert, non testé sur carte** : PWM, `hal_pulse_abort` (électrique), servo, perte +5 V.
+- **Non mesuré** : toute précision de timing, jitter, priorités ISR réelles (oscilloscope). Phase 7, `docs/09-strategie-test-timing.md` vide.
+- **Manquant** : mesures oscilloscope, test de charge réel de la file ISR, Wi-Fi (absent), surveillance de blocage du servo (absente).
+- Suite hôte : 401 vérifications, 0 échec (relevé le 2026-11-06). Ce chiffre n'est pas un test matériel.
+
+## Règles de travail
+
+1. Lancer `firmware/tests/run.sh` après chaque modification de `engine/`, `protocol/` ou `hal/`. Ne pas annoncer « terminé » sans ce résultat.
+2. Commits : préfixe `firmware: ` (ex. `firmware: corrige réarmement GPTimer`).
+3. Ne jamais écrire « validé sur carte » sans un test matériel réel dans la session. « Compile », « mock vert » et « validé sur carte » sont trois états distincts.
+4. Une correction de bug ISR, de pile ou de driver ESP-IDF n'est pas vérifiable par la suite hôte. Le dire explicitement.
+5. Ne pas flasher ni ouvrir le port USB natif sans que l'utilisateur soit présent.
+6. Toute nouvelle sortie : définir son état sûr et son mode d'arrêt avant de la câbler.
