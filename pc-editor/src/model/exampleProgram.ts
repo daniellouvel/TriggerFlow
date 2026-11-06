@@ -48,3 +48,18 @@ export const TWO_VALVE_EXAMPLE: ProgramFile = {
     { from: { node: 9, port: "out" }, to: { node: 10, port: "in" } },
   ],
 };
+
+/**
+ * Programme de départ d'un nouveau canevas (2026-11-06) : un Départ relié à
+ * une Fin, pour partir d'une chaîne valide. Utilisé au premier lancement (sans
+ * brouillon) et par « Nouveau programme ».
+ */
+export const NEW_PROGRAM_FILE: ProgramFile = {
+  version: 1,
+  name: "programme",
+  nodes: [
+    { id: 1, type: "START", params: {}, position: { x: 200, y: 40 } },
+    { id: 2, type: "END", params: {}, position: { x: 200, y: 200 } },
+  ],
+  connections: [{ from: { node: 1, port: "out" }, to: { node: 2, port: "in" } }],
+};

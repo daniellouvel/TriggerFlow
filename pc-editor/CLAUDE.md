@@ -15,9 +15,11 @@ npm run dev        # serveur Vite
 npm run build      # tsc -b puis vite build (typage + build)
 npm run lint       # oxlint
 npm run preview    # prévisualisation du build
+npm test           # tests de l'insertion (node --test, tests/*.test.ts)
+npm run tauri -- build --debug --no-bundle   # appli de bureau (src-tauri/)
 ```
 
-Il n'y a pas de suite de tests dans ce dossier.
+Les tests (`npm test`) couvrent la logique d'insertion de blocs (`src/model/insertion.ts`). L'interface n'a pas de tests automatiques.
 
 ## Structure
 
@@ -63,4 +65,4 @@ Au 06/11/2026, dernier commit du dépôt : `abbc312`.
 
 - **Testé** : connexion Web Serial et échanges de commandes contre le DevKit ESP32-S3 (câble réel, 17-18/09/2026, voir `../CLAUDE.md`).
 - **Non testé** : la carte V3. Le firmware pour V3 est compilé, pas exécuté sur silicium.
-- **Vérification automatique** : `npm run build` et `npm run lint` seulement. Aucun test unitaire ; l'interface n'est pas testée automatiquement.
+- **Vérification automatique** : `npm run build`, `npm run lint` et `npm test` (insertion seulement). L'interface n'est pas testée automatiquement.

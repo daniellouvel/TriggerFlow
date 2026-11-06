@@ -41,9 +41,15 @@ import {
 } from "./model/flashLibrary";
 import { BLOCK_BY_TYPE, CATEGORY_COLOR_VAR } from "./model/blocks";
 import { blockColorHex } from "./model/blockColors";
-import { TWO_VALVE_EXAMPLE } from "./model/exampleProgram";
+import { NEW_PROGRAM_FILE } from "./model/exampleProgram";
 import { validateGraph, MAX_PROGRAM_BLOCKS } from "./model/validate";
-import { distanceToSegment } from "./model/geometry";
+import { findInsertPoint, insertBlockAt } from "./model/insertion";
+import { checkFirmwareImage, runFirmwareUpdate } from "./protocol/firmwareUpdate";
+import { ProgressRing } from "./components/ProgressRing";
+import { MenuBar, type MenuGroup } from "./components/MenuBar";
+import { AppDialogHost } from "./components/AppDialogHost";
+import { IconChip, IconFlash, IconInfo, IconNew, IconOpen, IconPlug, IconRedo, IconSave, IconSettings, IconTrash, IconUndo } from "./ui/icons";
+import { askConfirm, showMessage } from "./ui/dialog";
 import { autoLayout } from "./model/autoLayout";
 import { useHiddenBlocks } from "./model/blockVisibility";
 import { SerialTransport, isWebSerialSupported } from "./protocol/serialTransport";
@@ -102,7 +108,6 @@ function buildProgram(name: string, nodes: BlockNodeType[], edges: Edge[], flash
 
 const nodeTypes: NodeTypes = { block: BlockNode };
 const edgeTypes: EdgeTypes = { block: BlockEdge };
-const EDGE_INSERT_THRESHOLD = 30;
 const NODE_FALLBACK_WIDTH = 170;
 const NODE_FALLBACK_HEIGHT = 80;
 const LOG_EVENTS_MAX = 200;
@@ -125,10 +130,16 @@ function isValidProgramFile(value: unknown): value is ProgramFile {
 
 const TFPROG_TYPES = [{ description: "Programme TriggerFlow", accept: { "application/json": [".tfprog"] } }];
 
+/* Nouveau programme (2026-11-06) : un Départ relié à une Fin, pour partir
+ * d'une chaîne valide au lieu d'un canevas vide. */
+function newProgramGraph(): { nodes: BlockNodeType[]; edges: Edge[] } {
+  return programToFlow(NEW_PROGRAM_FILE);
+}
+
 function Editor() {
   const initialProgram = useMemo(() => {
     const draft = loadJSON<ProgramFile>("draft");
-    return isValidProgramFile(draft) ? draft : TWO_VALVE_EXAMPLE;
+    return isValidProgramFile(draft) ? draft : NEW_PROGRAM_FILE;
   }, []);
   const initial = useMemo(() => programToFlow(initialProgram), [initialProgram]);
   const [nodes, setNodes, onNodesChange] = useNodesState<BlockNodeType>(initial.nodes);
@@ -151,6 +162,8 @@ function Editor() {
   );
   const [programName, setProgramName] = useState(initialProgram.name);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /* Version du firmware lue à la connexion (GET_INFO), affichée dans Aide (2026-11-06). */
+  const [firmwareVersion, setFirmwareVersion] = useState<string | null>(null);
   /* Flashs (2026-11-02) : bibliothèque de ce navigateur, table du
    * programme (enregistrée avec lui), et corrections en direct du panneau
    * Prise de vue -- voir model/flashLibrary.ts et ShootingPanel.tsx. */
@@ -168,6 +181,9 @@ function Editor() {
   const [deviceState, setDeviceState] = useState<DeviceState>("disconnected");
   const [deviceMessage, setDeviceMessage] = useState<string | null>(null);
   const [engineState, setEngineState] = useState<EngineState>(null);
+  /* Vrai quand le moteur attend une entrée (GET_STATUS, 2026-11-06) : la séquence
+   * reste « en cours » tant que l'entrée n'arrive pas. */
+  const [waitingInput, setWaitingInput] = useState(false);
   const previousEngineStateRef = useRef<EngineState>(null);
   const [logEvents, setLogEvents] = useState<LogEvent[]>([]);
   /** Blocs déjà exécutés au moins une fois pendant la séquence en cours
@@ -276,6 +292,7 @@ function Editor() {
           }
           previousEngineStateRef.current = nextState;
           setEngineState(nextState);
+          setWaitingInput(reply.waiting_input === true);
         }
       } catch {
         /* transient read/write error -- the next tick retries */
@@ -308,11 +325,27 @@ function Editor() {
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
 
+  /* Modifications non enregistrées (2026-11-06) : passe à vrai à chaque
+   * modification, et revient à faux après un export ou un import. Sert au
+   * point orange dans le nom du programme et à l'avertissement de fermeture. */
+  const [dirty, setDirty] = useState(false);
+
   const commit = useCallback((apply: () => void) => {
     undoStack.current.push({ nodes: nodesRef.current, edges: edgesRef.current });
     redoStack.current = [];
+    setDirty(true);
     apply();
   }, []);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   const undo = useCallback(() => {
     const prev = undoStack.current.pop();
@@ -420,135 +453,6 @@ function Editor() {
    * palette (onDrop) ou qu'il soit déjà sur le canevas et qu'on le
    * déplace sur une liaison (onNodeDragStop, corrigé le lendemain : ces
    * deux chemins ne partageaient pas la même détection). */
-  /* Point d'insertion sous le curseur (2026-11-06, demande explicite) :
-   * - pointer la SORTIE d'un bloc (point du bas) : le bloc s'insère juste en
-   *   dessous, et toutes les sorties de ce bloc passent par lui ;
-   * - pointer l'ENTRÉE d'un bloc (point du haut) : le bloc s'insère juste au
-   *   dessus, et toutes les entrées de ce bloc passent par lui ;
-   * - sinon, un fil proche est coupé en son milieu (un seul fil). */
-  type InsertPoint = { kind: "out" | "in"; nodeId: string } | { kind: "edge"; edge: Edge };
-
-  const findInsertPoint = useCallback((point: { x: number; y: number }): InsertPoint | null => {
-    const HANDLE_SNAP = 40;
-    let bestHandle: { d: number; p: InsertPoint } | null = null;
-    for (const node of nodesRef.current) {
-      const w = node.measured?.width ?? NODE_FALLBACK_WIDTH;
-      const h = node.measured?.height ?? NODE_FALLBACK_HEIGHT;
-      const cx = node.position.x + w / 2;
-      if (edgesRef.current.some((x) => x.source === node.id)) {
-        const d = Math.hypot(point.x - cx, point.y - (node.position.y + h));
-        if (d <= HANDLE_SNAP && (!bestHandle || d < bestHandle.d)) bestHandle = { d, p: { kind: "out", nodeId: node.id } };
-      }
-      if (edgesRef.current.some((x) => x.target === node.id)) {
-        const d = Math.hypot(point.x - cx, point.y - node.position.y);
-        if (d <= HANDLE_SNAP && (!bestHandle || d < bestHandle.d)) bestHandle = { d, p: { kind: "in", nodeId: node.id } };
-      }
-    }
-    if (bestHandle) return bestHandle.p;
-
-    let best: Edge | null = null;
-    let bestDist = EDGE_INSERT_THRESHOLD;
-    for (const e of edgesRef.current) {
-      const source = nodesRef.current.find((n) => n.id === e.source);
-      const target = nodesRef.current.find((n) => n.id === e.target);
-      if (!source || !target) continue;
-      const sw = source.measured?.width ?? NODE_FALLBACK_WIDTH;
-      const sh = source.measured?.height ?? NODE_FALLBACK_HEIGHT;
-      const tw = target.measured?.width ?? NODE_FALLBACK_WIDTH;
-      const a = { x: source.position.x + sw / 2, y: source.position.y + sh };
-      const b = { x: target.position.x + tw / 2, y: target.position.y };
-      const dist = distanceToSegment(point, a, b);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = e;
-      }
-    }
-    return best ? { kind: "edge", edge: best } : null;
-  }, []);
-
-  /* Intercale `nodeId` sous une sortie (anchorKind "out") ou au-dessus d'une
-   * entrée (anchorKind "in") de `anchorId`. Tous les fils du point passent par
-   * le nouveau bloc. Sans fil du bon côté, ou avec des ports nommés (sortie
-   * "true"/"false"...), rien n'est fait : le résultat serait ambigu. */
-  const insertAtHandle = useCallback(
-    (anchorKind: "out" | "in", anchorId: string, nodeId: string, insertOutPort: string) => {
-      const anchor = nodesRef.current.find((n) => n.id === anchorId);
-      if (!anchor) return;
-      const sw = anchor.measured?.width ?? NODE_FALLBACK_WIDTH;
-      const sh = anchor.measured?.height ?? NODE_FALLBACK_HEIGHT;
-      const cx = anchor.position.x + sw / 2 - NODE_FALLBACK_WIDTH / 2;
-      if (anchorKind === "out") {
-        const outs = edgesRef.current.filter((e) => e.source === anchorId);
-        if (outs.length === 0 || outs.some((e) => (e.sourceHandle ?? "out") !== "out")) return;
-        setNodes((ns) =>
-          ns.map((n) => (n.id === nodeId ? { ...n, position: { x: cx, y: anchor.position.y + sh + 30 } } : n)),
-        );
-        setEdges((es) => {
-          let next = es.filter((e) => !outs.some((o) => o.id === e.id));
-          next = addEdge({ source: anchorId, sourceHandle: outs[0].sourceHandle ?? null, target: nodeId, targetHandle: "in" }, next);
-          for (const o of outs) {
-            next = addEdge({ source: nodeId, sourceHandle: insertOutPort, target: o.target, targetHandle: o.targetHandle ?? null }, next);
-          }
-          return next;
-        });
-      } else {
-        const ins = edgesRef.current.filter((e) => e.target === anchorId);
-        if (ins.length === 0) return;
-        setNodes((ns) =>
-          ns.map((n) => (n.id === nodeId ? { ...n, position: { x: cx, y: anchor.position.y - NODE_FALLBACK_HEIGHT - 30 } } : n)),
-        );
-        setEdges((es) => {
-          let next = es.filter((e) => !ins.some((i) => i.id === e.id));
-          for (const i of ins) {
-            next = addEdge({ source: i.source, sourceHandle: i.sourceHandle ?? null, target: nodeId, targetHandle: "in" }, next);
-          }
-          next = addEdge({ source: nodeId, sourceHandle: insertOutPort, target: anchorId, targetHandle: ins[0].targetHandle ?? null }, next);
-          return next;
-        });
-      }
-    },
-    [setNodes, setEdges],
-  );
-
-  /* Position d'un bloc intercalé sur `edge` (2026-11-06) : au milieu de la
-   * liaison, pour ne pas recouvrir la source ni la cible. Sans cela, le bloc
-   * reste à l'endroit du dépôt, souvent sur le nœud voisin, et paraît non
-   * inséré. */
-  const slotForEdge = useCallback((edge: Edge): { x: number; y: number } | null => {
-    const s = nodesRef.current.find((n) => n.id === edge.source);
-    const t = nodesRef.current.find((n) => n.id === edge.target);
-    if (!s || !t) return null;
-    const sw = s.measured?.width ?? NODE_FALLBACK_WIDTH;
-    const sh = s.measured?.height ?? NODE_FALLBACK_HEIGHT;
-    const tw = t.measured?.width ?? NODE_FALLBACK_WIDTH;
-    const cx = (s.position.x + sw / 2 + t.position.x + tw / 2) / 2;
-    const cy = (s.position.y + sh + t.position.y) / 2;
-    return { x: cx - NODE_FALLBACK_WIDTH / 2, y: cy - NODE_FALLBACK_HEIGHT / 2 };
-  }, []);
-
-  /* Coupe `edge` et intercale `nodeId` entre ses deux extrémités. Partagé
-   * entre le dépôt depuis la palette (onDrop) et le déplacement d'un bloc
-   * déjà présent sur le canevas (onNodeDragStop) -- les deux chemins
-   * doivent produire exactement le même résultat. */
-  const spliceIntoEdge = useCallback(
-    (edge: Edge, nodeId: string, insertOutPort: string) => {
-      const slot = slotForEdge(edge);
-      if (slot) setNodes((ns) => ns.map((n) => (n.id === nodeId ? { ...n, position: slot } : n)));
-      setEdges((es) => {
-        const withoutOld = es.filter((e) => e.id !== edge.id);
-        const withFirstHalf = addEdge(
-          { source: edge.source, sourceHandle: edge.sourceHandle ?? null, target: nodeId, targetHandle: "in" },
-          withoutOld,
-        );
-        return addEdge(
-          { source: nodeId, sourceHandle: insertOutPort, target: edge.target, targetHandle: edge.targetHandle ?? null },
-          withFirstHalf,
-        );
-      });
-    },
-    [setEdges, setNodes, slotForEdge],
-  );
-
   const onDrop = useCallback(
     (event: React.DragEvent) => {
       event.preventDefault();
@@ -566,7 +470,6 @@ function Editor() {
       // prend la place de la chaîne principale, les autres restent à
       // câbler manuellement -- convention documentée dans pc-editor/README.md.
       const canInsertInline = descriptor.ins > 0 && descriptor.outs > 0;
-      const insertPoint = canInsertInline ? findInsertPoint(position) : null;
       const insertOutPort = descriptor.outPorts?.[0] ?? "out";
 
       commit(() => {
@@ -577,23 +480,23 @@ function Editor() {
           position: { x: position.x - NODE_FALLBACK_WIDTH / 2, y: position.y - NODE_FALLBACK_HEIGHT / 2 },
           data: { blockType, params: defaultParamsFor(blockType) },
         };
-        setNodes((ns) => [...ns, newNode]);
-        if (insertPoint) {
-          if (insertPoint.kind === "edge") spliceIntoEdge(insertPoint.edge, id, insertOutPort);
-          else insertAtHandle(insertPoint.kind, insertPoint.nodeId, id, insertOutPort);
+        const ip = canInsertInline ? findInsertPoint(position, nodesRef.current, edgesRef.current) : null;
+        const res = ip ? insertBlockAt(ip, [...nodesRef.current, newNode], edgesRef.current, id, insertOutPort) : null;
+        if (res) {
+          setNodes(res.nodes);
+          setEdges(res.edges);
+        } else {
+          setNodes((ns) => [...ns, newNode]);
         }
         setSelectedId(id);
       });
     },
-    [commit, screenToFlowPosition, setNodes, findInsertPoint, spliceIntoEdge, insertAtHandle],
+    [commit, screenToFlowPosition, setNodes, setEdges],
   );
 
   /* Même insertion que onDrop, mais pour un bloc DÉJÀ présent sur le
-   * canevas qu'on fait glisser sur une liaison (anomalie signalée le
-   * 2026-09-17 : onDrop ne se déclenche que pour un glisser-déposer HTML5
-   * depuis la palette, jamais pour le déplacement interne de React Flow).
-   * Ne s'applique qu'à un bloc encore "libre" (aucune connexion) pour ne
-   * pas perturber un bloc déjà câblé ailleurs dans le graphe. */
+   * canevas qu'on fait glisser sur une liaison (2026-09-17). Ne s'applique
+   * qu'à un bloc encore "libre" (aucune connexion). */
   const onNodeDragStop = useCallback(
     (_event: MouseEvent | TouchEvent, node: BlockNodeType) => {
       const descriptor = BLOCK_BY_TYPE[node.data.blockType];
@@ -605,16 +508,18 @@ function Editor() {
       const w = node.measured?.width ?? NODE_FALLBACK_WIDTH;
       const h = node.measured?.height ?? NODE_FALLBACK_HEIGHT;
       const center = { x: node.position.x + w / 2, y: node.position.y + h / 2 };
-      const insertPoint = findInsertPoint(center);
-      if (!insertPoint) return;
+      const ip = findInsertPoint(center, nodesRef.current, edgesRef.current);
+      if (!ip) return;
 
       const insertOutPort = descriptor.outPorts?.[0] ?? "out";
       commit(() => {
-        if (insertPoint.kind === "edge") spliceIntoEdge(insertPoint.edge, node.id, insertOutPort);
-        else insertAtHandle(insertPoint.kind, insertPoint.nodeId, node.id, insertOutPort);
+        const res = insertBlockAt(ip, nodesRef.current, edgesRef.current, node.id, insertOutPort);
+        if (!res) return;
+        setNodes(res.nodes);
+        setEdges(res.edges);
       });
     },
-    [commit, findInsertPoint, spliceIntoEdge, insertAtHandle],
+    [commit, setNodes, setEdges],
   );
 
   /* Suppression d'un bloc -- demande utilisateur du 2026-09-16 : si le
@@ -824,6 +729,7 @@ function Editor() {
         const writable = await handle.createWritable();
         await writable.write(json);
         await writable.close();
+        setDirty(false);
       } catch (err) {
         // Annulé par l'utilisateur : rien à faire.
         if ((err as Error).name !== "AbortError") throw err;
@@ -837,9 +743,51 @@ function Editor() {
     a.download = `${programName}.tfprog`;
     a.click();
     URL.revokeObjectURL(url);
+    setDirty(false);
   }, [programName]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  /* Mise à jour firmware par USB (2026-11-06, docs/04 §4.8). */
+  const firmwareInputRef = useRef<HTMLInputElement>(null);
+  const [firmwareProgress, setFirmwareProgress] = useState<number | null>(null);
+
+  const handleFirmwareFile = useCallback(async (file: File) => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return;
+    const image = new Uint8Array(await file.arrayBuffer());
+    const problem = checkFirmwareImage(image);
+    if (problem) {
+      await showMessage(t("firmware.invalid", { problem }));
+      return;
+    }
+    if (!(await askConfirm(t("firmware.confirm", { name: file.name, size: image.length })))) return;
+    /* Arrêt forcé avant l'écriture : la carte refuse la mise à jour pendant
+     * une séquence (« sequence active »). */
+    const stop = await transport.sendFrame(stopFrame());
+    if (!stop.ok) {
+      await showMessage(t("firmware.failed", { error: String(stop.error ?? "ARRÊT refusé") }));
+      return;
+    }
+    setFirmwareProgress(0);
+    try {
+      await runFirmwareUpdate(
+        image,
+        (frame) => transport.sendFrame(frame),
+        (done, total) => setFirmwareProgress(Math.round((done * 100) / total)),
+      );
+      /* La carte redémarre : le port USB disparaît, l'ancienne liaison n'est
+       * plus valable. On la ferme proprement et on repart en déconnecté. */
+      await transport.disconnect();
+      setDeviceState("disconnected");
+      setDeviceMessage(null);
+      await showMessage(t("firmware.done"));
+    } catch (err) {
+      await showMessage(t("firmware.failed", { error: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setFirmwareProgress(null);
+    }
+  }, []);
 
   const handleImport = useCallback(
     (file: File) => {
@@ -855,8 +803,9 @@ function Editor() {
             setSelectedId(null);
           });
           setFlashTable(isFlashTable(program.flashes) ? program.flashes : {});
+          setDirty(false);
         } catch {
-          alert(t("error.import_failed"));
+          void showMessage(t("error.import_failed"));
         }
       };
       reader.readAsText(file);
@@ -889,6 +838,7 @@ function Editor() {
        * before anything else -- refuse rather than risk UPLOAD_PROGRAM
        * against firmware that might not understand this program format. */
       const infoReply = await transport.sendFrame(getInfoFrame());
+      setFirmwareVersion(infoReply.ok ? String(infoReply.firmware_version ?? "?") : null);
       const remoteVersion = infoReply.ok ? Number(infoReply.protocol_version) : NaN;
       if (!infoReply.ok || remoteVersion !== EXPECTED_PROTOCOL_VERSION) {
         await transport.disconnect();
@@ -917,6 +867,7 @@ function Editor() {
 
   const handleDisconnect = useCallback(async () => {
     await transportRef.current?.disconnect();
+    setFirmwareVersion(null);
     setDeviceState("disconnected");
     setDeviceMessage(null);
   }, []);
@@ -927,7 +878,7 @@ function Editor() {
     /* Un envoi efface sur le contrôleur toute correction de Prise de vue :
      * demander d'abord si certaines ne sont pas gardées. */
     const unsaved = Object.values(trimsRef.current).some((s) => pendingTrim(s) !== 0);
-    if (unsaved && !window.confirm(t("shoot.confirm_send"))) return;
+    if (unsaved && !(await askConfirm(t("shoot.confirm_send")))) return;
     setDeviceState("busy");
     setDeviceMessage(null);
     try {
@@ -1214,7 +1165,9 @@ function Editor() {
     deviceState !== "connected"
       ? deviceState
       : engineState === "RUNNING"
-        ? "running"
+        ? waitingInput
+          ? "waiting"
+          : "running"
         : engineState === "PAUSED"
           ? "paused"
           : engineState === "ERROR"
@@ -1225,17 +1178,140 @@ function Editor() {
   const contextMenuNode = contextMenu ? nodes.find((n) => n.id === contextMenu.nodeId) ?? null : null;
   const contextMenuDescriptor = contextMenuNode ? BLOCK_BY_TYPE[contextMenuNode.data.blockType] : null;
 
+  /* Actions partagées par la barre d'outils et la barre de menus (2026-11-06). */
+  const openProgram = async () => {
+    const pickers = window as unknown as FilePickers;
+    if (!pickers.showOpenFilePicker) {
+      fileInputRef.current?.click();
+      return;
+    }
+    try {
+      const [handle] = await pickers.showOpenFilePicker({ multiple: false, types: TFPROG_TYPES });
+      handleImport(await handle.getFile());
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") throw err;
+    }
+  };
+
+  const newProgram = async () => {
+    if (!(await askConfirm(t("action.clear_confirm")))) return;
+    const fresh = newProgramGraph();
+    commit(() => {
+      setNodes(fresh.nodes);
+      setEdges(fresh.edges);
+      setSelectedId(null);
+    });
+  };
+
+  const menus: MenuGroup[] = [
+    {
+      label: t("menu.file"),
+      items: [
+        { label: t("menu.new"), icon: <IconNew />, shortcut: "Ctrl+N", onSelect: () => void newProgram() },
+        { label: t("menu.open"), icon: <IconOpen />, shortcut: "Ctrl+O", onSelect: () => void openProgram() },
+        { label: t("menu.save"), icon: <IconSave />, shortcut: "Ctrl+S", onSelect: () => void handleExport() },
+      ],
+    },
+    {
+      label: t("menu.edit"),
+      items: [
+        { label: t("action.undo"), icon: <IconUndo />, shortcut: "Ctrl+Z", onSelect: undo },
+        { label: t("action.redo"), icon: <IconRedo />, shortcut: "Ctrl+Y", onSelect: redo },
+        { label: t("action.delete"), icon: <IconTrash />, shortcut: "Suppr", onSelect: deleteSelected, disabled: !selectedId, separatorBefore: true },
+      ],
+    },
+    {
+      label: t("menu.config"),
+      items: [
+        { label: t("action.settings"), icon: <IconSettings />, shortcut: "Ctrl+,", onSelect: () => setSettingsOpen(true) },
+        { label: t("action.flashes"), icon: <IconFlash />, onSelect: () => setFlashOpen(true) },
+        {
+          label: t("firmware.button"),
+          icon: <IconChip />,
+          onSelect: () => {
+            if (deviceState === "disconnected") {
+              void showMessage(t("firmware.need_connection"));
+              return;
+            }
+            firmwareInputRef.current?.click();
+          },
+          disabled: firmwareProgress !== null,
+          separatorBefore: true,
+        },
+        deviceState === "disconnected"
+          ? { label: t("action.connect"), icon: <IconPlug />, onSelect: () => void handleConnect(), separatorBefore: true }
+          : { label: t("action.disconnect"), icon: <IconPlug />, onSelect: () => void handleDisconnect(), separatorBefore: true },
+      ],
+    },
+    {
+      label: t("menu.help"),
+      items: [
+        {
+          label: t("menu.about"),
+          icon: <IconInfo />,
+          onSelect: () =>
+            void showMessage(
+              t("menu.about_text", {
+                app: __APP_VERSION__,
+                firmware: firmwareVersion ?? t("menu.not_connected"),
+                protocol: EXPECTED_PROTOCOL_VERSION,
+              }),
+            ),
+        },
+      ],
+    },
+  ];
+
+  /* Raccourcis de fichier et de réglages (2026-11-06). Ignorés dans un champ de saisie. */
+  const shortcutActions = useRef({ newProgram, openProgram, handleExport });
+  useEffect(() => {
+    shortcutActions.current = { newProgram, openProgram, handleExport };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
+      const k = e.key.toLowerCase();
+      if (k === "n" && !e.shiftKey) {
+        e.preventDefault();
+        void shortcutActions.current.newProgram();
+      } else if (k === "o" && !e.shiftKey) {
+        e.preventDefault();
+        void shortcutActions.current.openProgram();
+      } else if (k === "s" && !e.shiftKey) {
+        e.preventDefault();
+        void shortcutActions.current.handleExport();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <div className="app-shell">
+      <MenuBar menus={menus} />
+      <AppDialogHost />
       <div className="toolbar">
         <div className="brand">
-          <span className="bolt">⚡</span> {t("app.title")}
+          <img src="/logo.png" alt={t("app.title")} className="app-logo" />
         </div>
         <input
           className="filename-input mono"
           value={programName}
           onChange={(e) => setProgramName(e.target.value)}
         />
+        {dirty && (
+          <span className="dirty-dot" title={t("file.unsaved")} aria-label={t("file.unsaved")}>
+            ●
+          </span>
+        )}
         <div className="tool-group">
           <button className="tool-btn" onClick={undo} title={t("action.undo")}>↶</button>
           <button className="tool-btn" onClick={redo} title={t("action.redo")}>↷</button>
@@ -1248,6 +1324,12 @@ function Editor() {
             ⚠ {t("validation.too_many_blocks", { count: nodes.length, max: MAX_PROGRAM_BLOCKS })}
           </div>
         )}
+        {!nodes.some((n) => n.data.blockType === "START") && (
+          <div className="warning-pill danger">⚠ {t("validation.no_start")}</div>
+        )}
+        {!nodes.some((n) => n.data.blockType === "END") && (
+          <div className="warning-pill">⚠ {t("validation.no_end")}</div>
+        )}
         {validation.unreachable.size > 0 && (
           <div className="warning-pill" title={t("validation.unreachable", { count: validation.unreachable.size })}>
             ⚠ {t("validation.unreachable", { count: validation.unreachable.size })}
@@ -1258,25 +1340,6 @@ function Editor() {
             ⚠ {t("validation.illegal_cycle", { count: validation.illegalCycle.size })}
           </div>
         )}
-        <button className="tool-btn" onClick={() => void handleExport()}>{t("action.export")}</button>
-        <button
-          className="tool-btn"
-          onClick={async () => {
-            const pickers = window as unknown as FilePickers;
-            if (!pickers.showOpenFilePicker) {
-              fileInputRef.current?.click();
-              return;
-            }
-            try {
-              const [handle] = await pickers.showOpenFilePicker({ multiple: false, types: TFPROG_TYPES });
-              handleImport(await handle.getFile());
-            } catch (err) {
-              if ((err as Error).name !== "AbortError") throw err;
-            }
-          }}
-        >
-          {t("action.import")}
-        </button>
         <input
           ref={fileInputRef}
           type="file"
@@ -1284,20 +1347,6 @@ function Editor() {
           style={{ display: "none" }}
           onChange={(e) => e.target.files?.[0] && handleImport(e.target.files[0])}
         />
-        <button
-          className="tool-btn"
-          disabled={nodes.length === 0}
-          onClick={() => {
-            if (!window.confirm(t("action.clear_confirm"))) return;
-            commit(() => {
-              setNodes([]);
-              setEdges([]);
-              setSelectedId(null);
-            });
-          }}
-        >
-          {t("action.clear")}
-        </button>
 
         <div className="tool-group">
           {deviceState === "disconnected" ? (
@@ -1310,6 +1359,28 @@ function Editor() {
               {t("action.disconnect")}
             </button>
           )}
+          {firmwareProgress !== null && (
+            <div className="firmware-overlay" role="dialog" aria-modal="true" aria-label={t("firmware.button")}>
+              <div className="firmware-dialog">
+                <div className="firmware-ring-wrap">
+                  <ProgressRing percent={firmwareProgress} size={160} />
+                  <span className="firmware-ring-pct">{firmwareProgress} %</span>
+                </div>
+                <p>{t("firmware.wait")}</p>
+              </div>
+            </div>
+          )}
+          <input
+            ref={firmwareInputRef}
+            type="file"
+            accept=".bin,application/octet-stream"
+            style={{ display: "none" }}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void handleFirmwareFile(f);
+            }}
+          />
           <span
             className={`size-meter ${programSizeLevel}`}
             title={t("size.hint", {
@@ -1389,8 +1460,6 @@ function Editor() {
         {unsavedTrims && (
           <div className="warning-pill" title={t("shoot.unsaved_hint")}>± {t("shoot.unsaved")}</div>
         )}
-        <button className="tool-btn" onClick={() => setFlashOpen(true)} title={t("flash.title")}>{t("action.flashes")}</button>
-        <button className="tool-btn" onClick={() => setSettingsOpen(true)} title={t("action.settings")}>⚙</button>
       </div>
 
       <div className="main-row">

@@ -142,6 +142,11 @@
   white-space: nowrap;
 }
 .device-status-pill[data-state="connected"],
+.device-status-pill[data-state="waiting"] {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
 .device-status-pill[data-state="running"] {
   color: var(--cat-input);
   border-color: color-mix(in srgb, var(--cat-input) 40%, transparent);
@@ -546,3 +551,48 @@
 .size-meter.warn .size-meter-fill { background: #f5a524; }
 .size-meter.over .size-meter-fill { background: #e5484d; }
 .size-meter.over { color: #e5484d; font-weight: 600; }
+
+/* Point orange : modifications non enregistrées (2026-11-06). */
+.dirty-dot { color: #d97706; margin-left: 6px; font-size: 20px; line-height: 1; }
+
+/* Anneau de progression de la mise à jour firmware (2026-11-06). */
+.progress-ring { vertical-align: middle; margin-right: 6px; }
+.progress-ring-bg { fill: none; stroke: var(--border-strong); stroke-width: 4; }
+.progress-ring-fg { fill: none; stroke: #16a34a; stroke-width: 4; stroke-linecap: round; transition: stroke-dasharray 0.2s; }
+
+/* Fenêtre de progression de la mise à jour firmware, au centre (2026-11-06). */
+.firmware-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; }
+.firmware-dialog { background: var(--surface); border-radius: 10px; box-shadow: var(--shadow); padding: 28px 36px; text-align: center; }
+.firmware-dialog p { margin: 12px 0 0; color: var(--text-faint); }
+.firmware-ring-wrap { position: relative; width: 160px; height: 160px; margin: 0 auto; }
+.firmware-ring-wrap .progress-ring-fg { stroke-width: 3.5; }
+.firmware-ring-pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 600; }
+
+/* Barre de menus (2026-11-06) : Fichier, Édition, Configuration, Aide. */
+.menubar { display: flex; gap: 2px; padding: 2px 8px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 13px; position: relative; z-index: 45; }
+.menu-wrap { position: relative; }
+.menu-title { background: none; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; color: inherit; font: inherit; }
+.menu-title:hover, .menu-title.open { background: var(--surface); }
+.menu-dropdown { position: absolute; top: 100%; left: 0; min-width: 240px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: var(--shadow); padding: 4px 0; z-index: 50; }
+.menu-item { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 6px 14px; background: none; border: none; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.menu-item:hover:not(:disabled) { background: var(--surface-2); }
+.menu-item:disabled { opacity: 0.45; cursor: default; }
+.menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
+.menu-shortcut { color: var(--text-faint); margin-left: 24px; }
+
+/* Logo TriggerFlow dans la barre de l'éditeur (2026-11-06). */
+.app-logo { height: 30px; width: auto; display: block; }
+
+/* Boîtes de dialogue de l'application, avec le logo (2026-11-06). */
+.app-dialog-overlay { position: fixed; inset: 0; z-index: 80; background: rgba(15, 23, 42, 0.4); display: flex; align-items: center; justify-content: center; }
+.app-dialog { background: var(--surface); border-radius: 10px; box-shadow: var(--shadow); padding: 24px 28px; min-width: 340px; max-width: 480px; text-align: center; }
+.app-dialog-logo { height: 52px; width: auto; margin-bottom: 14px; }
+.app-dialog-msg { white-space: pre-line; margin: 0 0 18px; line-height: 1.5; }
+.app-dialog-actions { display: flex; justify-content: center; gap: 10px; }
+.app-dialog-ok { min-width: 90px; }
+
+/* Icônes et raccourcis des menus (2026-11-06). */
+.menu-item { gap: 10px; }
+.menu-icon { width: 16px; display: inline-flex; justify-content: center; color: var(--text-faint); }
+.menu-label { flex: 1; text-align: left; white-space: nowrap; }
+.menu-shortcut { margin-left: 28px; font-size: 12px; white-space: nowrap; }

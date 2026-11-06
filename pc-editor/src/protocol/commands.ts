@@ -1,5 +1,5 @@
 import type { ProgramFile } from "../model/program";
-import { encodeFrame, decodeFrame, FrameType, type DecodeResult } from "./framing";
+import { encodeFrame, decodeFrame, FrameType, type DecodeResult } from "./framing.ts";
 
 /**
  * Command envelopes matching docs/04-protocole-communication.md §4.4 and
@@ -149,4 +149,17 @@ export function decodeResponse(bytes: Uint8Array): { ok: boolean; [key: string]:
     throw new Error(`invalid response frame: ${result.reason}`);
   }
   return JSON.parse(decoder.decode(result.payload));
+}
+
+/* Mise à jour firmware par USB (2026-11-06, docs/04 §4.8). */
+export function updateBeginFrame(size: number, crc32: number): Uint8Array {
+  return jsonFrame({ cmd: "UPDATE_BEGIN", size, crc32 });
+}
+
+export function updateChunkFrame(offset: number, dataBase64: string): Uint8Array {
+  return jsonFrame({ cmd: "UPDATE_CHUNK", offset, data: dataBase64 });
+}
+
+export function updateEndFrame(): Uint8Array {
+  return jsonFrame({ cmd: "UPDATE_END" });
 }
