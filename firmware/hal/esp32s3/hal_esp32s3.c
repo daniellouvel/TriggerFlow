@@ -164,6 +164,13 @@ static void init_board_pins(void) {
     size_t count = 0;
     const tf_board_pin_t *pins = tf_board_pins(&count);
     for (size_t i = 0; i < count; i++) {
+        /* Relais / Sortie réserve live on the MCP23017 (GPIO_NUM_NC): no
+         * native GPIO to configure. 1ULL << -1 made gpio_config() return
+         * ESP_ERR_INVALID_ARG and ESP_ERROR_CHECK abort() at every boot
+         * (boot loop found on the V3 board, 2026-11-06). */
+        if (pins[i].gpio == GPIO_NUM_NC) {
+            continue;
+        }
         gpio_config_t cfg = {
             .pin_bit_mask = 1ULL << pins[i].gpio,
             .mode = pins[i].is_input ? GPIO_MODE_INPUT : GPIO_MODE_INPUT_OUTPUT,
