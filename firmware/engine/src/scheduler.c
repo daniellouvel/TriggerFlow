@@ -177,6 +177,22 @@ void scheduler_start(Scheduler *s, uint16_t start_node_index) {
     scheduler_advance(s, ctx);
 }
 
+/* Au réveil d'une attente (EXEC_WAIT_TIMER / EXEC_WAIT_INPUT), le contexte
+ * continue déjà vers out_edges[0] ; les autres sorties du nœud d'attente
+ * (out_edges[1..]) doivent recevoir leur propre branche, toutes avec la même
+ * référence de temps (fan-out, docs/08 §8.3). Sans ça, seule la première
+ * sortie part (régression test_wait_fanout.c). */
+static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_tick) {
+    const NodeIR *node = &s->graph->nodes[wait_node];
+    for (uint8_t i = 1; i < node->out_edge_count; i++) {
+        ExecContext *branch = alloc_context(s);
+        if (branch == NULL) continue; /* pool exhausted -- see alloc_context() */
+        branch->node_index = node->out_edges[i];
+        branch->ref_tick = ref_tick;
+        scheduler_advance(s, branch);
+    }
+}
+
 void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
     if (s->paused) {
         return; /* a real hardware event arriving while paused is missed, not queued */
@@ -192,7 +208,10 @@ void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
             /* The deadline, not now_ticks: the next DELAY on this path
              * starts where this one was due to end. */
             ctx->ref_tick = ctx->wait_until_tick;
+            uint16_t waited = ctx->waited_node_index;
+            uint32_t deadline = ctx->wait_until_tick;
             scheduler_advance(s, ctx);
+            spawn_wait_branches(s, waited, deadline);
         } else if (ctx->state == CTX_WAITING_INPUT && ctx->has_timeout &&
                    tf_tick_reached(now_ticks, ctx->wait_until_tick)) {
             /* A REENTER input wait that ran out (CHRONO's arrival never
@@ -234,7 +253,10 @@ void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_
                 scheduler_set_node_value(s, ctx->waited_node_index, 1);
             }
             ctx->ref_tick = event_tick;
+            uint16_t waited = ctx->waited_node_index;
+            bool was_reenter = ctx->reenter;
             scheduler_advance(s, ctx);
+            if (!was_reenter) spawn_wait_branches(s, waited, event_tick);
         }
     }
 }
