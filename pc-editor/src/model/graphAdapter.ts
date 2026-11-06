@@ -2,6 +2,9 @@ import type { Edge, Node } from "@xyflow/react";
 import type { ProgramFile, ProgramNode, ProgramNodeUi } from "./program";
 import { PROGRAM_FORMAT_VERSION } from "./program";
 import { BLOCK_BY_TYPE } from "./blocks";
+import { autoLayout } from "./autoLayout";
+import { defaultFlashOutput, flashParamsFor, type FlashTable } from "./flashLibrary";
+import { defaultValveOutput, type ValveTable } from "./valveTable";
 
 /**
  * Traducteur entre le modèle React Flow (nodes/edges, utile pour le
@@ -21,13 +24,6 @@ export type BlockNodeData = {
 export type BlockNode = Node<BlockNodeData, "block">;
 
 export function programToFlow(program: ProgramFile): { nodes: BlockNode[]; edges: Edge[] } {
-  const nodes: BlockNode[] = program.nodes.map((n) => ({
-    id: String(n.id),
-    type: "block",
-    position: n.position,
-    data: { blockType: n.type, params: n.params, ui: n.ui },
-  }));
-
   /* Fils unifiés (2026-09-18) : un ancien fichier .tfprog.json exporté
    * avant ce changement peut encore contenir des connexions "value"/
    * "valueN" séparées -- désormais sans point d'ancrage réel dans
@@ -45,6 +41,20 @@ export function programToFlow(program: ProgramFile): { nodes: BlockNode[]; edges
     target: String(c.to.node),
     targetHandle: c.to.port,
   }));
+
+  /* Un programme renvoyé par la carte (DOWNLOAD_PROGRAM) n'a pas de positions :
+   * le firmware ne les stocke pas. Sans position, React Flow plante au premier
+   * rendu (page blanche, 2026-11-06). On place alors tout le graphe par auto-
+   * disposition, comme le bouton Ranger. */
+  let nodes: BlockNode[] = program.nodes.map((n) => ({
+    id: String(n.id),
+    type: "block",
+    position: n.position ?? { x: 0, y: 0 },
+    data: { blockType: n.type, params: n.params, ui: n.ui },
+  }));
+  if (program.nodes.some((n) => !n.position)) {
+    nodes = autoLayout(nodes, edges);
+  }
 
   return { nodes, edges };
 }
@@ -94,6 +104,16 @@ export function nextNodeId(nodes: BlockNode[]): number {
   return nodes.reduce((max, n) => Math.max(max, Number(n.id)), 0) + 1;
 }
 
-export function defaultParamsFor(blockType: string) {
-  return { ...(BLOCK_BY_TYPE[blockType]?.defaultParams ?? {}) };
+export function defaultParamsFor(blockType: string, flashTable?: FlashTable, valveTable?: ValveTable) {
+  const base = { ...(BLOCK_BY_TYPE[blockType]?.defaultParams ?? {}) };
+  /* Déclencheur flash (2026-11-06) : canal et réglage viennent de la table du programme. */
+  if (blockType === "FLASH_TRIGGER" && flashTable) {
+    const output = defaultFlashOutput(flashTable);
+    return { ...base, channel: output, ...flashParamsFor(output, flashTable) };
+  }
+  /* Électrovanne (2026-11-06) : canal par défaut = première sortie configurée du programme. */
+  if (blockType === "VALVE" && valveTable) {
+    return { ...base, channel: defaultValveOutput(valveTable) };
+  }
+  return base;
 }

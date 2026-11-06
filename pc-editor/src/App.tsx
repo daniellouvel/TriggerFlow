@@ -25,6 +25,11 @@ import { Palette } from "./components/Palette";
 import { PropertiesPanel } from "./components/PropertiesPanel";
 import { IoMonitorPanel } from "./components/IoMonitorPanel";
 import { InputTunerPanel } from "./components/InputTunerPanel";
+import { FlashTriggerPanel } from "./components/FlashTriggerPanel";
+import { ValvePanel } from "./components/ValvePanel";
+import { ValveLibraryPanel } from "./components/ValveLibraryPanel";
+import { loadValveLibrary, saveValveLibrary, type ValveProfile } from "./model/valveLibrary";
+import { assignValve, isValveTable, syncValveTable, type ValveTable } from "./model/valveTable";
 import { LogPanel, type LogEvent } from "./components/LogPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { FlashPanel } from "./components/FlashPanel";
@@ -36,6 +41,8 @@ import {
   loadLibrary,
   saveLibrary,
   withCalibration,
+  flashParamsFor,
+  type FlashAssignment,
   type FlashProfile,
   type FlashTable,
 } from "./model/flashLibrary";
@@ -44,12 +51,12 @@ import { blockColorHex } from "./model/blockColors";
 import { NEW_PROGRAM_FILE } from "./model/exampleProgram";
 import { validateGraph, MAX_PROGRAM_BLOCKS } from "./model/validate";
 import { findInsertPoint, insertBlockAt } from "./model/insertion";
-import { checkFirmwareImage, runFirmwareUpdate } from "./protocol/firmwareUpdate";
-import { ProgressRing } from "./components/ProgressRing";
-import { MenuBar, type MenuGroup } from "./components/MenuBar";
 import { AppDialogHost } from "./components/AppDialogHost";
-import { IconChip, IconFlash, IconInfo, IconNew, IconOpen, IconPlug, IconRedo, IconSave, IconSettings, IconTrash, IconUndo } from "./ui/icons";
+import { FirmwareOverlay } from "./components/FirmwareOverlay";
 import { askConfirm, showMessage } from "./ui/dialog";
+import { AppMenuBar, type AppMenuActions } from "./ui/appMenus";
+import { useFirmwareUpdate } from "./ui/useFirmwareUpdate";
+import { useEditorShortcuts } from "./ui/useEditorShortcuts";
 import { autoLayout } from "./model/autoLayout";
 import { useHiddenBlocks } from "./model/blockVisibility";
 import { SerialTransport, isWebSerialSupported } from "./protocol/serialTransport";
@@ -85,16 +92,24 @@ import { t } from "./i18n";
  * qui diffère forcément d'un appel à l'autre même pour un contenu
  * identique ; l'exclure est nécessaire, sinon la comparaison ne matche
  * jamais et le bouton reste rouge indéfiniment. */
-function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable): string {
-  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes);
+function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): string {
+  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes, valves);
   return JSON.stringify(rest);
+}
+
+/** Signature du CONTENU, pour le marquage « non enregistré » (2026-11-06).
+ * Les positions sont exclues : déplacer un bloc ou lancer Ranger ne change
+ * pas le programme, et ne doit pas faire clignoter le point orange. */
+function contentSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): string {
+  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes, valves);
+  return JSON.stringify({ ...rest, nodes: rest.nodes.map(({ position: _position, ...n }) => n) });
 }
 
 /** Le programme tel qu'il s'enregistre et s'envoie (2026-11-02) : celui du
  * canevas, plus la table des flashs, et pour chaque Délai calculé le
  * retard du flash qu'il compense ("flash_latency", ajouté par le firmware
  * à la correction saisie). */
-function buildProgram(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable): ProgramFile {
+function buildProgram(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): ProgramFile {
   const program = flowToProgram(name, nodes, edges);
   program.nodes = program.nodes.map((n) => {
     if (n.type !== "DELAY_CALC") return n;
@@ -103,6 +118,7 @@ function buildProgram(name: string, nodes: BlockNodeType[], edges: Edge[], flash
     return { ...n, params: { ...n.params, flash_latency: latency } };
   });
   if (Object.keys(flashes).length > 0) program.flashes = flashes;
+  if (Object.keys(valves).length > 0) program.valves = valves;
   return program;
 }
 
@@ -168,6 +184,21 @@ function Editor() {
    * programme (enregistrée avec lui), et corrections en direct du panneau
    * Prise de vue -- voir model/flashLibrary.ts et ShootingPanel.tsx. */
   const [flashOpen, setFlashOpen] = useState(false);
+  /* Électrovannes (2026-11-06) : bibliothèque de modèles, fenêtre Configuration. */
+  const [valveOpen, setValveOpen] = useState(false);
+  const [valveLibrary, setValveLibrary] = useState<ValveProfile[]>(() => loadValveLibrary());
+  useEffect(() => { saveValveLibrary(valveLibrary); }, [valveLibrary]);
+  /* Table des vannes du programme : sortie -> modèle (2026-11-06, model/valveTable.ts). */
+  const [valveTable, setValveTable] = useState<ValveTable>(() =>
+    isValveTable(initialProgram.valves) ? initialProgram.valves : {},
+  );
+  const valveTableRef = useRef(valveTable);
+  useEffect(() => { valveTableRef.current = valveTable; }, [valveTable]);
+  /* Modifier ou supprimer un modèle recale aussi la table du programme. */
+  const handleValveLibraryChange = useCallback((lib: ValveProfile[]) => {
+    setValveLibrary(lib);
+    setValveTable((table) => syncValveTable(table, lib));
+  }, []);
   const [flashLibrary, setFlashLibrary] = useState<FlashProfile[]>(() => loadLibrary());
   const [flashTable, setFlashTable] = useState<FlashTable>(() =>
     isFlashTable(initialProgram.flashes) ? initialProgram.flashes : {},
@@ -202,7 +233,7 @@ function Editor() {
   const edgesRef = useRef(edges);
   const flashTableRef = useRef(flashTable);
   const trimsRef = useRef(trims);
-  useEffect(() => { flashTableRef.current = flashTable; }, [flashTable]);
+  useEffect(() => { flashTableRef.current = flashTable; }, [flashTable, valveTable]);
   useEffect(() => { trimsRef.current = trims; }, [trims]);
   useEffect(() => { saveLibrary(flashLibrary); }, [flashLibrary]);
   /** Snapshot of `program.nodes` from the last successful UPLOAD_PROGRAM
@@ -317,23 +348,37 @@ function Editor() {
    * chaque frappe. */
   useEffect(() => {
     const id = setTimeout(() => {
-      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable));
+      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable, valveTable));
     }, 500);
     return () => clearTimeout(id);
-  }, [nodes, edges, programName, flashTable]);
+  }, [nodes, edges, programName, flashTable, valveTable]);
 
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
 
-  /* Modifications non enregistrées (2026-11-06) : passe à vrai à chaque
-   * modification, et revient à faux après un export ou un import. Sert au
-   * point orange dans le nom du programme et à l'avertissement de fermeture. */
-  const [dirty, setDirty] = useState(false);
+  /* Modifications non enregistrées (2026-11-06) : le contenu courant est
+   * comparé à la signature du dernier export ou import (ou du programme chargé
+   * au démarrage). Annuler jusqu'à l'état enregistré efface le point orange ;
+   * un déplacement de bloc ne le fait pas apparaître (contentSignature). Sert
+   * au point dans le nom du programme et à l'avertissement de fermeture. */
+  const [savedSignature, setSavedSignature] = useState<string>(() =>
+    contentSignature(
+      initialProgram.name,
+      initial.nodes,
+      initial.edges,
+      isFlashTable(initialProgram.flashes) ? initialProgram.flashes : {},
+      isValveTable(initialProgram.valves) ? initialProgram.valves : {},
+    ),
+  );
+  const currentSignature = useMemo(
+    () => contentSignature(programName, nodes, edges, flashTable, valveTable),
+    [programName, nodes, edges, flashTable, valveTable],
+  );
+  const dirty = savedSignature !== currentSignature;
 
   const commit = useCallback((apply: () => void) => {
     undoStack.current.push({ nodes: nodesRef.current, edges: edgesRef.current });
     redoStack.current = [];
-    setDirty(true);
     apply();
   }, []);
 
@@ -379,7 +424,7 @@ function Editor() {
           id,
           type: "block",
           position: { x: source.position.x + siblingCount * 190, y: source.position.y + 130 },
-          data: { blockType, params: defaultParamsFor(blockType) },
+          data: { blockType, params: defaultParamsFor(blockType, flashTableRef.current, valveTableRef.current) },
         };
         setNodes((ns) => [...ns, newNode]);
         setEdges((es) => addEdge({ source: sourceId, sourceHandle: port, target: id, targetHandle: "in" }, es));
@@ -478,7 +523,7 @@ function Editor() {
           id,
           type: "block",
           position: { x: position.x - NODE_FALLBACK_WIDTH / 2, y: position.y - NODE_FALLBACK_HEIGHT / 2 },
-          data: { blockType, params: defaultParamsFor(blockType) },
+          data: { blockType, params: defaultParamsFor(blockType, flashTableRef.current, valveTableRef.current) },
         };
         const ip = canInsertInline ? findInsertPoint(position, nodesRef.current, edgesRef.current) : null;
         const res = ip ? insertBlockAt(ip, [...nodesRef.current, newNode], edgesRef.current, id, insertOutPort) : null;
@@ -633,31 +678,6 @@ function Editor() {
    * Ctrl/Cmd+Y pour rétablir. Ignorés si le focus est dans un champ de
    * saisie (propriétés, recherche palette, nom du fichier...) -- sinon un
    * champ perdrait son propre annuler/effacer natif du navigateur. */
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
-
-      if (e.key === "Delete" || e.key === "Backspace") {
-        e.preventDefault();
-        deleteSelected();
-        return;
-      }
-      if (e.ctrlKey || e.metaKey) {
-        if (e.key === "z" && !e.shiftKey) {
-          e.preventDefault();
-          undo();
-        } else if (e.key === "y" || (e.key === "z" && e.shiftKey)) {
-          e.preventDefault();
-          redo();
-        }
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [deleteSelected, undo, redo]);
-
   const handleAutoLayout = useCallback(() => {
     commit(() => {
       setNodes((ns) => autoLayout(ns, edgesRef.current));
@@ -685,8 +705,14 @@ function Editor() {
         commit(() => {});
         activeEditRef.current = { nodeId, key };
       }
+      /* Changer le canal d'un Déclencheur flash reprend son réglage (flash,
+       * puissance) depuis la table du programme (2026-11-06). */
+      const isFlashTrigger = nodesRef.current.find((n) => n.id === nodeId)?.data.blockType === "FLASH_TRIGGER";
+      const fromTable = key === "channel" && isFlashTrigger ? flashParamsFor(String(value), flashTableRef.current) : {};
       setNodes((ns) =>
-        ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, params: { ...n.data.params, [key]: value } } } : n)),
+        ns.map((n) =>
+          n.id === nodeId ? { ...n, data: { ...n.data, params: { ...n.data.params, [key]: value, ...fromTable } } } : n,
+        ),
       );
     },
     [commit, setNodes],
@@ -720,8 +746,10 @@ function Editor() {
   };
 
   const handleExport = useCallback(async () => {
-    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current);
+    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
     const json = JSON.stringify(program, null, 2);
+    const markSaved = () =>
+      setSavedSignature(contentSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
     const pickers = window as unknown as FilePickers;
     if (pickers.showSaveFilePicker) {
       try {
@@ -729,7 +757,7 @@ function Editor() {
         const writable = await handle.createWritable();
         await writable.write(json);
         await writable.close();
-        setDirty(false);
+        markSaved();
       } catch (err) {
         // Annulé par l'utilisateur : rien à faire.
         if ((err as Error).name !== "AbortError") throw err;
@@ -743,51 +771,23 @@ function Editor() {
     a.download = `${programName}.tfprog`;
     a.click();
     URL.revokeObjectURL(url);
-    setDirty(false);
+    markSaved();
   }, [programName]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  /* Mise à jour firmware par USB (2026-11-06, docs/04 §4.8). */
   const firmwareInputRef = useRef<HTMLInputElement>(null);
-  const [firmwareProgress, setFirmwareProgress] = useState<number | null>(null);
 
-  const handleFirmwareFile = useCallback(async (file: File) => {
-    const transport = transportRef.current;
-    if (!transport?.connected) return;
-    const image = new Uint8Array(await file.arrayBuffer());
-    const problem = checkFirmwareImage(image);
-    if (problem) {
-      await showMessage(t("firmware.invalid", { problem }));
-      return;
-    }
-    if (!(await askConfirm(t("firmware.confirm", { name: file.name, size: image.length })))) return;
-    /* Arrêt forcé avant l'écriture : la carte refuse la mise à jour pendant
-     * une séquence (« sequence active »). */
-    const stop = await transport.sendFrame(stopFrame());
-    if (!stop.ok) {
-      await showMessage(t("firmware.failed", { error: String(stop.error ?? "ARRÊT refusé") }));
-      return;
-    }
-    setFirmwareProgress(0);
-    try {
-      await runFirmwareUpdate(
-        image,
-        (frame) => transport.sendFrame(frame),
-        (done, total) => setFirmwareProgress(Math.round((done * 100) / total)),
-      );
-      /* La carte redémarre : le port USB disparaît, l'ancienne liaison n'est
-       * plus valable. On la ferme proprement et on repart en déconnecté. */
-      await transport.disconnect();
+  /* Mise à jour firmware par USB (2026-11-06, docs/04 §4.8) : logique et
+   * superposition dans ui/useFirmwareUpdate.ts. */
+  const firmware = useFirmwareUpdate({
+    transportRef,
+    inputRef: firmwareInputRef,
+    connected: deviceState !== "disconnected",
+    onDisconnected: () => {
       setDeviceState("disconnected");
       setDeviceMessage(null);
-      await showMessage(t("firmware.done"));
-    } catch (err) {
-      await showMessage(t("firmware.failed", { error: err instanceof Error ? err.message : String(err) }));
-    } finally {
-      setFirmwareProgress(null);
-    }
-  }, []);
+    },
+  });
 
   const handleImport = useCallback(
     (file: File) => {
@@ -796,14 +796,18 @@ function Editor() {
         try {
           const program = JSON.parse(String(reader.result));
           const { nodes: n, edges: e } = programToFlow(program);
+          const name = program.name ?? "programme";
+          const flashes = isFlashTable(program.flashes) ? program.flashes : {};
+          const valves = isValveTable(program.valves) ? program.valves : {};
           commit(() => {
             setNodes(n);
             setEdges(e);
-            setProgramName(program.name ?? "programme");
+            setProgramName(name);
             setSelectedId(null);
           });
-          setFlashTable(isFlashTable(program.flashes) ? program.flashes : {});
-          setDirty(false);
+          setFlashTable(flashes);
+          setValveTable(valves);
+          setSavedSignature(contentSignature(name, n, e, flashes, valves));
         } catch {
           void showMessage(t("error.import_failed"));
         }
@@ -882,12 +886,12 @@ function Editor() {
     setDeviceState("busy");
     setDeviceMessage(null);
     try {
-      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current);
+      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
       const reply = await transport.sendFrame(uploadProgramFrame(program));
       if (reply.ok) {
         uploadedNodesRef.current = program.nodes;
         setTrims({});
-        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current));
+        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
         setCompileErrorNodeId(null);
       } else if (typeof reply.node_index === "number") {
         /* node_index is the compiled IR index -- the same order as
@@ -895,7 +899,7 @@ function Editor() {
          * relied on already by GET_LOG's node_exec mapping). */
         const badNodeId = program.nodes[reply.node_index]?.id;
         setCompileErrorNodeId(badNodeId !== undefined ? String(badNodeId) : null);
-        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current));
+        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
       }
       setDeviceMessage(reply.ok ? t("device.upload_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
     } catch (err) {
@@ -924,12 +928,14 @@ function Editor() {
         });
         uploadedNodesRef.current = program.nodes;
         const flashes = isFlashTable(program.flashes) ? program.flashes : {};
+        const valves = isValveTable(program.valves) ? program.valves : {};
         setFlashTable(flashes);
+        setValveTable(valves);
         setTrims({});
         /* Same shape as currentProgramJson will settle to once nodes/edges/
          * programName above actually commit, so the button reads "synced"
          * immediately rather than flashing red for one render. */
-        setSyncedProgramJson(programSignature(name, n, e, flashes));
+        setSyncedProgramJson(programSignature(name, n, e, flashes, valves));
         setDeviceMessage(t("device.download_ok"));
       } else {
         setDeviceMessage(t("error.send_failed", { message: String(reply.error ?? "?") }));
@@ -1014,7 +1020,8 @@ function Editor() {
       for (const [out, entry] of Object.entries(table)) {
         const prof = lib.find((p) => p.id === entry.profileId);
         const lat = prof ? latencyFor(prof, entry.power) : null;
-        if (prof && lat) next[out] = { ...entry, name: prof.name, latencyUs: lat.latencyUs, estimated: lat.estimated };
+        if (!prof) delete next[out]; /* flash supprimé de la bibliothèque (2026-11-06) */
+        else if (lat) next[out] = { ...entry, name: prof.name, latencyUs: lat.latencyUs, estimated: lat.estimated };
       }
       return next;
     });
@@ -1097,15 +1104,15 @@ function Editor() {
    * blocs) rend ça négligeable ; à revoir si ça devient un vrai graphe
    * énorme. */
   const currentProgramJson = useMemo(
-    () => programSignature(programName, nodes, edges, flashTable),
-    [programName, nodes, edges, flashTable],
+    () => programSignature(programName, nodes, edges, flashTable, valveTable),
+    [programName, nodes, edges, flashTable, valveTable],
   );
   const programDirty = syncedProgramJson === null || currentProgramJson !== syncedProgramJson;
   /* Taille du programme telle que le firmware la vérifiera à l'envoi
    * (octets et tokens, voir model/programSize.ts). */
   const programSize = useMemo(
-    () => measureProgram(buildProgram(programName, nodes, edges, flashTable)),
-    [programName, nodes, edges, flashTable],
+    () => measureProgram(buildProgram(programName, nodes, edges, flashTable, valveTable)),
+    [programName, nodes, edges, flashTable, valveTable],
   );
   const programSizeLevel = sizeLevel(programSize);
 
@@ -1203,100 +1210,49 @@ function Editor() {
     });
   };
 
-  const menus: MenuGroup[] = [
-    {
-      label: t("menu.file"),
-      items: [
-        { label: t("menu.new"), icon: <IconNew />, shortcut: "Ctrl+N", onSelect: () => void newProgram() },
-        { label: t("menu.open"), icon: <IconOpen />, shortcut: "Ctrl+O", onSelect: () => void openProgram() },
-        { label: t("menu.save"), icon: <IconSave />, shortcut: "Ctrl+S", onSelect: () => void handleExport() },
-      ],
-    },
-    {
-      label: t("menu.edit"),
-      items: [
-        { label: t("action.undo"), icon: <IconUndo />, shortcut: "Ctrl+Z", onSelect: undo },
-        { label: t("action.redo"), icon: <IconRedo />, shortcut: "Ctrl+Y", onSelect: redo },
-        { label: t("action.delete"), icon: <IconTrash />, shortcut: "Suppr", onSelect: deleteSelected, disabled: !selectedId, separatorBefore: true },
-      ],
-    },
-    {
-      label: t("menu.config"),
-      items: [
-        { label: t("action.settings"), icon: <IconSettings />, shortcut: "Ctrl+,", onSelect: () => setSettingsOpen(true) },
-        { label: t("action.flashes"), icon: <IconFlash />, onSelect: () => setFlashOpen(true) },
-        {
-          label: t("firmware.button"),
-          icon: <IconChip />,
-          onSelect: () => {
-            if (deviceState === "disconnected") {
-              void showMessage(t("firmware.need_connection"));
-              return;
-            }
-            firmwareInputRef.current?.click();
-          },
-          disabled: firmwareProgress !== null,
-          separatorBefore: true,
-        },
-        deviceState === "disconnected"
-          ? { label: t("action.connect"), icon: <IconPlug />, onSelect: () => void handleConnect(), separatorBefore: true }
-          : { label: t("action.disconnect"), icon: <IconPlug />, onSelect: () => void handleDisconnect(), separatorBefore: true },
-      ],
-    },
-    {
-      label: t("menu.help"),
-      items: [
-        {
-          label: t("menu.about"),
-          icon: <IconInfo />,
-          onSelect: () =>
-            void showMessage(
-              t("menu.about_text", {
-                app: __APP_VERSION__,
-                firmware: firmwareVersion ?? t("menu.not_connected"),
-                protocol: EXPECTED_PROTOCOL_VERSION,
-              }),
-            ),
-        },
-      ],
-    },
-  ];
-
-  /* Raccourcis de fichier et de réglages (2026-11-06). Ignorés dans un champ de saisie. */
-  const shortcutActions = useRef({ newProgram, openProgram, handleExport });
-  useEffect(() => {
-    shortcutActions.current = { newProgram, openProgram, handleExport };
-  });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      if (e.key === ",") {
-        e.preventDefault();
-        setSettingsOpen(true);
-        return;
-      }
-      const k = e.key.toLowerCase();
-      if (k === "n" && !e.shiftKey) {
-        e.preventDefault();
-        void shortcutActions.current.newProgram();
-      } else if (k === "o" && !e.shiftKey) {
-        e.preventDefault();
-        void shortcutActions.current.openProgram();
-      } else if (k === "s" && !e.shiftKey) {
-        e.preventDefault();
-        void shortcutActions.current.handleExport();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+  /* Bouton « Enregistrer » d'un Déclencheur flash : recopie le choix dans la table des flashs du programme (2026-11-06). */
+  const saveFlashOutput = useCallback((output: string, assignment: FlashAssignment | null) => {
+    setFlashTable((table) => {
+      const next = { ...table };
+      if (assignment) next[output] = assignment;
+      else delete next[output];
+      return next;
+    });
   }, []);
+
+  const menuActions: AppMenuActions = {
+    newProgram: () => void newProgram(),
+    openProgram: () => void openProgram(),
+    save: () => void handleExport(),
+    undo,
+    redo,
+    deleteSelected,
+    hasSelection: selectedId !== null,
+    openSettings: () => setSettingsOpen(true),
+    openFlashes: () => setFlashOpen(true),
+    openValves: () => setValveOpen(true),
+    connected: deviceState !== "disconnected",
+    firmwareBusy: firmware.progress !== null,
+    requestFirmwareUpdate: () => firmware.requestUpdate(),
+    connect: () => void handleConnect(),
+    disconnect: () => void handleDisconnect(),
+    firmwareVersion,
+    appVersion: __APP_VERSION__,
+  };
+
+  useEditorShortcuts({
+    deleteSelected,
+    undo,
+    redo,
+    newProgram: () => void newProgram(),
+    openProgram: () => void openProgram(),
+    save: () => void handleExport(),
+    openSettings: () => setSettingsOpen(true),
+  });
 
   return (
     <div className="app-shell">
-      <MenuBar menus={menus} />
+      <AppMenuBar {...menuActions} />
       <AppDialogHost />
       <div className="toolbar">
         <div className="brand">
@@ -1359,17 +1315,7 @@ function Editor() {
               {t("action.disconnect")}
             </button>
           )}
-          {firmwareProgress !== null && (
-            <div className="firmware-overlay" role="dialog" aria-modal="true" aria-label={t("firmware.button")}>
-              <div className="firmware-dialog">
-                <div className="firmware-ring-wrap">
-                  <ProgressRing percent={firmwareProgress} size={160} />
-                  <span className="firmware-ring-pct">{firmwareProgress} %</span>
-                </div>
-                <p>{t("firmware.wait")}</p>
-              </div>
-            </div>
-          )}
+          {firmware.progress !== null && <FirmwareOverlay percent={firmware.progress} />}
           <input
             ref={firmwareInputRef}
             type="file"
@@ -1378,7 +1324,7 @@ function Editor() {
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
-              if (f) void handleFirmwareFile(f);
+              if (f) void firmware.handleFile(f);
             }}
           />
           <span
@@ -1521,6 +1467,44 @@ function Editor() {
               onChange={onParamChange}
             />
           )}
+          {selectedNode?.data.blockType === "VALVE" && (
+            <ValvePanel
+              key={selectedNode.id}
+              node={selectedNode}
+              library={valveLibrary}
+              table={valveTable}
+              draft={String(selectedNode.data.params.valveDraft ?? "")}
+              onDraftChange={(value) => onParamChange(selectedNode.id, "valveDraft", value)}
+              onAssign={(output, profile) => {
+                setValveTable((table) => assignValve(table, output, profile));
+                /* Le modèle a quitté sa sortie : les autres blocs qui le proposaient en choix en cours reprennent
+                 * l'état de leur sortie. */
+                if (profile) {
+                  setNodes((ns) =>
+                    ns.map((n) =>
+                      n.data.blockType === "VALVE" &&
+                      n.data.params.channel !== output &&
+                      String(n.data.params.valveDraft ?? "").endsWith(`|${profile.id}`)
+                        ? { ...n, data: { ...n.data, params: { ...n.data.params, valveDraft: "" } } }
+                        : n,
+                    ),
+                  );
+                }
+              }}
+              onSetOpenMs={(output, openMs) =>
+                setValveTable((table) => (table[output] ? { ...table, [output]: { ...table[output], openMs } } : table))
+              }
+            />
+          )}
+          {selectedNode?.data.blockType === "FLASH_TRIGGER" && (
+            <FlashTriggerPanel
+              key={selectedNode.id}
+              node={selectedNode}
+              library={flashLibrary}
+              onChange={onParamChange}
+              onSave={saveFlashOutput}
+            />
+          )}
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
           <ShootingPanel
             nodes={nodes}
@@ -1574,6 +1558,15 @@ function Editor() {
         />
       )}
 
+      {valveOpen && (
+        <ValveLibraryPanel
+          library={valveLibrary}
+          onLibraryChange={handleValveLibraryChange}
+          table={valveTable}
+          onTableChange={setValveTable}
+          onClose={() => setValveOpen(false)}
+        />
+      )}
       {flashOpen && (
         <FlashPanel
           library={flashLibrary}

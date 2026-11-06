@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import { t } from "../i18n";
 import { flashTestFrame } from "../protocol/commands";
+import { askConfirm } from "../ui/dialog";
 import {
   FLASH_OUTPUTS,
   STANDARD_POWERS,
   latencyFor,
+  powerFraction,
   summarizeShots,
   withCalibration,
   type FlashAssignment,
@@ -54,6 +56,7 @@ export function FlashPanel({ library, onLibraryChange, table, onTableChange, idl
   const [shotCount, setShotCount] = useState(5);
   const [intervalS, setIntervalS] = useState(3);
   const [shots, setShots] = useState<number[]>([]);
+  const [manualUs, setManualUs] = useState(300);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancelRef = useRef(false);
@@ -108,10 +111,20 @@ export function FlashPanel({ library, onLibraryChange, table, onTableChange, idl
     setRunning(false);
   };
 
+  /* Suppression d'un flash de la bibliothèque (2026-11-06). Les sorties du
+   * programme qui l'utilisaient perdent leur retard : App.handleLibraryChange
+   * retire leur entrée de la table. */
+  const deleteProfile = async (p: FlashProfile) => {
+    if (!(await askConfirm(t("flash.delete_confirm", { name: p.name })))) return;
+    onLibraryChange(library.filter((x) => x.id !== p.id));
+    if (profileId === p.id) setProfileId(library.find((x) => x.id !== p.id)?.id ?? NEW_PROFILE);
+  };
+
+  const nameForSave = () => (profileId === NEW_PROFILE ? newName.trim() || t("flash.unnamed") : profile?.name ?? "");
+
   const saveCalibration = () => {
     if (shots.length === 0) return;
-    const name = profileId === NEW_PROFILE ? newName.trim() || t("flash.unnamed") : profile?.name ?? "";
-    const { lib, profileId: id } = withCalibration(library, profileId === NEW_PROFILE ? null : profileId, name, {
+    const { lib, profileId: id } = withCalibration(library, profileId === NEW_PROFILE ? null : profileId, nameForSave(), {
       power,
       ...summarizeShots(shots),
       shots: shots.length,
@@ -120,6 +133,24 @@ export function FlashPanel({ library, onLibraryChange, table, onTableChange, idl
     onLibraryChange(lib);
     setProfileId(id);
     setShots([]);
+  };
+
+  /* Retard saisi à la main (2026-11-06) : même bibliothèque, même puissance que
+   * la série ci-dessus, mais aucun éclair mesuré. */
+  const manualValid = Number.isInteger(manualUs) && manualUs >= 0 && powerFraction(power) !== null;
+  const saveManual = () => {
+    if (!manualValid) return;
+    const { lib, profileId: id } = withCalibration(library, profileId === NEW_PROFILE ? null : profileId, nameForSave(), {
+      power,
+      latencyUs: manualUs,
+      minUs: manualUs,
+      maxUs: manualUs,
+      shots: 0,
+      date: new Date().toISOString(),
+      manual: true,
+    });
+    onLibraryChange(lib);
+    setProfileId(id);
   };
 
   const exportLibrary = () => {
@@ -305,14 +336,39 @@ export function FlashPanel({ library, onLibraryChange, table, onTableChange, idl
             </p>
           )}
 
+          <h3>{t("flash.manual_title")}</h3>
+          <p className="empty-hint">{t("flash.manual_hint")}</p>
+          <div className="tuner-actions">
+            <label>
+              {t("flash.manual_latency")}
+              <input
+                className="num-input mono"
+                type="number"
+                min={0}
+                step={1}
+                value={manualUs}
+                onChange={(e) => setManualUs(Number(e.target.value))}
+              />
+            </label>
+            <button className="tool-btn" disabled={!manualValid} onClick={saveManual}>
+              {t("flash.manual_save")}
+            </button>
+          </div>
+          {!manualValid && <p className="empty-hint">{t("flash.manual_invalid")}</p>}
+
           <h3>{t("flash.library_title")}</h3>
           {library.length === 0 && <p className="empty-hint">{t("flash.library_empty")}</p>}
           {library.map((p) => (
             <div className="flash-lib-row" key={p.id}>
               <span className="flash-lib-name">{p.name}</span>
               <span className="mono faint">
-                {p.calibrations.map((c) => `${c.power} ${c.latencyUs} µs`).join(" · ")}
+                {p.calibrations
+                  .map((c) => `${c.power} ${c.latencyUs} µs${c.manual ? ` (${t("flash.manual_mark")})` : ""}`)
+                  .join(" · ")}
               </span>
+              <button className="tool-btn" disabled={running} onClick={() => void deleteProfile(p)}>
+                {t("flash.delete")}
+              </button>
             </div>
           ))}
           {error && <p className="io-error">{error}</p>}

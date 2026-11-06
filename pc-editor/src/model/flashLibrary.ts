@@ -20,6 +20,9 @@ export interface FlashCalibration {
   maxUs: number;
   shots: number;
   date: string; // ISO
+  /** Retard saisi à la main, sans série d'éclairs (2026-11-06). Absent pour
+   * un étalonnage mesuré. */
+  manual?: boolean;
 }
 
 export interface FlashProfile {
@@ -124,4 +127,33 @@ export function summarizeShots(shots: number[]): { latencyUs: number; minUs: num
 
 export function isFlashTable(value: unknown): value is FlashTable {
   return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Valeur « sans configuration » d'un bloc Déclencheur flash : aucun flash de
+ * la bibliothèque, donc aucun retard connu (2026-11-06). */
+export const NO_FLASH = "none";
+
+/** Affectation d'une sortie à partir d'un flash de la bibliothèque et d'une
+ * puissance (2026-11-06). null si le flash est inconnu, ou si la puissance
+ * n'est pas lisible ou n'a pas d'étalonnage utilisable. */
+export function assignmentFor(lib: FlashProfile[], profileId: string, power: string): FlashAssignment | null {
+  const prof = lib.find((p) => p.id === profileId);
+  if (!prof) return null;
+  const lat = latencyFor(prof, power);
+  if (!lat) return null;
+  return { profileId: prof.id, name: prof.name, power, latencyUs: lat.latencyUs, estimated: lat.estimated };
+}
+
+/** Paramètres d'un Déclencheur flash repris de la table du programme pour une
+ * sortie (2026-11-06). Sans entrée pour cette sortie : « sans configuration ». */
+export function flashParamsFor(output: string, table: FlashTable): { flashProfile: string; flashPower: string } {
+  const entry = table[output];
+  if (!entry) return { flashProfile: NO_FLASH, flashPower: "1/16" };
+  return { flashProfile: entry.profileId, flashPower: entry.power };
+}
+
+/** Canal par défaut d'un nouveau Déclencheur flash : la première sortie qui a
+ * déjà une entrée dans la table du programme, sinon Flash 1. */
+export function defaultFlashOutput(table: FlashTable): string {
+  return FLASH_OUTPUTS.find((o) => table[o]) ?? FLASH_OUTPUTS[0];
 }

@@ -4,6 +4,7 @@
  * synchroniser (docs/06-moteur-de-blocs.md §6.1).
  */
 
+import type { ValveTable } from "./valveTable";
 import type { FlashTable } from "./flashLibrary";
 
 export const PROGRAM_FORMAT_VERSION = 1;
@@ -47,6 +48,8 @@ export interface ProgramFile {
    * puissance, sur chaque sortie flash, avec une copie de son retard --
    * voir model/flashLibrary.ts. Ignoré par le firmware. */
   flashes?: FlashTable;
+  /** Électrovannes du programme (2026-11-06) : modèle par sortie, voir model/valveTable.ts. Ignoré par le firmware. */
+  valves?: ValveTable;
 }
 
 export function createEmptyProgram(name: string): ProgramFile {
