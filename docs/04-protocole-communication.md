@@ -79,3 +79,22 @@ Chaque commande de contrôle reçoit un ACK/NACK explicite avec code d'erreur �
 ## 4.5 Versionnement et négociation
 
 `GET_INFO` renvoie `protocol_version` (entier). Le GUI **doit** vérifier la compatibilité avant tout `UPLOAD_PROGRAM` et refuser/avertir en cas d'incompatibilité majeure, plutôt que d'envoyer un programme dans un format que le firmware ne comprend pas. Voir stratégie de compatibilité du format de programme lui-même en [05](05-format-programme.md) §5.5.
+
+## 4.8 Mise à jour du firmware par USB (2026-11-06)
+
+Une image firmware est envoyée en morceaux sur le même port USB CDC que le programme. Elle est écrite dans l'autre partition applicative (`ota_0` / `ota_1`, voir `firmware/hal/esp32s3/example_app/partitions.csv`) ; la carte ne redémarre dessus qu'à la fin, et revient à l'ancienne image si la nouvelle ne se confirme pas au démarrage.
+
+| Commande | Champs | Réponse |
+|---|---|---|
+| `UPDATE_BEGIN` | `size` (octets), `crc32` (CRC-32 IEEE de l'image entière) | `{"ok":true}` ou erreur |
+| `UPDATE_CHUNK` | `offset` (doit valoir exactement le total déjà reçu), `data` (base64 standard, ≤ 1368 caractères, soit ≤ 1024 octets bruts) | `{"ok":true}` ou erreur |
+| `UPDATE_END` | — | `{"ok":true,"restart":true}` ; la carte redémarre environ 1,5 s après |
+
+- `UPDATE_BEGIN` est refusé pendant une séquence (`sequence active`) ; à l'accepter, toutes les sorties passent en état sûr (STOP) avant l'écriture.
+- Une erreur (morceau hors d'ordre, CRC faux, image incomplète) laisse l'ancienne image en place. Un nouvel `UPDATE_BEGIN` repart de zéro.
+- Une carte sans stockage de mise à jour répond `update not supported`.
+- Après redémarrage, la nouvelle image doit appeler la confirmation de démarrage (`esp_ota_mark_app_valid_cancel_rollback`, fait dans `fw_update_init`). Sans elle, le bootloader revient à l'ancienne image au redémarrage suivant.
+
+Le CRC-32 est le CRC-32 IEEE (zlib, polynôme 0xEDB88320) : `binascii.crc32` en Python donne la même valeur. Logique portable : `protocol/src/tf_update.c` (tests : `firmware/tests/test_update.c`). Liaison au matériel : `hal/esp32s3/fw_update.c`.
+
+La première installation de ce mécanisme se fait par le port UART (la table de partitions change). Les mises à jour suivantes passent par le port USB.
