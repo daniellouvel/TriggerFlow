@@ -54,6 +54,9 @@ Flash et moniteur : voir les pièges ci-dessous. Ne pas flasher sans la présenc
 - **Verrou** : mutex statique à héritage de priorité autour de chaque accès scheduler/graphe. Le verrou n'est jamais tenu pendant l'écriture USB.
 - **Réarmement GPTimer** : après chaque commande, réarmer. Si l'échéance est déjà passée, réavancer le scheduler en boucle. Sinon l'alarme attend le débordement du compteur (~71 min) et le programme semble bloqué.
 - `gptimer_register_event_callbacks()` : une seule fois par timer, avant `gptimer_enable()`.
+- **Démarrage USB** : un programme envoyé en direct (UPLOAD → START) doit réarmer l'alarme après chaque commande. `usb_transport_hooks_t.after_dispatch` fait ce réarmement ; `usb_transport.c` reste indépendant du scheduler et de la HAL. Sans ce réarmement, le premier DELAY n'a aucune alarme matérielle et le programme reste `RUNNING`.
+- **Entrées GPIO** : `hal_esp32s3_register_input_callback(channel, falling, cb, ctx)` câble l'interruption au front demandé (`GPIO_INTR_POSEDGE`/`NEGEDGE`, filtrage matériel). `main.c` l'appelle pour chaque `Graph.channel_is_input` après `UPLOAD_PROGRAM`. `scheduler_on_input_event()` n'a aucune notion de front.
+- **TinyUSB** : composant `espressif/esp_tinyusb`, `CONFIG_TINYUSB_CDC_ENABLED=y`. Flush TX avec timeout 0 uniquement : un timeout non nul dans le callback CDC bloque. Tampon TX 4096 (`CONFIG_TINYUSB_CDC_TX_BUFSIZE`) pour qu'une réponse tienne en un appel.
 
 ## Règles de sécurité sorties
 
@@ -63,7 +66,17 @@ Flash et moniteur : voir les pièges ci-dessous. Ne pas flasher sans la présenc
 - **Servo** : son alimentation 6 V est pilotée par `SERVO_OFF` (MCP23017 GPA6). Elle suit le PWM : coupée quand le servo est arrêté.
 - **Perte du +5 V** : le programme s'arrête. Les vannes, flashs et servo ont perdu leur alimentation.
 - Aucun GPIO ne pilote une charge directement (règle racine : GPIO → driver/opto → étage de puissance).
+- Impulsion > ~65 ms : train de symboles RMT (un symbole porte 15 bits par niveau). Plafond 10 s (`TF_ESP32S3_PULSE_MAX_TICKS`, choix produit, pas une limite matérielle) ; au-delà, clamp et log d'avertissement.
+- **PAUSE/RESUME** : le temps restant est préservé (décalage des `wait_until_tick`). Une entrée reçue pendant la pause est perdue, pas mise en file.
 - Une nouvelle sortie sans état sûr défini ne doit pas être ajoutée.
+
+## Journal GET_LOG
+
+- JSON via `GET_LOG`, pas de trame binaire. Vidage réel : un second appel revient vide.
+- Kinds matériels (`start`, `output`, `pulse`, `input`) : seulement pour les blocs qui touchent la HAL.
+- Kind `node_exec` (`{"kind":"node_exec","node_index":N}`) : pour tout bloc exécuté, DELAY/IF/LOOP compris. Sert seulement au voyant « exécuté » de l'éditeur.
+- L'éditeur relie `node_index` au snapshot `uploadedNodesRef` (dernier `UPLOAD_PROGRAM`/`DOWNLOAD_PROGRAM`), jamais au canevas courant. Ne jamais relier par nom de canal partagé : deux blocs ON/OFF sur le même canal s'allumeraient ensemble.
+- `node_exec` est filtré hors du panneau Journal (`LogPanel.tsx`).
 
 ## État honnête
 
@@ -84,3 +97,4 @@ Vérifié le 06/11/2026, commit `9825e70`. Écrire ces états tels quels. Ne pas
 4. Une correction de bug ISR, de pile ou de driver ESP-IDF n'est pas vérifiable par la suite hôte. Le dire explicitement.
 5. Ne pas flasher ni ouvrir le port USB natif sans que l'utilisateur soit présent.
 6. Toute nouvelle sortie : définir son état sûr et son mode d'arrêt avant de la câbler.
+7. `Graph` construit à la main (fixtures de test) : `memset` à zéro avant usage s'il atteint `scheduler_stop_all()`. Sinon les tableaux d'état sûr contiennent de la mémoire pile. `tf_program_compiler.c` n'a pas ce problème.
