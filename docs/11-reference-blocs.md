@@ -85,14 +85,14 @@ Le délai compte depuis le front d'arrivée lui-même (son horodatage dans l'int
 
 | Bloc | Ce qu'il fait |
 |---|---|
-| **Cellule photoélectrique** (`PHOTOGATE`) | Attend un événement sur le canal (front matériel/ISR), puis continue. Produit une valeur ("événement survenu", voir §11.3) depuis le 2026-09-21. |
+| ~~**Cellule photoélectrique** (`PHOTOGATE`)~~ | Retiré du firmware le 2026-11-06 : remplacé par INPUT (type Photogate), même exécuteur, même broches. Un ancien programme qui le nomme est rejeté (`TF_COMPILE_UNKNOWN_BLOCK_TYPE`). |
 | **Entrée numérique** (`DIGITAL_INPUT`) | **Même exécuteur.** |
 | **Front d'entrée** (`INPUT_EDGE`) | **Même exécuteur.** |
 | **Déclencheur externe** (`TRIGGER`) | **Même exécuteur.** |
 | **Capteur piézo** (`PIEZO`) | **Même exécuteur.** |
 | **Entrée** (`INPUT`) | **Même exécuteur**, `ins: 1` comme ses cinq prédécesseurs (voir l'historique ci-dessous). |
 
-Ces six blocs sont **strictement identiques** en comportement : ils attendent un événement sur leur canal puis continuent. Ce qui les distingue dans la palette, c'est uniquement le nom, le canal par défaut et l'icône -- utile pour rendre un graphe lisible ("un signal de PHOTOGATE 1" plutôt qu'un vague "Entrée numérique"), mais ça n'affecte rien côté firmware. (Un septième nom, Attente/`WAIT`, existait ici jusqu'au 2026-09-17 -- retiré, voir §11.3, ce n'était pas un simple huitième alias mais un bloc cassé : il n'avait aucun champ canal côté éditeur alors que le firmware en attendait un.)
+Ces blocs (cinq depuis le 2026-11-06, PHOTOGATE retiré) sont **strictement identiques** en comportement : ils attendent un événement sur leur canal puis continuent. Ce qui les distingue dans la palette, c'est uniquement le nom, le canal par défaut et l'icône -- utile pour rendre un graphe lisible ("un signal de Cellule 1" plutôt qu'un vague "Entrée numérique"), mais ça n'affecte rien côté firmware. (Un septième nom, Attente/`WAIT`, existait ici jusqu'au 2026-09-17 -- retiré, voir §11.3, ce n'était pas un simple huitième alias mais un bloc cassé : il n'avait aucun champ canal côté éditeur alors que le firmware en attendait un.)
 
 Tous acceptent plusieurs connexions entrantes (`joinCapable`, généralisé le 2026-09-17 -- voir §11.1) -- une jonction où **toutes** les branches convergentes doivent arriver avant de continuer (barrière, [08-synchronisation.md](08-synchronisation.md) §8.3).
 
