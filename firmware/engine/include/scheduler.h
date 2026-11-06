@@ -64,6 +64,7 @@ typedef struct NodeIR {
     uint32_t duration_ticks;               /* TIME-category blocks */
     uint16_t channel;                      /* IO / OUTPUT / SPECIALIZED blocks; VARIABLE's capture source */
     uint8_t  out_state;                    /* OUTPUT-category: level to write */
+    bool     out_pulse_wait;               /* pulseWait "on": hold the graph for duration_ticks after firing (out_pulse only) */
     bool     out_pulse;                     /* VALVE/DIGITAL_OUTPUT: state=="pulse" -- fire via hal_pulse_output(duration_ticks) instead of holding out_state as a level */
     uint8_t  compare_op;                   /* COMPARE: 0..5 for ==,!=,<,>,<=,>= */
     int32_t  compare_value;                /* COMPARE: threshold to compare the reading against */

@@ -148,7 +148,6 @@ static exec_result_t exec_delay_calc(Scheduler *s, ExecContext *ctx, const NodeI
  * every other produces_value block (whatever this node last commanded,
  * not a live pin read-back). */
 static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)ctx;
     /* Impulsion mode (2026-09-18, state=="pulse"): fires once via the
      * exact same autonomous-peripheral mechanism as exec_pulse_output
      * below, instead of holding a level -- no new HAL primitive, no new
@@ -163,6 +162,12 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
     if (node->out_pulse) {
         hal_pulse_output(node->channel, node->duration_ticks);
         tf_log_push(TF_LOG_PULSE, hal_now_ticks(), node->channel, node->duration_ticks);
+        if (node->out_pulse_wait) {
+            /* pulseWait "on": the graph waits for the impulsion to end, like
+             * a DELAY of the same length (same ref_tick rule as exec_delay). */
+            ctx->wait_until_tick = ctx->ref_tick + node->duration_ticks;
+            return EXEC_WAIT_TIMER;
+        }
         return EXEC_CONTINUE;
     }
     hal_digital_write(node->channel, node->out_state != 0);

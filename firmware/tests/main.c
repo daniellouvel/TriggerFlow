@@ -18,6 +18,7 @@ void test_variable(TestResult *r);
 void test_merge_join(TestResult *r);
 void test_valve_pulse(TestResult *r);
 void test_wait_fanout(TestResult *r);
+void test_pulse_wait(TestResult *r);
 void test_logic_shortcircuit(TestResult *r);
 void test_logic_shortcircuit_cancels_unfired_input(TestResult *r);
 void test_timing_reference(TestResult *r);
@@ -44,6 +45,7 @@ int main(void) {
     test_merge_join(&r);
     test_valve_pulse(&r);
     test_wait_fanout(&r);
+    test_pulse_wait(&r);
     test_logic_shortcircuit(&r);
     test_logic_shortcircuit_cancels_unfired_input(&r);
     test_timing_reference(&r);

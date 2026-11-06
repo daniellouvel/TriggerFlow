@@ -299,6 +299,18 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 node.out_pulse = true;
             }
 
+            /* pulseWait (2026-11-06): "on" makes a pulse-mode output hold the
+             * graph until its impulsion ends (exec_digital_output). Absent or
+             * "off" keeps the old fire-and-continue behavior. */
+            if (node.out_pulse) {
+                int pw_idx = tf_json_object_get(js, toks, params_idx, "pulseWait");
+                if (pw_idx >= 0) {
+                    char pw_buf[8];
+                    tf_json_string(js, &toks[pw_idx], pw_buf, sizeof(pw_buf));
+                    node.out_pulse_wait = (strcmp(pw_buf, "on") == 0);
+                }
+            }
+
             /* STOP/RESET safe state (decided 2026-09-16, docs/04 §4.4):
              * only meaningful for level-holding outputs -- a momentary
              * pulse (FLASH_TRIGGER etc., and now a VALVE-family node in
