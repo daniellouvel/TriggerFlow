@@ -444,7 +444,6 @@ static const BlockDescriptor REGISTRY[] = {
 
     /* produces_value (2026-09-21): "event happened", same mechanism as
      * DELAY above via scheduler_on_input_event(). */
-    { "PHOTOGATE",       exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
     { "DIGITAL_INPUT",   exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
     { "INPUT_EDGE",      exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
     { "TRIGGER",         exec_wait_input,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },

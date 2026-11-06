@@ -60,7 +60,7 @@ static const char *TEST_JSON =
     "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
     "{\"id\":3,\"type\":\"DELAY\",\"params\":{\"duration\":5,\"unit\":\"ms\"}},"
     "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"off\"}},"
-    "{\"id\":5,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\",\"edge\":\"falling\"}},"
+    "{\"id\":5,\"type\":\"INPUT\",\"params\":{\"channel\":\"PHOTOGATE 1\",\"edge\":\"falling\"}},"
     "{\"id\":6,\"type\":\"END\",\"params\":{}}"
     "],\"connections\":["
     "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"

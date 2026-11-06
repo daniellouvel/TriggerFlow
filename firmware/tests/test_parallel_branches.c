@@ -47,7 +47,7 @@ static void build_graph(Graph *g) {
     nodes[6] = (NodeIR){ .descriptor = block_registry_find("VALVE"),
                           .channel = CH_VALVE2, .out_state = 0,
                           .out_edges = {7}, .out_edge_count = 1 };
-    nodes[7] = (NodeIR){ .descriptor = block_registry_find("PHOTOGATE"),
+    nodes[7] = (NodeIR){ .descriptor = block_registry_find("INPUT"),
                           .channel = CH_PHOTOGATE, .in_edge_count = 2,
                           .out_edges = {8}, .out_edge_count = 1 };
     nodes[8] = (NodeIR){ .descriptor = block_registry_find("DELAY"),

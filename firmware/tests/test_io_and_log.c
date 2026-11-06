@@ -26,7 +26,7 @@ static const char *PROGRAM_JSON =
     "{\"version\":1,\"nodes\":["
     "{\"id\":1,\"type\":\"START\",\"params\":{}},"
     "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
-    "{\"id\":3,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
+    "{\"id\":3,\"type\":\"INPUT\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
     "{\"id\":4,\"type\":\"VARIABLE\",\"params\":{\"mode\":\"capture_analog\",\"channel\":\"AIN 1\"}},"
     "{\"id\":5,\"type\":\"COMPARE\",\"params\":{\"operator\":\"gt\",\"threshold\":100}},"
     "{\"id\":6,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"off\"}},"

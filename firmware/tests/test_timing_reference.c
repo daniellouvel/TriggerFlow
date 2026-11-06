@@ -42,7 +42,7 @@ static void build_gate(Graph *g) {
     memset(g, 0, sizeof(*g));
     memset(nodes, 0, sizeof(nodes));
     nodes[0] = (NodeIR){ .descriptor = block_registry_find("START"), .out_edges = {1}, .out_edge_count = 1 };
-    nodes[1] = (NodeIR){ .descriptor = block_registry_find("PHOTOGATE"), .channel = CH_GATE, .out_edges = {2}, .out_edge_count = 1 };
+    nodes[1] = (NodeIR){ .descriptor = block_registry_find("INPUT"), .channel = CH_GATE, .out_edges = {2}, .out_edge_count = 1 };
     nodes[2] = (NodeIR){ .descriptor = block_registry_find("DELAY"), .duration_ticks = 500, .out_edges = {3}, .out_edge_count = 1 };
     nodes[3] = (NodeIR){ .descriptor = block_registry_find("FLASH_TRIGGER"), .channel = CH_FLASH, .duration_ticks = 100,
                          .out_pulse = true, .out_edge_count = 0 };

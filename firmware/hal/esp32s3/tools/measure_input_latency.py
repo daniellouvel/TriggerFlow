@@ -53,7 +53,7 @@ PROGRAM = {
         # interns "OUT" first -> index 0 -> GPIO4 (the stimulus)
         {"id": 3, "type": "DIGITAL_OUTPUT", "params": {"channel": "OUT", "state": "on"}},
         # interns "IN" second -> index 1 -> GPIO5 (the jumper's far end)
-        {"id": 4, "type": "PHOTOGATE", "params": {"channel": "IN", "edge": "rising"}},
+        {"id": 4, "type": "INPUT", "params": {"channel": "IN", "edge": "rising"}},
         {"id": 5, "type": "END", "params": {}},
         {"id": 6, "type": "END", "params": {}},
     ],

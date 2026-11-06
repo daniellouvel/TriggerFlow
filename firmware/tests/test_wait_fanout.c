@@ -71,7 +71,7 @@ void test_wait_fanout(TestResult *r) {
     static const char *INPUT_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-        "{\"id\":2,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"IN 1\"}},"
+        "{\"id\":2,\"type\":\"INPUT\",\"params\":{\"channel\":\"IN 1\"}},"
         "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT A\",\"state\":\"pulse\",\"duration\":100,\"unit\":\"ms\"}},"
         "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT B\",\"state\":\"pulse\",\"duration\":50,\"unit\":\"ms\"}}"
         "],\"connections\":["

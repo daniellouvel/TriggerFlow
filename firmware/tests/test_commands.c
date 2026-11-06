@@ -23,7 +23,7 @@ static const char *UPLOAD_LINEAR =
     "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
     "{\"id\":3,\"type\":\"DELAY\",\"params\":{\"duration\":15,\"unit\":\"ms\"}},"
     "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"off\"}},"
-    "{\"id\":5,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
+    "{\"id\":5,\"type\":\"INPUT\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
     "{\"id\":6,\"type\":\"DELAY\",\"params\":{\"duration\":8.25,\"unit\":\"ms\"}},"
     "{\"id\":7,\"type\":\"FLASH_TRIGGER\",\"params\":{\"channel\":\"OUT 5\",\"duration\":100,\"unit\":\"us\"}}"
     "],"

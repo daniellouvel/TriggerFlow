@@ -108,7 +108,7 @@ void test_pause_resume(TestResult *r) {
         static const char *WAIT_JSON =
             "{\"version\":1,\"nodes\":["
             "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-            "{\"id\":2,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
+            "{\"id\":2,\"type\":\"INPUT\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
             "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}}"
             "],\"connections\":["
             "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"

@@ -330,7 +330,7 @@ def test_get_inputs_and_manual_set_output(ser):
         "version": 1, "name": "t_io",
         "nodes": [
             {"id": 1, "type": "START", "params": {}},
-            {"id": 2, "type": "PHOTOGATE", "params": {"channel": "PHOTOGATE 1"}},
+            {"id": 2, "type": "INPUT", "params": {"channel": "PHOTOGATE 1"}},
             {"id": 3, "type": "END", "params": {}},
         ],
         "connections": [

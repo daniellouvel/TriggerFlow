@@ -36,7 +36,7 @@ static void build_graph(Graph *g) {
     nodes[3] = (NodeIR){ .descriptor = block_registry_find("VALVE"),
                           .channel = CH_VALVE1, .out_state = 0,
                           .out_edges = {4}, .out_edge_count = 1 };
-    nodes[4] = (NodeIR){ .descriptor = block_registry_find("PHOTOGATE"),
+    nodes[4] = (NodeIR){ .descriptor = block_registry_find("INPUT"),
                           .channel = CH_PHOTOGATE,
                           .out_edges = {5}, .out_edge_count = 1 };
     nodes[5] = (NodeIR){ .descriptor = block_registry_find("DELAY"),

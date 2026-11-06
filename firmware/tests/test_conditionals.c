@@ -352,7 +352,7 @@ void test_conditionals(TestResult *r) {
     static const char *PHOTOGATE_VALUE_JSON =
         "{\"version\":1,\"nodes\":["
         "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-        "{\"id\":2,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
+        "{\"id\":2,\"type\":\"INPUT\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
         "{\"id\":3,\"type\":\"LOGIC\",\"params\":{\"formula\":\"a\"}},"
         "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
         "{\"id\":5,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 2\",\"state\":\"on\"}}"

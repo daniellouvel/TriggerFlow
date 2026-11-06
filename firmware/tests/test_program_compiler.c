@@ -19,7 +19,7 @@ static const char *LINEAR_JSON =
     "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"on\"}},"
     "{\"id\":3,\"type\":\"DELAY\",\"params\":{\"duration\":15,\"unit\":\"ms\"}},"
     "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"OUT 1\",\"state\":\"off\"}},"
-    "{\"id\":5,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
+    "{\"id\":5,\"type\":\"INPUT\",\"params\":{\"channel\":\"PHOTOGATE 1\"}},"
     "{\"id\":6,\"type\":\"DELAY\",\"params\":{\"duration\":8.25,\"unit\":\"ms\"}},"
     "{\"id\":7,\"type\":\"FLASH_TRIGGER\",\"params\":{\"channel\":\"OUT 5\",\"duration\":100,\"unit\":\"us\"}}"
     "],"
@@ -83,6 +83,16 @@ void test_program_compiler(TestResult *r) {
         tf_compile_result_t res = tf_compile_program(unknown_type, strlen(unknown_type), nodes, 16, &g, &start);
         TF_CHECK(r, res.status == TF_COMPILE_UNKNOWN_BLOCK_TYPE);
         TF_CHECK(r, res.node_index == 0);
+    }
+
+    {
+        /* PHOTOGATE was removed on 2026-11-06: INPUT (same executor, same
+         * channel pool in the editor) replaces it. An old program still
+         * naming it is rejected, like the other retired types. */
+        const char *retired =
+            "{\"version\":1,\"nodes\":[{\"id\":1,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"IN 1\"}}],\"connections\":[]}";
+        tf_compile_result_t res = tf_compile_program(retired, strlen(retired), nodes, 16, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_UNKNOWN_BLOCK_TYPE);
     }
 
     {
@@ -280,7 +290,7 @@ void test_program_compiler(TestResult *r) {
             "{\"version\":1,"
             "\"nodes\":["
             "{\"id\":1,\"type\":\"START\",\"params\":{}},"
-            "{\"id\":2,\"type\":\"PHOTOGATE\",\"params\":{\"channel\":\"PHOTOGATE 1\",\"edge\":\"falling\"}},"
+            "{\"id\":2,\"type\":\"INPUT_EDGE\",\"params\":{\"channel\":\"PHOTOGATE 1\",\"edge\":\"falling\"}},"
             "{\"id\":3,\"type\":\"DIGITAL_INPUT\",\"params\":{\"channel\":\"IN 1\"}}"
             "],"
             "\"connections\":["

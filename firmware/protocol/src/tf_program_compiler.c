@@ -382,8 +382,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
             if (mode_idx >= 0) {
                 tf_json_string(js, &toks[mode_idx], mode_buf, sizeof(mode_buf));
             }
-            bool is_digital_reader = strcmp(type_buf, "PHOTOGATE") == 0 ||
-                                      strcmp(type_buf, "DIGITAL_INPUT") == 0 || strcmp(type_buf, "INPUT_EDGE") == 0 ||
+            bool is_digital_reader = strcmp(type_buf, "DIGITAL_INPUT") == 0 || strcmp(type_buf, "INPUT_EDGE") == 0 ||
                                       strcmp(type_buf, "TRIGGER") == 0 ||
                                       strcmp(type_buf, "PIEZO") == 0 ||
                                       strcmp(type_buf, "INPUT") == 0 || /* unified editor block, 2026-09-18/21 */
