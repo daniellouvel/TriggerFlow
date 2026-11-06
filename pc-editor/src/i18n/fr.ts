@@ -43,6 +43,9 @@ export const fr: Record<string, string> = {
   "field.state.on": "Activé",
   "field.state.off": "Désactivé",
   "field.state.pulse": "Impulsion",
+  "field.pulse_wait": "Attendre la fin de l'impulsion",
+  "field.pulse_wait.off": "Non (continuer aussitôt)",
+  "field.pulse_wait.on": "Oui (attendre la fin)",
   "field.safe_state": "État au STOP",
   "field.safe_state.off": "Désactivé (défaut, dé-énergisé)",
   "field.safe_state.on": "Activé",
@@ -268,6 +271,7 @@ export const fr: Record<string, string> = {
   "log.clear": "Vider",
   "log.empty": "Aucun événement (vide après lecture, ou aucune séquence exécutée encore).",
   "log.run_started": "Séquence démarrée",
+  "log.only_last_run": "Dernière séquence seulement",
 
   "settings.title": "Paramètres",
   "settings.blocks_hint": "Choisissez les blocs affichés dans la palette. Préférence locale à ce navigateur -- n'affecte pas le programme enregistré.",

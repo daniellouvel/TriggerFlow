@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { t } from "../i18n";
 
 /** channel/value are absent for "node_exec" (App.tsx's node-highlighting
@@ -33,12 +34,30 @@ interface Props {
  * undefined", channel/value n'ayant aucun sens pour ce genre -- voir
  * tf_event_log.h) ; affiché ici comme un séparateur visuel distinct. */
 export function LogPanel({ connected, events, onRefresh, onClear, describe }: Props) {
-  const visible = events.filter((e) => e.kind !== "node_exec");
+  const [onlyLastRun, setOnlyLastRun] = useState(true);
+  /* Temps relatif au dernier marqueur "start" qui précède chaque événement
+   * (2026-11-06) : le firmware horodate en µs depuis le démarrage de la
+   * carte, pas depuis la séquence. Affichage seulement ; la valeur reçue
+   * n'est pas modifiée. */
+  const rows: { e: LogEvent; rel: number; isStart: boolean }[] = [];
+  let base: number | null = null;
+  for (const e of events) {
+    if (e.kind === "node_exec") continue;
+    if (e.kind === "start") base = e.tick;
+    rows.push({ e, rel: base === null ? e.tick : e.tick - base, isStart: e.kind === "start" });
+  }
+  const lastStart = rows.map((r) => r.isStart).lastIndexOf(true);
+  const shown = onlyLastRun && lastStart >= 0 ? rows.slice(lastStart) : rows;
+  const visible = shown.map((r) => ({ ...r.e, tick: r.rel }));
   return (
     <div className="panel log">
       <div className="log-head">
         <h2>{t("log.title")}</h2>
         <div className="log-actions">
+          <label>
+            <input type="checkbox" checked={onlyLastRun} onChange={(e) => setOnlyLastRun(e.target.checked)} />{" "}
+            {t("log.only_last_run")}
+          </label>
           <button className="tool-btn" onClick={onClear} disabled={events.length === 0}>
             {t("log.clear")}
           </button>

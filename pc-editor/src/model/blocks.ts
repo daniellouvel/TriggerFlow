@@ -147,6 +147,20 @@ const safeStateField = (): ParamField => ({
   ],
 });
 
+/* pulseWait (2026-11-06) : en mode Impulsion, le graphe attend la fin de
+ * l'impulsion avant de continuer (firmware exec_digital_output). "off" par
+ * défaut : comportement d'avant, la branche continue aussitôt. */
+const pulseWaitField = (): ParamField => ({
+  key: "pulseWait",
+  labelKey: "field.pulse_wait",
+  kind: "select",
+  options: [
+    { value: "off", labelKey: "field.pulse_wait.off" },
+    { value: "on", labelKey: "field.pulse_wait.on" },
+  ],
+  showIf: (p) => p.state === "pulse",
+});
+
 /** Jetons canoniques (docs 2026-09-16) : miroir exact de
  * firmware/protocol/src/tf_program_compiler.c's operator mapping. */
 const COMPARE_OPERATORS = [
@@ -306,20 +320,20 @@ export const BLOCKS: BlockDescriptor[] = [
   ] },
 
   // ---- Sortie ----
-  { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Relais", state: "on", safeState: "off", duration: 100, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
+  { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Relais", state: "on", safeState: "off", duration: 100, unit: "ms", pulseWait: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
   { typeName: "PULSE_OUTPUT", category: "output", labelKey: "block.PULSE_OUTPUT", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Sortie réserve", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
   { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Servo", state: "on", duty: 50, freq: 1000, safeState: "off" }, fields: [channel(), stateField(), { key: "duty", labelKey: "field.duty", kind: "number" }, { key: "freq", labelKey: "field.freq", kind: "number" }, safeStateField()] },
 
   // ---- Spécialisé ----
-  { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Vanne 1", state: "on", safeState: "off", duration: 100, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
+  { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Vanne 1", state: "on", safeState: "off", duration: 100, unit: "ms", pulseWait: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
   /* Mêmes réglages que Vanne (2026-09-21, demande explicite) : champ État
    * on/off/Impulsion au lieu d'être toujours en impulsion fixe -- même
    * exécuteur firmware que Vanne/Sortie numérique (`exec_digital_output`)
    * désormais, plus `exec_pulse_output`. `state` par défaut à "pulse"
    * pour ne rien changer au comportement des programmes existants (avant
    * ce changement, ces deux blocs étaient *toujours* en impulsion). */
-  { typeName: "FLASH_TRIGGER", category: "special", labelKey: "block.FLASH_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Flash 1", state: "pulse", safeState: "off", duration: 100, unit: "us" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
-  { typeName: "CAMERA_TRIGGER", category: "special", labelKey: "block.CAMERA_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Déclencheur", state: "pulse", safeState: "off", duration: 5, unit: "ms" }, fields: [channel(), stateField(true), ...pulseFields(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
+  { typeName: "FLASH_TRIGGER", category: "special", labelKey: "block.FLASH_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Flash 1", state: "pulse", safeState: "off", duration: 100, unit: "us", pulseWait: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
+  { typeName: "CAMERA_TRIGGER", category: "special", labelKey: "block.CAMERA_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Déclencheur", state: "pulse", safeState: "off", duration: 5, unit: "ms", pulseWait: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
 ];
 
 export const BLOCK_BY_TYPE: Record<string, BlockDescriptor> = Object.fromEntries(
