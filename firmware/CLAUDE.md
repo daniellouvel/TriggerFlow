@@ -113,5 +113,5 @@ Vérifié le 06/11/2026, commit `9825e70`. Écrire ces états tels quels. Ne pas
 
 - Version du firmware : `TF_FW_VERSION` dans `firmware/protocol/include/tf_version.h`. Renvoyée par `GET_INFO`, affichée dans le menu Aide de l'éditeur.
 - Version de l'éditeur : `version` dans `pc-editor/package.json`, injectée au build (`__APP_VERSION__`).
-- Les deux s'incrémentent ensemble à chaque livraison. Historique : `firmware/CHANGELOG.md` et `pc-editor/CHANGELOG.md` (à mettre à jour dans le même commit).
+- Les deux versions sont indépendantes (décision de l'utilisateur, 2026-11-07) : chacune ne monte que quand son composant change. Historique : `firmware/CHANGELOG.md` et `pc-editor/CHANGELOG.md` (à mettre à jour dans le même commit que la version).
 - Le .bin généré s'appelle `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin` (le nom du projet CMake vient de `tf_version.h`).

@@ -1,7 +1,7 @@
 # Changelog — éditeur TriggerFlow
 
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
-Règle : la version éditeur et la version firmware (`firmware/protocol/include/tf_version.h`) montent ensemble à chaque livraison. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
+Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
 ## 0.2.2 — 2026-11-07
 

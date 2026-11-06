@@ -2,7 +2,7 @@
 
 Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/protocol/include/tf_version.h` (`TF_FW_VERSION`).
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
-Règle : la version firmware et la version éditeur (`pc-editor/package.json`) montent ensemble à chaque livraison. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
+Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
 ## 0.2.1 — 2026-11-06
 
