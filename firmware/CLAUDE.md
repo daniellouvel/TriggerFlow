@@ -44,6 +44,7 @@ Flash et moniteur : voir les pièges ci-dessous. Ne pas flasher sans la présenc
 - **Un port COM = un seul client.** Fermer l'éditeur PC avant `firmware/hal/esp32s3/tools/hardware_smoke_test.py` ou tout script qui ouvre le port.
 - **Brochage** : `hardware/docs/BROCHAGE.md` fait foi. Ne jamais se fier à `docs/03`, aux anciens tableaux du README ou à la mémoire.
 - **MCP23017 V3** : CS et PU_EN entrelacés (`EXP_CS_BIT`/`EXP_PU_BIT` dans `board_v3.c`). Ne pas revenir à un calcul `1 << i`.
+- **Pins sans GPIO natif** (`GPIO_NUM_NC`, relais et réserve sur le MCP23017) : ne jamais calculer `1ULL << gpio` sans tester `GPIO_NUM_NC` avant. `gpio_config()` renvoie `ESP_ERR_INVALID_ARG` et `ESP_ERROR_CHECK` fait `abort()` au boot. Seul le matériel révèle ce cas.
 
 ## Architecture temps réel
 
@@ -83,7 +84,7 @@ Flash et moniteur : voir les pièges ci-dessous. Ne pas flasher sans la présenc
 Vérifié le 06/11/2026, commit `9825e70`. Écrire ces états tels quels. Ne pas les arrondir.
 
 - **Testé sur carte (vrai matériel, DevKit ESP32-S3 uniquement)** : boot, USB CDC, DOWNLOAD/UPLOAD/START, délai réel, aller-retour éditeur ↔ firmware, MERGE, impulsion VALVE, chaîne de test `firmware/hal/esp32s3/tools/hardware_smoke_test.py` (14 scénarios, verts au 2026-09-18).
-- **Carte V3 : aucun test sur carte.** Commandée le 05/11/2026. `board_v3.c` est seulement compilé (config `build_v3`), jamais exécuté sur silicium.
+- **Carte V3 : aucun test sur carte V3.** Commandée le 05/11/2026. Le firmware V3 (`board_v3.c`, config `build_v3`) a été chargé une fois sur le DevKit : il bouclait au boot à cause des pins sans GPIO natif (corrigé, commit `d23e8ce`). Le DevKit tourne en USB seul, MCP23017 absent : les canaux du MCP23017 ne sont pas exercés.
 - **Compilé, mock HAL vert, non testé sur carte** : PWM, `hal_pulse_abort` (électrique), servo, perte +5 V.
 - **Non mesuré** : toute précision de timing, jitter, priorités ISR réelles (oscilloscope). Phase 7, `docs/09-strategie-test-timing.md` vide.
 - **Manquant** : mesures oscilloscope, test de charge réel de la file ISR, Wi-Fi (absent), surveillance de blocage du servo (absente).
