@@ -294,6 +294,11 @@ void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_
 /* Introspection helpers for tests/debug -- not part of the hot path. */
 int scheduler_active_context_count(const Scheduler *s);
 
+/* Contextes en attente d'une entrée (WAIT_INPUT : PHOTOGATE, DIGITAL_INPUT,
+ * CHRONO...). Une attente sans délai d'expiration reste active tant que
+ * l'entrée n'arrive pas (2026-11-06, affiché par GET_STATUS). */
+int scheduler_waiting_input_count(const Scheduler *s);
+
 /* Earliest pending timer deadline across every CTX_WAITING_TIMER context,
  * if any. This is what a real HAL uses to arm exactly one hardware
  * one-shot alarm for that tick (the "arm and forget" pattern,

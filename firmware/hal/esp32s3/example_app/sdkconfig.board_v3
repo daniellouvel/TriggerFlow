@@ -1,3 +1,6 @@
 # Extra defaults for the TriggerFlow V3 main board. Build with:
 #   idf.py -B build_v3 -D SDKCONFIG=build_v3/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.board_v3" build
 CONFIG_TF_BOARD_TRIGGERFLOW_V3=y
+
+# Module WROOM-1-N16R8 : 16 Mo de flash (2026-11-06, pour la table OTA).
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y

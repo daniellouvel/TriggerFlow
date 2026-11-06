@@ -90,8 +90,11 @@ void test_wait_fanout(TestResult *r) {
         scheduler_init(&s, &g);
         scheduler_start(&s, start);
 
+        /* Avant l'événement, le graphe attend l'entrée : le statut le dit. */
+        TF_CHECK(r, scheduler_waiting_input_count(&s) == 1);
         mock_hal_advance_time(500);
         scheduler_on_input_event(&s, (uint16_t)find_channel(&g, "IN 1"));
+        TF_CHECK(r, scheduler_waiting_input_count(&s) == 0);
 
         TF_CHECK(r, count_pulses_on("OUT A", &g, 500) == 1);
         TF_CHECK(r, count_pulses_on("OUT B", &g, 500) == 1);

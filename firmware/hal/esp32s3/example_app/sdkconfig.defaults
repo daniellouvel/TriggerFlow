@@ -36,3 +36,13 @@ CONFIG_GPTIMER_CTRL_FUNC_IN_IRAM=y
 # there is no GPIO_ISR_IRAM_SAFE Kconfig. Needed before Wi-Fi/BLE (audit
 # 2026-11-04).
 CONFIG_GPTIMER_ISR_IRAM_SAFE=y
+
+# Mise à jour firmware par USB (2026-11-06) : deux partitions applicatives
+# (ota_0 / ota_1) et rollback si l'image neuve ne se confirme pas au démarrage.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Module ESP32-S3-WROOM-1-N16R8 (16 Mo de flash, docs hardware/). Sans ça, IDF
+# suppose 2 Mo et refuse la table de partitions à deux slots OTA.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y

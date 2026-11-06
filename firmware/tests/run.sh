@@ -32,6 +32,8 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_valve_pulse.c \
     test_wait_fanout.c \
     test_pulse_wait.c \
+    test_update.c \
+    ../protocol/src/tf_update.c \
     test_logic_shortcircuit.c \
     test_timing_reference.c \
     test_input_test.c \

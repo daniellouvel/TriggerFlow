@@ -1,3 +1,4 @@
+#include "fw_update.h"
 #include <stdio.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -351,6 +352,7 @@ static void board_task(void *arg) {
 void app_main(void) {
     hal_esp32s3_init();
     tf_device_init(&dev);
+    fw_update_init(&dev);
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
     tf_v3_init();
     dev.sensors_json = tf_v3_sensors_json;

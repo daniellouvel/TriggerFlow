@@ -261,6 +261,16 @@ void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_
     }
 }
 
+int scheduler_waiting_input_count(const Scheduler *s) {
+    int n = 0;
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        if (s->contexts[i].state == CTX_WAITING_INPUT) {
+            n++;
+        }
+    }
+    return n;
+}
+
 int scheduler_active_context_count(const Scheduler *s) {
     int n = 0;
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {

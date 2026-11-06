@@ -2,6 +2,7 @@
 #define TF_COMMANDS_H
 
 #include "scheduler.h"
+#include "tf_update.h"
 #include "tf_program_compiler.h"
 #include "tf_input_test.h"
 #include <stddef.h>
@@ -45,6 +46,12 @@ typedef struct {
     bool program_loaded;
     tf_engine_state_t state;
 
+    /* Mise à jour firmware par USB (2026-11-06) : état de la mise à jour et
+     * E/S vers la partition OTA, fournies par le HAL (tf_device_set_update_io). */
+    tf_update_state_t update;
+    tf_update_io_t update_io;
+    bool update_io_set;
+
     /* DOWNLOAD_PROGRAM needs the original JSON verbatim, not just the
      * compiled IR (docs/04 §4.4) -- kept as-uploaded, not re-serialized
      * from the IR (which has already lost node positions, names, etc). */
@@ -78,6 +85,10 @@ typedef struct {
 } tf_device_t;
 
 void tf_device_init(tf_device_t *dev);
+
+/* Branche le stockage de mise à jour fourni par le HAL (sans lui, les commandes
+ * UPDATE_* répondent « non supporté »). */
+void tf_device_set_update_io(tf_device_t *dev, const tf_update_io_t *io);
 
 /* `js`/`len` is one command object, e.g. {"cmd":"START"}. Writes the JSON
  * response into `out_json` (capacity `out_cap`) and returns its length

@@ -1,4 +1,5 @@
 #include "tf_commands.h"
+#include "tf_version.h"
 #include "tf_json.h"
 #include "tf_event_log.h"
 #include "hal.h"
@@ -11,6 +12,11 @@
  * the whole payload once just to find "cmd" and "program"'s span. */
 #define TF_CMD_MAX_TOKENS 1600 /* was 1100: an 8 KB program with editor positions runs to ~1500 tokens (2026-11-01) */
 #define TF_LOG_DRAIN_MAX 32
+
+void tf_device_set_update_io(tf_device_t *dev, const tf_update_io_t *io) {
+    dev->update_io = *io;
+    dev->update_io_set = true;
+}
 
 void tf_device_init(tf_device_t *dev) {
     memset(dev, 0, sizeof(*dev));
@@ -164,7 +170,7 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
 
     if (strcmp(cmd, "GET_INFO") == 0) {
         return respond(out_json, out_cap,
-                        "{\"ok\":true,\"protocol_version\":1,\"firmware_version\":\"0.1.0-dev\"}");
+                        "{\"ok\":true,\"protocol_version\":1,\"firmware_version\":\"" TF_FW_VERSION "\"}");
     }
 
     if (strcmp(cmd, "GET_STATUS") == 0) {
@@ -182,9 +188,10 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         if (dev->state == TF_ENGINE_RUNNING) state_name = "RUNNING";
         else if (dev->state == TF_ENGINE_PAUSED) state_name = "PAUSED";
         else if (dev->state == TF_ENGINE_ERROR) state_name = "ERROR";
-        char buf[128];
-        snprintf(buf, sizeof(buf), "{\"ok\":true,\"state\":\"%s\",\"program_loaded\":%s}",
-                 state_name, dev->program_loaded ? "true" : "false");
+        char buf[160];
+        snprintf(buf, sizeof(buf), "{\"ok\":true,\"state\":\"%s\",\"program_loaded\":%s,\"waiting_input\":%s}",
+                 state_name, dev->program_loaded ? "true" : "false",
+                 scheduler_waiting_input_count(&dev->scheduler) > 0 ? "true" : "false");
         return respond(out_json, out_cap, buf);
     }
 
@@ -353,6 +360,67 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         }
         sb_append(&sb, "]}");
         return sb.len;
+    }
+
+    /* Mise à jour firmware par USB (2026-11-06, docs/04 §4.8). Refusée pendant
+     * une séquence : la carte redémarre à la fin. */
+    if (strcmp(cmd, "UPDATE_BEGIN") == 0) {
+        if (!dev->update_io_set) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"update not supported\"}");
+        }
+        if (dev->state != TF_ENGINE_IDLE) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"sequence active, stop it first\"}");
+        }
+        int size_idx = tf_json_object_get(js, toks, 0, "size");
+        int crc_idx = tf_json_object_get(js, toks, 0, "crc32");
+        if (size_idx < 0 || crc_idx < 0) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing size/crc32\"}");
+        }
+        char err[64];
+        if (!tf_update_begin(&dev->update, &dev->update_io, (uint32_t)tf_json_number(js, &toks[size_idx]),
+                             (uint32_t)tf_json_number(js, &toks[crc_idx]), err, sizeof(err))) {
+            char msg[96];
+            snprintf(msg, sizeof(msg), "{\"ok\":false,\"error\":\"%s\"}", err);
+            return respond(out_json, out_cap, msg);
+        }
+        /* Sorties en état sûr avant d'écrire : le redémarrage les coupe. */
+        scheduler_stop_all(&dev->scheduler);
+        return respond(out_json, out_cap, "{\"ok\":true}");
+    }
+
+    if (strcmp(cmd, "UPDATE_CHUNK") == 0) {
+        int off_idx = tf_json_object_get(js, toks, 0, "offset");
+        int data_idx = tf_json_object_get(js, toks, 0, "data");
+        if (!dev->update_io_set || off_idx < 0 || data_idx < 0) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing offset/data\"}");
+        }
+        /* Morceau brut ≤ TF_UPDATE_CHUNK_MAX => base64 ≤ 1368 caractères. Une
+         * chaîne plus longue serait tronquée en silence : on la refuse. */
+        static char b64[1400];
+        const tf_json_token_t *dt = &toks[data_idx];
+        if (dt->type != TF_JSON_STRING || dt->end - dt->start >= (int)sizeof(b64)) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"chunk too large\"}");
+        }
+        tf_json_string(js, dt, b64, sizeof(b64));
+        char err[64];
+        if (!tf_update_chunk(&dev->update, &dev->update_io, (uint32_t)tf_json_number(js, &toks[off_idx]),
+                             b64, strlen(b64), err, sizeof(err))) {
+            char msg[96];
+            snprintf(msg, sizeof(msg), "{\"ok\":false,\"error\":\"%s\"}", err);
+            return respond(out_json, out_cap, msg);
+        }
+        return respond(out_json, out_cap, "{\"ok\":true}");
+    }
+
+    if (strcmp(cmd, "UPDATE_END") == 0) {
+        char err[64];
+        if (!tf_update_end(&dev->update, &dev->update_io, err, sizeof(err))) {
+            char msg[96];
+            snprintf(msg, sizeof(msg), "{\"ok\":false,\"error\":\"%s\"}", err);
+            return respond(out_json, out_cap, msg);
+        }
+        /* Le HAL redémarre la carte après cette réponse. */
+        return respond(out_json, out_cap, "{\"ok\":true,\"restart\":true}");
     }
 
     if (strcmp(cmd, "GET_SENSORS") == 0) {

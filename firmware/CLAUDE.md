@@ -71,6 +71,15 @@ Flash et moniteur : voir les pièges ci-dessous. Ne pas flasher sans la présenc
 - **PAUSE/RESUME** : le temps restant est préservé (décalage des `wait_until_tick`). Une entrée reçue pendant la pause est perdue, pas mise en file.
 - Une nouvelle sortie sans état sûr défini ne doit pas être ajoutée.
 
+## Mise à jour firmware par USB (2026-11-06)
+
+- Table de partitions : `hal/esp32s3/example_app/partitions.csv` (deux slots `ota_0` / `ota_1` de 1,9 Mo). Le module est un N16R8 : `CONFIG_ESPTOOLPY_FLASHSIZE_16MB` est obligatoire, sinon IDF refuse la table (3,9 Mo, supposés 2 Mo).
+- Logique portable : `protocol/src/tf_update.c` (CRC-32, base64, déroulé begin/chunk/end). Liaison OTA : `hal/esp32s3/fw_update.c`.
+- Rollback : `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`. `fw_update_init()` confirme chaque démarrage ; une image qui ne se confirme pas revient à l'ancienne.
+- La première mise en place passe par le port UART (la table change). Ensuite, les mises à jour passent par l'USB.
+- Ne jamais déclarer une mise à jour « validée » sans test sur la carte : la suite hôte ne couvre que le protocole, pas l'écriture flash ni le redémarrage.
+- Build de la cible : `idf.py -B build_v3 -DIDF_TARGET=esp32s3 build` (le `set-target` seul ne tient pas après `fullclean`).
+
 ## Journal GET_LOG
 
 - JSON via `GET_LOG`, pas de trame binaire. Vidage réel : un second appel revient vide.
@@ -99,3 +108,9 @@ Vérifié le 06/11/2026, commit `9825e70`. Écrire ces états tels quels. Ne pas
 5. Ne pas flasher ni ouvrir le port USB natif sans que l'utilisateur soit présent.
 6. Toute nouvelle sortie : définir son état sûr et son mode d'arrêt avant de la câbler.
 7. `Graph` construit à la main (fixtures de test) : `memset` à zéro avant usage s'il atteint `scheduler_stop_all()`. Sinon les tableaux d'état sûr contiennent de la mémoire pile. `tf_program_compiler.c` n'a pas ce problème.
+
+## Versions (2026-11-06)
+
+- Version du firmware : `TF_FW_VERSION` dans `firmware/protocol/include/tf_version.h`. Renvoyée par `GET_INFO`, affichée dans le menu Aide de l'éditeur.
+- Version de l'éditeur : `version` dans `pc-editor/package.json`, injectée au build (`__APP_VERSION__`).
+- Les deux s'incrémentent ensemble à chaque livraison.
