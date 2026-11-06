@@ -22,6 +22,8 @@ export type BlockNodeExtra = {
    * désigné (reply.node_index, App.tsx) -- erreur bloquante. */
   compileError?: boolean;
   onAddBranch?: (nodeId: string, port: string) => void;
+  /** Clic droit sur le "+" : menu de choix du bloc à ajouter (2026-11-06). */
+  onAddBranchMenu?: (nodeId: string, port: string, x: number, y: number) => void;
 };
 
 /**
@@ -80,7 +82,7 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
 
   return (
     <div
-      className={`block-node ${selected ? "selected" : ""} ${data.unreachable ? "unreachable" : ""} ${data.illegalCycle ? "illegal-cycle" : ""} ${data.compileError ? "compile-error" : ""} ${data.valueSourceUnreachable ? "value-source-unreachable" : ""}`}
+      className={`block-node ${outPorts.some((p) => p !== "out") ? "has-named-ports" : ""} ${selected ? "selected" : ""} ${data.unreachable ? "unreachable" : ""}${data.illegalCycle ? "illegal-cycle" : ""} ${data.compileError ? "compile-error" : ""} ${data.valueSourceUnreachable ? "value-source-unreachable" : ""}`}
       title={stateTitle}
       style={
         userColor
@@ -135,20 +137,37 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
           style={{ left: outPorts.length > 1 ? `${((i + 1) / (outPorts.length + 1)) * 100}%` : "50%" }}
         >
           <Handle type="source" position={Position.Bottom} id={port} className="block-handle" style={{ borderColor: colorVar, position: "relative", left: 0, top: 0, transform: "none" }} />
-          {port !== "out" && <span className="port-label mono">{port}</span>}
           <button
             type="button"
             className="add-branch-btn"
-            title={t("action.add_branch")}
+            title={`${t("action.add_branch")} (clic gauche : Délai ; clic droit : choisir le bloc)`}
             onClick={(e) => {
               e.stopPropagation();
               data.onAddBranch?.(id, port);
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              data.onAddBranchMenu?.(id, port, e.clientX, e.clientY);
             }}
           >
             +
           </button>
         </div>
       ))}
+      {/* Étiquettes des sorties nommées (true/false, measured/timeout) : à
+       * l'intérieur du bloc, au-dessus de leur poignée (2026-11-06). */}
+      {outPorts.map((port, i) =>
+        port !== "out" ? (
+          <span
+            key={`tag-${port}`}
+            className="block-port-tag mono"
+            style={{ left: `${((i + 1) / (outPorts.length + 1)) * 100}%` }}
+          >
+            {port}
+          </span>
+        ) : null,
+      )}
     </div>
   );
 }

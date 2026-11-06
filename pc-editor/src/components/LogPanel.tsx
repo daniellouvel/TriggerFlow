@@ -54,10 +54,13 @@ export function LogPanel({ connected, events, onRefresh, onClear, describe }: Pr
       <div className="log-head">
         <h2>{t("log.title")}</h2>
         <div className="log-actions">
-          <label>
-            <input type="checkbox" checked={onlyLastRun} onChange={(e) => setOnlyLastRun(e.target.checked)} />{" "}
-            {t("log.only_last_run")}
-          </label>
+          <input
+            type="checkbox"
+            checked={onlyLastRun}
+            title={t("log.only_last_run")}
+            aria-label={t("log.only_last_run")}
+            onChange={(e) => setOnlyLastRun(e.target.checked)}
+          />
           <button className="tool-btn" onClick={onClear} disabled={events.length === 0}>
             {t("log.clear")}
           </button>

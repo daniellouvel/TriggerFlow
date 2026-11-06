@@ -20,6 +20,7 @@ import "./editor.css";
 import { BlockNode } from "./components/BlockNode";
 import { BlockEdge } from "./components/BlockEdge";
 import { ContextMenu } from "./components/ContextMenu";
+import { AddBranchMenu } from "./components/AddBranchMenu";
 import { Palette } from "./components/Palette";
 import { PropertiesPanel } from "./components/PropertiesPanel";
 import { IoMonitorPanel } from "./components/IoMonitorPanel";
@@ -122,6 +123,8 @@ function isValidProgramFile(value: unknown): value is ProgramFile {
   return !!v && Array.isArray(v.nodes) && Array.isArray(v.connections);
 }
 
+const TFPROG_TYPES = [{ description: "Programme TriggerFlow", accept: { "application/json": [".tfprog"] } }];
+
 function Editor() {
   const initialProgram = useMemo(() => {
     const draft = loadJSON<ProgramFile>("draft");
@@ -141,6 +144,11 @@ function Editor() {
   const [compileErrorNodeId, setCompileErrorNodeId] = useState<string | null>(null);
   const [compileErrorProgramJson, setCompileErrorProgramJson] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  /* Clic droit sur le "+" d'une sortie : choix du bloc à ajouter (2026-11-06).
+   * Le clic gauche garde son comportement (ajoute un Délai). */
+  const [addBranchMenu, setAddBranchMenu] = useState<{ sourceId: string; port: string; x: number; y: number } | null>(
+    null,
+  );
   const [programName, setProgramName] = useState(initialProgram.name);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /* Flashs (2026-11-02) : bibliothèque de ce navigateur, table du
@@ -326,7 +334,7 @@ function Editor() {
    * nouvelle branche depuis un port de sortie déjà connecté doit être une
    * action visible sur le canevas, pas seulement permise par le format. */
   const handleAddBranch = useCallback(
-    (sourceId: string, port: string) => {
+    (sourceId: string, port: string, blockType: string = "DELAY") => {
       commit(() => {
         const source = nodesRef.current.find((n) => n.id === sourceId);
         if (!source) return;
@@ -338,7 +346,7 @@ function Editor() {
           id,
           type: "block",
           position: { x: source.position.x + siblingCount * 190, y: source.position.y + 130 },
-          data: { blockType: "DELAY", params: defaultParamsFor("DELAY") },
+          data: { blockType, params: defaultParamsFor(blockType) },
         };
         setNodes((ns) => [...ns, newNode]);
         setEdges((es) => addEdge({ source: sourceId, sourceHandle: port, target: id, targetHandle: "in" }, es));
@@ -412,7 +420,32 @@ function Editor() {
    * palette (onDrop) ou qu'il soit déjà sur le canevas et qu'on le
    * déplace sur une liaison (onNodeDragStop, corrigé le lendemain : ces
    * deux chemins ne partageaient pas la même détection). */
-  const findEdgeUnderPoint = useCallback((point: { x: number; y: number }): Edge | null => {
+  /* Point d'insertion sous le curseur (2026-11-06, demande explicite) :
+   * - pointer la SORTIE d'un bloc (point du bas) : le bloc s'insère juste en
+   *   dessous, et toutes les sorties de ce bloc passent par lui ;
+   * - pointer l'ENTRÉE d'un bloc (point du haut) : le bloc s'insère juste au
+   *   dessus, et toutes les entrées de ce bloc passent par lui ;
+   * - sinon, un fil proche est coupé en son milieu (un seul fil). */
+  type InsertPoint = { kind: "out" | "in"; nodeId: string } | { kind: "edge"; edge: Edge };
+
+  const findInsertPoint = useCallback((point: { x: number; y: number }): InsertPoint | null => {
+    const HANDLE_SNAP = 40;
+    let bestHandle: { d: number; p: InsertPoint } | null = null;
+    for (const node of nodesRef.current) {
+      const w = node.measured?.width ?? NODE_FALLBACK_WIDTH;
+      const h = node.measured?.height ?? NODE_FALLBACK_HEIGHT;
+      const cx = node.position.x + w / 2;
+      if (edgesRef.current.some((x) => x.source === node.id)) {
+        const d = Math.hypot(point.x - cx, point.y - (node.position.y + h));
+        if (d <= HANDLE_SNAP && (!bestHandle || d < bestHandle.d)) bestHandle = { d, p: { kind: "out", nodeId: node.id } };
+      }
+      if (edgesRef.current.some((x) => x.target === node.id)) {
+        const d = Math.hypot(point.x - cx, point.y - node.position.y);
+        if (d <= HANDLE_SNAP && (!bestHandle || d < bestHandle.d)) bestHandle = { d, p: { kind: "in", nodeId: node.id } };
+      }
+    }
+    if (bestHandle) return bestHandle.p;
+
     let best: Edge | null = null;
     let bestDist = EDGE_INSERT_THRESHOLD;
     for (const e of edgesRef.current) {
@@ -430,7 +463,67 @@ function Editor() {
         best = e;
       }
     }
-    return best;
+    return best ? { kind: "edge", edge: best } : null;
+  }, []);
+
+  /* Intercale `nodeId` sous une sortie (anchorKind "out") ou au-dessus d'une
+   * entrée (anchorKind "in") de `anchorId`. Tous les fils du point passent par
+   * le nouveau bloc. Sans fil du bon côté, ou avec des ports nommés (sortie
+   * "true"/"false"...), rien n'est fait : le résultat serait ambigu. */
+  const insertAtHandle = useCallback(
+    (anchorKind: "out" | "in", anchorId: string, nodeId: string, insertOutPort: string) => {
+      const anchor = nodesRef.current.find((n) => n.id === anchorId);
+      if (!anchor) return;
+      const sw = anchor.measured?.width ?? NODE_FALLBACK_WIDTH;
+      const sh = anchor.measured?.height ?? NODE_FALLBACK_HEIGHT;
+      const cx = anchor.position.x + sw / 2 - NODE_FALLBACK_WIDTH / 2;
+      if (anchorKind === "out") {
+        const outs = edgesRef.current.filter((e) => e.source === anchorId);
+        if (outs.length === 0 || outs.some((e) => (e.sourceHandle ?? "out") !== "out")) return;
+        setNodes((ns) =>
+          ns.map((n) => (n.id === nodeId ? { ...n, position: { x: cx, y: anchor.position.y + sh + 30 } } : n)),
+        );
+        setEdges((es) => {
+          let next = es.filter((e) => !outs.some((o) => o.id === e.id));
+          next = addEdge({ source: anchorId, sourceHandle: outs[0].sourceHandle ?? null, target: nodeId, targetHandle: "in" }, next);
+          for (const o of outs) {
+            next = addEdge({ source: nodeId, sourceHandle: insertOutPort, target: o.target, targetHandle: o.targetHandle ?? null }, next);
+          }
+          return next;
+        });
+      } else {
+        const ins = edgesRef.current.filter((e) => e.target === anchorId);
+        if (ins.length === 0) return;
+        setNodes((ns) =>
+          ns.map((n) => (n.id === nodeId ? { ...n, position: { x: cx, y: anchor.position.y - NODE_FALLBACK_HEIGHT - 30 } } : n)),
+        );
+        setEdges((es) => {
+          let next = es.filter((e) => !ins.some((i) => i.id === e.id));
+          for (const i of ins) {
+            next = addEdge({ source: i.source, sourceHandle: i.sourceHandle ?? null, target: nodeId, targetHandle: "in" }, next);
+          }
+          next = addEdge({ source: nodeId, sourceHandle: insertOutPort, target: anchorId, targetHandle: ins[0].targetHandle ?? null }, next);
+          return next;
+        });
+      }
+    },
+    [setNodes, setEdges],
+  );
+
+  /* Position d'un bloc intercalé sur `edge` (2026-11-06) : au milieu de la
+   * liaison, pour ne pas recouvrir la source ni la cible. Sans cela, le bloc
+   * reste à l'endroit du dépôt, souvent sur le nœud voisin, et paraît non
+   * inséré. */
+  const slotForEdge = useCallback((edge: Edge): { x: number; y: number } | null => {
+    const s = nodesRef.current.find((n) => n.id === edge.source);
+    const t = nodesRef.current.find((n) => n.id === edge.target);
+    if (!s || !t) return null;
+    const sw = s.measured?.width ?? NODE_FALLBACK_WIDTH;
+    const sh = s.measured?.height ?? NODE_FALLBACK_HEIGHT;
+    const tw = t.measured?.width ?? NODE_FALLBACK_WIDTH;
+    const cx = (s.position.x + sw / 2 + t.position.x + tw / 2) / 2;
+    const cy = (s.position.y + sh + t.position.y) / 2;
+    return { x: cx - NODE_FALLBACK_WIDTH / 2, y: cy - NODE_FALLBACK_HEIGHT / 2 };
   }, []);
 
   /* Coupe `edge` et intercale `nodeId` entre ses deux extrémités. Partagé
@@ -439,6 +532,8 @@ function Editor() {
    * doivent produire exactement le même résultat. */
   const spliceIntoEdge = useCallback(
     (edge: Edge, nodeId: string, insertOutPort: string) => {
+      const slot = slotForEdge(edge);
+      if (slot) setNodes((ns) => ns.map((n) => (n.id === nodeId ? { ...n, position: slot } : n)));
       setEdges((es) => {
         const withoutOld = es.filter((e) => e.id !== edge.id);
         const withFirstHalf = addEdge(
@@ -451,7 +546,7 @@ function Editor() {
         );
       });
     },
-    [setEdges],
+    [setEdges, setNodes, slotForEdge],
   );
 
   const onDrop = useCallback(
@@ -471,7 +566,7 @@ function Editor() {
       // prend la place de la chaîne principale, les autres restent à
       // câbler manuellement -- convention documentée dans pc-editor/README.md.
       const canInsertInline = descriptor.ins > 0 && descriptor.outs > 0;
-      const targetEdge = canInsertInline ? findEdgeUnderPoint(position) : null;
+      const insertPoint = canInsertInline ? findInsertPoint(position) : null;
       const insertOutPort = descriptor.outPorts?.[0] ?? "out";
 
       commit(() => {
@@ -483,11 +578,14 @@ function Editor() {
           data: { blockType, params: defaultParamsFor(blockType) },
         };
         setNodes((ns) => [...ns, newNode]);
-        if (targetEdge) spliceIntoEdge(targetEdge, id, insertOutPort);
+        if (insertPoint) {
+          if (insertPoint.kind === "edge") spliceIntoEdge(insertPoint.edge, id, insertOutPort);
+          else insertAtHandle(insertPoint.kind, insertPoint.nodeId, id, insertOutPort);
+        }
         setSelectedId(id);
       });
     },
-    [commit, screenToFlowPosition, setNodes, findEdgeUnderPoint, spliceIntoEdge],
+    [commit, screenToFlowPosition, setNodes, findInsertPoint, spliceIntoEdge, insertAtHandle],
   );
 
   /* Même insertion que onDrop, mais pour un bloc DÉJÀ présent sur le
@@ -507,13 +605,16 @@ function Editor() {
       const w = node.measured?.width ?? NODE_FALLBACK_WIDTH;
       const h = node.measured?.height ?? NODE_FALLBACK_HEIGHT;
       const center = { x: node.position.x + w / 2, y: node.position.y + h / 2 };
-      const targetEdge = findEdgeUnderPoint(center);
-      if (!targetEdge) return;
+      const insertPoint = findInsertPoint(center);
+      if (!insertPoint) return;
 
       const insertOutPort = descriptor.outPorts?.[0] ?? "out";
-      commit(() => spliceIntoEdge(targetEdge, node.id, insertOutPort));
+      commit(() => {
+        if (insertPoint.kind === "edge") spliceIntoEdge(insertPoint.edge, node.id, insertOutPort);
+        else insertAtHandle(insertPoint.kind, insertPoint.nodeId, node.id, insertOutPort);
+      });
     },
-    [commit, findEdgeUnderPoint, spliceIntoEdge],
+    [commit, findInsertPoint, spliceIntoEdge, insertAtHandle],
   );
 
   /* Suppression d'un bloc -- demande utilisateur du 2026-09-16 : si le
@@ -534,18 +635,25 @@ function Editor() {
       const outgoing = currentEdges.filter((e) => e.source === id);
       const nextNodes = currentNodes.filter((n) => n.id !== id);
       let nextEdges = currentEdges.filter((e) => e.source !== id && e.target !== id);
-      if (incoming.length === 1 && outgoing.length === 1) {
-        const above = incoming[0];
-        const below = outgoing[0];
-        nextEdges = addEdge(
-          {
-            source: above.source,
-            sourceHandle: above.sourceHandle ?? null,
-            target: below.target,
-            targetHandle: below.targetHandle ?? null,
-          },
-          nextEdges,
-        );
+      /* Reconnexion (2026-11-06) : un seul côté multiple est accepté
+       * (divergence : 1 entrée -> N sorties ; convergence : N entrées -> 1
+       * sortie). Chaque prédécesseur est relié à chaque successeur. Le cas
+       * N entrées ET N sorties reste sans reconnexion, car le résultat serait
+       * ambigu. */
+      if (incoming.length > 0 && outgoing.length > 0 && (incoming.length === 1 || outgoing.length === 1)) {
+        for (const above of incoming) {
+          for (const below of outgoing) {
+            nextEdges = addEdge(
+              {
+                source: above.source,
+                sourceHandle: above.sourceHandle ?? null,
+                target: below.target,
+                targetHandle: below.targetHandle ?? null,
+              },
+              nextEdges,
+            );
+          }
+        }
       }
       return { nodes: nextNodes, edges: nextEdges };
     },
@@ -698,9 +806,31 @@ function Editor() {
     [commit, setNodes],
   );
 
-  const handleExport = useCallback(() => {
+  /* Fenêtres d'enregistrement / d'ouverture du système (2026-11-06), comme
+   * dans les programmes de bureau. Disponibles dans Chrome et Edge ; ailleurs,
+   * on retombe sur le téléchargement et le sélecteur de fichier classiques. */
+  type FilePickers = {
+    showSaveFilePicker?: (o: object) => Promise<FileSystemFileHandle>;
+    showOpenFilePicker?: (o: object) => Promise<FileSystemFileHandle[]>;
+  };
+
+  const handleExport = useCallback(async () => {
     const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current);
-    const blob = new Blob([JSON.stringify(program, null, 2)], { type: "application/json" });
+    const json = JSON.stringify(program, null, 2);
+    const pickers = window as unknown as FilePickers;
+    if (pickers.showSaveFilePicker) {
+      try {
+        const handle = await pickers.showSaveFilePicker({ suggestedName: `${programName}.tfprog`, types: TFPROG_TYPES });
+        const writable = await handle.createWritable();
+        await writable.write(json);
+        await writable.close();
+      } catch (err) {
+        // Annulé par l'utilisateur : rien à faire.
+        if ((err as Error).name !== "AbortError") throw err;
+      }
+      return;
+    }
+    const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -708,6 +838,8 @@ function Editor() {
     a.click();
     URL.revokeObjectURL(url);
   }, [programName]);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleImport = useCallback(
     (file: File) => {
@@ -1058,6 +1190,8 @@ function Editor() {
           ...n.data,
           incomingCount: incomingCounts[n.id] ?? 0,
           onAddBranch: handleAddBranch,
+          onAddBranchMenu: (sourceId: string, port: string, x: number, y: number) =>
+            setAddBranchMenu({ sourceId, port, x, y }),
           unreachable: validation.unreachable.has(n.id),
           illegalCycle: validation.illegalCycle.has(n.id),
           executed: executedNodeIds.has(n.id),
@@ -1124,16 +1258,46 @@ function Editor() {
             ⚠ {t("validation.illegal_cycle", { count: validation.illegalCycle.size })}
           </div>
         )}
-        <button className="tool-btn" onClick={handleExport}>{t("action.export")}</button>
-        <label className="tool-btn file-label">
+        <button className="tool-btn" onClick={() => void handleExport()}>{t("action.export")}</button>
+        <button
+          className="tool-btn"
+          onClick={async () => {
+            const pickers = window as unknown as FilePickers;
+            if (!pickers.showOpenFilePicker) {
+              fileInputRef.current?.click();
+              return;
+            }
+            try {
+              const [handle] = await pickers.showOpenFilePicker({ multiple: false, types: TFPROG_TYPES });
+              handleImport(await handle.getFile());
+            } catch (err) {
+              if ((err as Error).name !== "AbortError") throw err;
+            }
+          }}
+        >
           {t("action.import")}
-          <input
-            type="file"
-            accept="application/json,.tfprog"
-            style={{ display: "none" }}
-            onChange={(e) => e.target.files?.[0] && handleImport(e.target.files[0])}
-          />
-        </label>
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.tfprog"
+          style={{ display: "none" }}
+          onChange={(e) => e.target.files?.[0] && handleImport(e.target.files[0])}
+        />
+        <button
+          className="tool-btn"
+          disabled={nodes.length === 0}
+          onClick={() => {
+            if (!window.confirm(t("action.clear_confirm"))) return;
+            commit(() => {
+              setNodes([]);
+              setEdges([]);
+              setSelectedId(null);
+            });
+          }}
+        >
+          {t("action.clear")}
+        </button>
 
         <div className="tool-group">
           {deviceState === "disconnected" ? (
@@ -1317,11 +1481,27 @@ function Editor() {
           onDuplicate={() => duplicateNode(contextMenu.nodeId)}
           onAddBranch={
             contextMenuDescriptor && contextMenuDescriptor.outs > 0
-              ? () => handleAddBranch(contextMenu.nodeId, contextMenuDescriptor.outPorts?.[0] ?? "out")
+              ? () => {
+                  setAddBranchMenu({
+                    sourceId: contextMenu.nodeId,
+                    port: contextMenuDescriptor.outPorts?.[0] ?? "out",
+                    x: contextMenu.x,
+                    y: contextMenu.y,
+                  });
+                }
               : undefined
           }
           onDelete={() => deleteNode(contextMenu.nodeId)}
           onClose={() => setContextMenu(null)}
+        />
+      )}
+
+      {addBranchMenu && (
+        <AddBranchMenu
+          x={addBranchMenu.x}
+          y={addBranchMenu.y}
+          onPick={(blockType) => handleAddBranch(addBranchMenu.sourceId, addBranchMenu.port, blockType)}
+          onClose={() => setAddBranchMenu(null)}
         />
       )}
 

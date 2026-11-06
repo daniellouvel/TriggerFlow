@@ -387,7 +387,8 @@
 .block-node-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
 .block-node-out {
   position: absolute;
-  bottom: -22px;
+  top: 100%;
+  margin-top: -6px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -407,6 +408,19 @@
   gap: 2px;
 }
 .port-label { font-size: 9px; color: var(--text-faint); }
+/* Étiquette de sortie nommée (true/false, measured/timeout), à l'intérieur du
+ * bloc, juste au-dessus de sa poignée de sortie (2026-11-06). */
+/* Bloc à sorties nommées : une bande réservée en bas, sous le texte, pour que
+ * les étiquettes ne recouvrent ni le titre ni le sous-titre (2026-11-06). */
+.block-node.has-named-ports { padding-bottom: 20px; }
+.block-port-tag {
+  position: absolute;
+  bottom: 5px;
+  transform: translateX(-50%);
+  font-size: 9px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
 .add-branch-btn {
   width: 16px; height: 16px;
   border-radius: 50%;
@@ -439,6 +453,10 @@
 
 /* context menu */
 .context-menu-overlay { position: fixed; inset: 0; z-index: 40; background: transparent; }
+/* Menu de choix du bloc à ajouter sur une sortie (2026-11-06) : liste longue,
+ * défilement plutôt que débordement de l'écran. */
+.add-branch-menu { max-height: 70vh; overflow-y: auto; }
+.add-branch-cat { font-size: 10px; color: var(--text-faint); padding: 6px 10px 2px; }
 .context-menu {
   position: fixed;
   z-index: 41;
