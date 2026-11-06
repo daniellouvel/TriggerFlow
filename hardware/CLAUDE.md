@@ -15,3 +15,9 @@ Hardware files of the TriggerFlow V3 board (EasyEDA project, fabrication exports
 - Pinout, I2C addresses and MCP23017 bits: `docs/BROCHAGE.md` (read pin by pin from the EasyEDA schematic). It wins over any other document, including `../docs/03-architecture-materielle.md`.
 - Current board status: `docs/ETAT_ACTUEL.md`, then `todo/CORRECTIONS.md` (dated change log). `SESSION.md` is a historical handoff note from 2026-10-29 to 2026-11-04.
 - Order files for JLCPCB: `fabrication/2026-11-04/`.
+
+## État de commande et règles de travail
+
+- Commande JLCPCB passée le 05/11/2026 (tag `carte-v3-commandee-2026-11-05`). Fichiers commandés : `fabrication/2026-11-04/`.
+- Prochaine étape : tests sur carte à réception, selon `docs/TESTS_PROTOTYPE.md`.
+- Ne rien modifier dans `hardware\projet_easyeda\` ni `hardware\fabrication\` sans accord explicite de l'utilisateur.

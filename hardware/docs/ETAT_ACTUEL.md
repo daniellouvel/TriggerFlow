@@ -12,7 +12,7 @@ Référence de travail : projet EasyEDA `TriggerFlow_V3`, instantané `projet_ea
 | PCB (175 × 125 mm, 4 couches, 689 vias) | Terminé. DRC à zéro |
 | Fichiers de fabrication (Gerber, BOM, CPL) | Générés le 04/11, contrôlés, dans `fabrication/2026-11-04/` |
 | Carte jugée prête à commander | Oui, par l'utilisateur |
-| Commande JLCPCB | **Non passée** |
+| Commande JLCPCB | **Passée le 05/11/2026** (tag `carte-v3-commandee-2026-11-05`) |
 | Firmware | En cours, dépôt `daniellouvel/TriggerFlow`, branche `refonte-blocs` |
 | Tests sur carte réelle | **Aucun** |
 
@@ -42,18 +42,17 @@ Devis JLCPCB du 30/10 : 3 cartes assemblées, 361,14 €. À refaire avant paiem
 
 ## 4. Ce qui reste ouvert
 
-### Avant la commande : tranché le 04/11/2026 par l'utilisateur (« déjà tranché », « règles »)
+### À vérifier à réception
 
-Ces points sont marqués comme réglés. Le fichier `Documentation_JLCPCB/Regles_TriggerFlow.md` ne couvre pas stock, R133, D101, aperçu de placement ni débord : la validation repose sur la décision de l'utilisateur, à confirmer au moment du paiement.
+Commande passée le 05/11/2026. Ces points n'ont pas été confirmés avant commande :
 
-Liste de contrôle (à cocher au paiement) :
-1. **Stock et devis JLCPCB** : vérifier chaque ligne de BOM (62 lignes, 22 Basic, 40 Extended, 3 cartes). L'en-tête du devis indique « PCB Assembled Qty : 5 » : vérifier que la quantité commandée est bien 3.
-2. **R133 3,9 kΩ (C23018)** : rupture signalée. Secours 39 kΩ / 10 kΩ, même rapport, donc même tension servo (1,23 × 4,9 ≈ 6,03 V). Vérifier la référence de 1,23 V dans la fiche LM2596.
-3. **D101 SS14 C2480** : à confirmer au stock (diode OU +5V / VBUS).
-4. **Aperçu de placement JLCPCB** : relire les connecteurs non vus (J121, jacks, CN111, J133, CN132), U102 et U121.
-5. **Débord réel** de l'USB-C et des RJ45 sur les plans.
+- Stock et BOM : R133 (C23018, rupture signalée ; secours 39 kΩ / 10 kΩ, même rapport, tension servo ≈ 6,03 V, à confirmer dans la fiche LM2596) ; diode D101 SS14 (C2480).
+- Débord réel de l'USB-C et des RJ45 sur les plans.
+- Connecteurs non vus à l'aperçu de placement : J121, jacks, CN111, J133, CN132.
+- Reprogrammation physique du MCP4728 (U113) en 0x61 : code firmware prêt, non testé sur carte ; à exécuter à réception.
 
-### Après réception (à mesurer)
+Mesures et essais : procédure pas à pas dans `docs/TESTS_PROTOTYPE.md`.
+
 - Gain et bande passante du MCP6S91 à ×32 : non vérifiés.
 - Tension de sortie du B0505S à vide (charge minimale 20 mA).
 - Jitter entrée-sortie avec et sans Wi-Fi (`docs/09-strategie-test-timing.md`, non rempli).
@@ -69,7 +68,7 @@ Liste de contrôle (à cocher au paiement) :
 
 - **Carte capteur : tranché (04/11/2026), universelle v6 (compacte, ponts regroupés, 30,6 × 33 mm depuis le 04/11/2026), à fabriquer.** Les anciennes cartes séparées Adaptateur, Photo et Audio sont archivées dans `docs/archive_cartes_separees/`.
 - **Passifs étendus :** remplaçables par des pièces de base (180 Ω, 680 kΩ, 100 pF, 1 µF) seulement si le circuit le permet. Non décidé.
-- **Deux MCP4728 à 0x60 :** le second doit être reprogrammé en 0x61 une fois (LDAC sur IO11, I2C logiciel). Prévu côté firmware.
+- **Deux MCP4728 à 0x60 :** code firmware prêt (non testé sur carte). Reprogrammation physique du second (U113) en 0x61 à faire à réception (LDAC sur IO11, I2C logiciel).
 - **Boîtier : tranché (04/11/2026), plastique.** Vis nylon. Les trous de fixation sont isolés de la masse.
 - **Connectique capteurs : tranché (04/11/2026), RJ45 gardés.** Pas de passage à XH 4 broches ni à barrette 2,54 mm.
 
@@ -82,7 +81,8 @@ Liste de contrôle (à cocher au paiement) :
   - Interruptions installées sur le cœur 1 et non le cœur 0.
   - Suppression du `sdkconfig` local qui masque des options.
   - Test de gigue entrée-sortie au banc.
-- Reprogrammation du second MCP4728 en 0x61.
+- MCP4728 : code de reprogrammation du second en 0x61 écrit, non testé ; exécution physique à faire à réception.
+- Reste : Wi-Fi (absent), surveillance du blocage du servo (absente), limite du nombre de vannes ouvertes en même temps (budget 12 V), masquage des `TLV_OUT` tant que les seuils ne sont pas configurés.
 
 ## 7. Documents à ignorer
 
@@ -100,3 +100,4 @@ Ces fichiers décrivent des versions anciennes. Ne pas les utiliser pour la cart
 | 29/10 | Copie EasyEDA `TriggerFlow_V3` créée à partir de `TriggerFloow_2` |
 | 30/10 | Fermeture rapide des électrovannes, devis JLCPCB, polarités contrôlées |
 | 04/11 | Gerber et BOM validés, nettoyage des fichiers, fiche de brochage, correction MCP23017 |
+| 05/11 | Commande JLCPCB passée (tag `carte-v3-commandee-2026-11-05`) |
