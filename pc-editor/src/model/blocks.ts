@@ -150,6 +150,16 @@ const safeStateField = (): ParamField => ({
 /* pulseWait (2026-11-06) : en mode Impulsion, le graphe attend la fin de
  * l'impulsion avant de continuer (firmware exec_digital_output). "off" par
  * défaut : comportement d'avant, la branche continue aussitôt. */
+const liveField = (): ParamField => ({
+  key: "live",
+  labelKey: "field.live",
+  kind: "select",
+  options: [
+    { value: "off", labelKey: "field.live.off" },
+    { value: "on", labelKey: "field.live.on" },
+  ],
+});
+
 const pulseWaitField = (): ParamField => ({
   key: "pulseWait",
   labelKey: "field.pulse_wait",
@@ -244,6 +254,8 @@ export const BLOCKS: BlockDescriptor[] = [
     { key: "flash", labelKey: "field.compensate", kind: "select", options: [
       { value: "none", labelKey: "field.compensate.none" },
       ...["Flash 1", "Flash 2", "Flash 3", "Flash 4"].map((f) => ({ value: f, labelKey: f })),
+      /* Électrovannes (2026-11-07) : le retard compensé est leur temps de réponse à l'ouverture. */
+      ...["Vanne 1", "Vanne 2", "Vanne 3", "Vanne 4", "Vanne 5", "Vanne 6"].map((v) => ({ value: v, labelKey: v })),
     ] },
     { key: "correction", labelKey: "field.correction_us", kind: "number" },
   ] },
@@ -325,14 +337,14 @@ export const BLOCKS: BlockDescriptor[] = [
   { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Servo", state: "on", duty: 50, freq: 1000, safeState: "off" }, fields: [channel(), stateField(), { key: "duty", labelKey: "field.duty", kind: "number" }, { key: "freq", labelKey: "field.freq", kind: "number" }, safeStateField()] },
 
   // ---- Spécialisé ----
-  { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Vanne 1", state: "on", safeState: "off", duration: 100, unit: "ms", pulseWait: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
+  { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Vanne 1", state: "on", safeState: "off", duration: 100, unit: "ms", pulseWait: "off", live: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), liveField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
   /* Mêmes réglages que Vanne (2026-09-21, demande explicite) : champ État
    * on/off/Impulsion au lieu d'être toujours en impulsion fixe -- même
    * exécuteur firmware que Vanne/Sortie numérique (`exec_digital_output`)
    * désormais, plus `exec_pulse_output`. `state` par défaut à "pulse"
    * pour ne rien changer au comportement des programmes existants (avant
    * ce changement, ces deux blocs étaient *toujours* en impulsion). */
-  { typeName: "FLASH_TRIGGER", category: "special", labelKey: "block.FLASH_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Flash 1", state: "pulse", safeState: "off", duration: 100, unit: "us", pulseWait: "off", flashProfile: "none", flashPower: "1/16" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
+  { typeName: "FLASH_TRIGGER", category: "special", labelKey: "block.FLASH_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Flash 1", state: "pulse", safeState: "off", duration: 100, unit: "us", pulseWait: "off", flashProfile: "none", flashPower: "1/16", live: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), liveField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
   { typeName: "CAMERA_TRIGGER", category: "special", labelKey: "block.CAMERA_TRIGGER", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Déclencheur", state: "pulse", safeState: "off", duration: 5, unit: "ms", pulseWait: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
 ];
 

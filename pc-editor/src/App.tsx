@@ -71,6 +71,7 @@ import {
   getInfoFrame,
   getStatusFrame,
   getLogFrame,
+  setTrimFrame,
   EXPECTED_PROTOCOL_VERSION,
 } from "./protocol/commands";
 import {
@@ -93,8 +94,9 @@ import { t } from "./i18n";
  * identique ; l'exclure est nécessaire, sinon la comparaison ne matche
  * jamais et le bouton reste rouge indéfiniment. */
 function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): string {
-  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes, valves);
-  return JSON.stringify(rest);
+  /* Un téléchargement remet les blocs en disposition Ranger : la disposition n'est donc pas
+   * ce qui distingue le programme envoyé. Même critère que « non enregistré » (2026-11-07). */
+  return contentSignature(name, nodes, edges, flashes, valves);
 }
 
 /** Signature du CONTENU, pour le marquage « non enregistré » (2026-11-06).
@@ -113,8 +115,9 @@ function buildProgram(name: string, nodes: BlockNodeType[], edges: Edge[], flash
   const program = flowToProgram(name, nodes, edges);
   program.nodes = program.nodes.map((n) => {
     if (n.type !== "DELAY_CALC") return n;
-    const flash = String(n.params.flash ?? "none");
-    const latency = flash !== "none" ? flashes[flash]?.latencyUs ?? 0 : 0;
+    /* Retard compensé : celui du flash, ou le temps de réponse de la vanne (2026-11-07). Clés distinctes : « Flash N » / « Vanne N ». */
+    const out = String(n.params.flash ?? "none");
+    const latency = out === "none" ? 0 : flashes[out]?.latencyUs ?? valves[out]?.openMs ?? 0;
     return { ...n, params: { ...n.params, flash_latency: latency } };
   });
   if (Object.keys(flashes).length > 0) program.flashes = flashes;
@@ -705,6 +708,20 @@ function Editor() {
         commit(() => {});
         activeEditRef.current = { nodeId, key };
       }
+      /* Changer la compensation d'un Délai calculé (flash ou vanne) remet à zéro sa correction de Prise de vue
+       * (2026-11-07) : une correction réglée pour une sortie ne vaut pas pour une autre. */
+      const current = nodesRef.current.find((n) => n.id === nodeId);
+      if (current?.data.blockType === "DELAY_CALC" && key === "flash" && current.data.params.flash !== value) {
+        setTrims((tr) => {
+          const next = { ...tr };
+          delete next[nodeId];
+          return next;
+        });
+        const index = uploadedNodesRef.current.findIndex((n) => String(n.id) === nodeId);
+        if (index >= 0 && transportRef.current?.connected) {
+          void transportRef.current.sendFrame(setTrimFrame(index, 0));
+        }
+      }
       /* Changer le canal d'un Déclencheur flash reprend son réglage (flash,
        * puissance) depuis la table du programme (2026-11-06). */
       const isFlashTrigger = nodesRef.current.find((n) => n.id === nodeId)?.data.blockType === "FLASH_TRIGGER";
@@ -918,7 +935,10 @@ function Editor() {
       const reply = await transport.sendFrame(downloadProgramFrame());
       if (reply.ok && isValidProgramFile(reply.program)) {
         const program = reply.program;
-        const { nodes: n, edges: e } = programToFlow(program);
+        /* Téléchargement : les blocs sont mis en disposition Ranger (2026-11-07). */
+        const converted = programToFlow(program);
+        const e = converted.edges;
+        const n = autoLayout(converted.nodes, e);
         const name = program.name ?? "programme";
         commit(() => {
           setNodes(n);
@@ -1043,13 +1063,23 @@ function Editor() {
       if (!node) return;
       const p = node.data.params;
       if (target === "program") {
-        if (node.data.blockType === "DELAY") {
+        /* Délai, ou durée d'impulsion d'une sortie en impulsion (2026-11-07) : même réglage, dans son unité. */
+        const pulseOutput =
+          ["VALVE", "DIGITAL_OUTPUT", "FLASH_TRIGGER", "CAMERA_TRIGGER"].includes(node.data.blockType) && p.state === "pulse";
+        if (node.data.blockType === "DELAY" || pulseOutput) {
           const mult = p.unit === "s" ? 1e6 : p.unit === "ms" ? 1e3 : 1;
           const us = Math.max(0, Math.round(Number(p.duration) * mult + amount));
           onParamChange(nodeId, "duration", us / mult);
         } else {
           onParamChange(nodeId, "correction", Number(p.correction ?? 0) - amount);
         }
+      } else if (String(p.flash ?? "").startsWith("Vanne")) {
+        /* Électrovanne (2026-11-07) : garder la correction change le temps d'ouverture du modèle et de la sortie. */
+        const out = String(p.flash);
+        const entry = valveTableRef.current[out];
+        if (!entry) return;
+        const openMs = Math.max(0, entry.openMs - amount / 1000);
+        handleValveLibraryChange(valveLibrary.map((v) => (v.id === entry.profileId ? { ...v, openMs } : v)));
       } else {
         const entry = flashTableRef.current[String(p.flash ?? "none")];
         if (!entry) return;
@@ -1072,7 +1102,7 @@ function Editor() {
         return st ? { ...tr, [nodeId]: { ...st, kept: st.kept + amount } } : tr;
       });
     },
-    [onParamChange, flashLibrary, handleLibraryChange],
+    [onParamChange, flashLibrary, handleLibraryChange, valveLibrary, handleValveLibraryChange],
   );
 
   /** Texte du Journal pour une mesure de Chronomètre ou un Délai calculé,
@@ -1219,6 +1249,25 @@ function Editor() {
       return next;
     });
   }, []);
+
+  /* Retard saisi pour une puissance d'un flash : enregistré comme une mesure saisie à la main (2026-11-07). */
+  const saveFlashCalibration = useCallback(
+    (profileId: string, power: string, latencyUs: number) => {
+      const prof = flashLibrary.find((p) => p.id === profileId);
+      if (!prof) return;
+      const { lib } = withCalibration(flashLibrary, prof.id, prof.name, {
+        power,
+        latencyUs,
+        minUs: latencyUs,
+        maxUs: latencyUs,
+        shots: 0,
+        date: new Date().toISOString(),
+        manual: true,
+      });
+      handleLibraryChange(lib);
+    },
+    [flashLibrary, handleLibraryChange],
+  );
 
   const menuActions: AppMenuActions = {
     newProgram: () => void newProgram(),
@@ -1458,6 +1507,19 @@ function Editor() {
 
         <div className="props-col">
           <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} />
+          <ShootingPanel
+            nodes={nodes}
+            trims={trims}
+            onTrimsChange={setTrims}
+            nodeIndex={uploadedIndexOf}
+            synced={!programDirty}
+            connected={deviceState === "connected"}
+            sendFrame={sendFrameToDevice}
+            flashTable={flashTable}
+            valveTable={valveTable}
+            selectedId={selectedId}
+            onKeep={handleKeepTrim}
+          />
           {selectedNode?.data.blockType === "INPUT" && (
             <InputTunerPanel
               key={`${selectedNode.id}:${String(selectedNode.data.params.channel)}`}
@@ -1491,8 +1553,8 @@ function Editor() {
                   );
                 }
               }}
-              onSetOpenMs={(output, openMs) =>
-                setValveTable((table) => (table[output] ? { ...table, [output]: { ...table[output], openMs } } : table))
+              onSetModelOpenMs={(modelId, openMs) =>
+                handleValveLibraryChange(valveLibrary.map((v) => (v.id === modelId ? { ...v, openMs } : v)))
               }
             />
           )}
@@ -1501,22 +1563,12 @@ function Editor() {
               key={selectedNode.id}
               node={selectedNode}
               library={flashLibrary}
+              saved={flashTable[String(selectedNode.data.params.channel ?? "")]}
               onChange={onParamChange}
               onSave={saveFlashOutput}
+              onSaveCalibration={saveFlashCalibration}
             />
           )}
-          <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
-          <ShootingPanel
-            nodes={nodes}
-            trims={trims}
-            onTrimsChange={setTrims}
-            nodeIndex={uploadedIndexOf}
-            synced={!programDirty}
-            connected={deviceState === "connected"}
-            sendFrame={sendFrameToDevice}
-            flashTable={flashTable}
-            onKeep={handleKeepTrim}
-          />
           <LogPanel
             connected={deviceState === "connected"}
             events={logEvents}
@@ -1524,6 +1576,7 @@ function Editor() {
             onClear={() => setLogEvents([])}
             describe={describeLogEvent}
           />
+          <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
         </div>
       </div>
 

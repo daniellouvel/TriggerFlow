@@ -14,15 +14,15 @@ interface Props {
   /** Enregistre dans la table du programme le modèle choisi pour la sortie de ce bloc
    * (null = la sortie n'a plus de modèle). Le modèle quitte son ancienne sortie. */
   onAssign: (output: string, profile: ValveProfile | null) => void;
-  /** Enregistre le temps de réponse de la sortie dans la table du programme. */
-  onSetOpenMs: (output: string, openMs: number) => void;
+  /** Enregistre le temps de réponse du modèle ; la table du programme suit (2026-11-07). */
+  onSetModelOpenMs: (modelId: string, openMs: number) => void;
 }
 
 /** Réglage d'une électrovanne (2026-11-06), même principe que le Déclencheur flash :
  * le choix fait sur le bloc n'entre dans la table du programme qu'au bouton
  * « Enregistrer dans la configuration ». Sans choix enregistré, le bloc propose le
  * modèle dont cette sortie est la sortie par défaut. */
-export function ValvePanel({ node, library, table, draft, onDraftChange, onAssign, onSetOpenMs }: Props) {
+export function ValvePanel({ node, library, table, draft, onDraftChange, onAssign, onSetModelOpenMs }: Props) {
   const output = String(node.data.params.channel ?? "");
   const entry = table[output];
 
@@ -39,12 +39,15 @@ export function ValvePanel({ node, library, table, draft, onDraftChange, onAssig
       : defaultId;
   const draftModel = library.find((v) => v.id === draftId) ?? null;
 
-  /* Temps de réponse : saisie liée à la sortie et au temps enregistré. */
-  const currentMs = entry?.openMs ?? 0;
-  const draftKey = `${output}:${currentMs}`;
+  /* Temps de réponse : celui du modèle choisi (il suit le choix, et se modifie ici). */
+  const currentMs = draftModel?.openMs ?? 0;
+  const draftKey = `${draftModel?.id ?? ""}:${currentMs}`;
   const [msState, setMsState] = useState<{ key: string; value: number }>({ key: draftKey, value: currentMs });
   const draftMs = msState.key === draftKey ? msState.value : currentMs;
-  const msValid = Number.isInteger(draftMs) && draftMs >= 0;
+  const msValid = Number.isFinite(draftMs) && draftMs >= 0;
+  const timeChanged = !!draftModel && draftMs !== currentMs;
+  const modelChanged = draftId !== savedId;
+  const canSave = (modelChanged || timeChanged) && (!draftModel || msValid);
 
   return (
     <div className="panel tuner">
@@ -72,22 +75,23 @@ export function ValvePanel({ node, library, table, draft, onDraftChange, onAssig
             className="num-input mono"
             type="number"
             min={0}
-            step={1}
+            step="any"
             value={draftMs}
-            disabled={!entry}
+            disabled={!draftModel}
             onChange={(e) => setMsState({ key: draftKey, value: Number(e.target.value) })}
           />
         </label>
       </div>
-      <button className="tool-btn" disabled={draftId === savedId} onClick={() => onAssign(output, draftModel)}>
-        {t("valve.save_model")}
-      </button>
+      {/* Un seul bouton : le modèle choisi et son temps de réponse vont dans la configuration (2026-11-07). */}
       <button
         className="tool-btn"
-        disabled={!entry || !msValid || draftMs === entry.openMs}
-        onClick={() => onSetOpenMs(output, draftMs)}
+        disabled={!canSave}
+        onClick={() => {
+          if (draftModel && timeChanged) onSetModelOpenMs(draftModel.id, draftMs);
+          onAssign(output, draftModel ? { ...draftModel, openMs: draftMs } : null);
+        }}
       >
-        {t("valve.save_open")}
+        {t("valve.save_model")}
       </button>
       {!draftModel && <p className="empty-hint">{t("valve.unknown")}</p>}
       {!entry && defaultId !== NO_VALVE && <p className="empty-hint">{t("valve.default_hint")}</p>}

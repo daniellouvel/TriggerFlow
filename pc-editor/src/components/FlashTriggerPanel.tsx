@@ -1,10 +1,11 @@
+import { useState } from "react";
 import { t } from "../i18n";
 import type { BlockNode } from "../model/graphAdapter";
 import {
   NO_FLASH,
   STANDARD_POWERS,
-  assignmentFor,
   latencyFor,
+  powerFraction,
   type FlashAssignment,
   type FlashProfile,
 } from "../model/flashLibrary";
@@ -12,16 +13,20 @@ import {
 interface Props {
   node: BlockNode;
   library: FlashProfile[];
+  /** Affectation enregistrée pour cette sortie dans la table du programme. */
+  saved?: FlashAssignment;
   onChange: (nodeId: string, key: string, value: string | number) => void;
   /** Écrit (ou retire, si null) l'affectation de la sortie dans la configuration du programme. */
   onSave: (output: string, assignment: FlashAssignment | null) => void;
+  /** Enregistre un retard saisi pour une puissance du flash (2026-11-07). */
+  onSaveCalibration: (profileId: string, power: string, latencyUs: number) => void;
 }
 
-/** Réglage du Déclencheur flash : quel flash et quelle puissance sont branchés
- * sur cette sortie, avec leur retard. Le bouton recopie le choix dans la
- * configuration du programme (table des flashs), que le Délai calculé lit.
- * Le firmware ne reçoit rien de ce panneau. */
-export function FlashTriggerPanel({ node, library, onChange, onSave }: Props) {
+/** Réglage du Déclencheur flash : quel flash, quelle puissance et quel retard sont
+ * branchés sur cette sortie. Un seul bouton « Enregistrer dans la configuration » :
+ * il enregistre le choix et le retard saisi, que le Délai calculé lit. Le firmware
+ * ne reçoit rien de ce panneau. */
+export function FlashTriggerPanel({ node, library, saved, onChange, onSave, onSaveCalibration }: Props) {
   const params = node.data.params;
   const output = String(params.channel ?? "");
   /* Un flash supprimé de la bibliothèque n'existe plus : le bloc revient à « sans configuration ». */
@@ -30,8 +35,26 @@ export function FlashTriggerPanel({ node, library, onChange, onSave }: Props) {
   const power = String(params.flashPower ?? "1/16");
 
   const profile = library.find((p) => p.id === profileId);
-  const assignment = profileId === NO_FLASH ? null : assignmentFor(library, profileId, power);
   const latency = profile ? latencyFor(profile, power) : null;
+  const currentUs = latency?.latencyUs ?? 0;
+
+  /* Retard : saisie liée au flash, à la puissance et au retard courant. */
+  const draftKey = `${profileId}|${power}|${currentUs}`;
+  const [usState, setUsState] = useState<{ key: string; value: number }>({ key: draftKey, value: currentUs });
+  const draftUs = usState.key === draftKey ? usState.value : currentUs;
+  const usValid = Number.isFinite(draftUs) && draftUs >= 0 && powerFraction(power) !== null;
+
+  const timeChanged = profileId !== NO_FLASH && draftUs !== currentUs;
+  const choiceChanged =
+    profileId !== NO_FLASH &&
+    (!saved || saved.profileId !== profileId || saved.power !== power || saved.latencyUs !== draftUs);
+  const canSave = profileId !== NO_FLASH && usValid && (timeChanged || choiceChanged);
+
+  const save = () => {
+    if (!profile) return;
+    if (timeChanged) onSaveCalibration(profile.id, power, draftUs);
+    onSave(output, { profileId: profile.id, name: profile.name, power, latencyUs: draftUs, estimated: false });
+  };
 
   return (
     <div className="panel tuner">
@@ -63,23 +86,33 @@ export function FlashTriggerPanel({ node, library, onChange, onSave }: Props) {
             </datalist>
           </label>
         )}
+        {profileId !== NO_FLASH && (
+          <label>
+            {t("flash_trigger.latency_label")}
+            <input
+              className="num-input mono"
+              type="number"
+              min={0}
+              step="any"
+              value={draftUs}
+              onChange={(e) => setUsState({ key: draftKey, value: Number(e.target.value) })}
+            />
+          </label>
+        )}
       </div>
 
       <p className="mono">
         {profileId === NO_FLASH && t("flash_trigger.no_delay")}
-        {profileId !== NO_FLASH && latency && t("flash_trigger.latency", {
-          us: latency.latencyUs,
-          kind: latency.estimated ? t("flash_trigger.estimated") : t("flash_trigger.measured"),
-        })}
+        {profileId !== NO_FLASH && latency && t("flash_trigger.latency", { us: latency.latencyUs })}
         {profileId !== NO_FLASH && !latency && t("flash_trigger.latency_unknown")}
       </p>
 
       {profileId === NO_FLASH ? (
-        <button className="tool-btn" onClick={() => onSave(output, null)}>
+        <button className="tool-btn" disabled={!saved} onClick={() => onSave(output, null)}>
           {t("flash_trigger.remove_button")}
         </button>
       ) : (
-        <button className="tool-btn" disabled={!assignment} onClick={() => onSave(output, assignment)}>
+        <button className="tool-btn" disabled={!canSave} onClick={save}>
           {t("flash_trigger.save_button")}
         </button>
       )}

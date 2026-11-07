@@ -18,13 +18,13 @@ export function ValveLibraryPanel({ library, onLibraryChange, table, onTableChan
   const [newName, setNewName] = useState("");
   const [newMs, setNewMs] = useState(20);
   const [newOutput, setNewOutput] = useState(VALVE_OUTPUTS[0] ?? "");
-  const newValid = newName.trim().length > 0 && Number.isInteger(newMs) && newMs >= 0;
+  const newValid = newName.trim().length > 0 && Number.isFinite(newMs) && newMs >= 0;
   const fileRef = useRef<HTMLInputElement>(null);
 
   /* Modification d'un modèle déjà enregistré : la table et les blocs gardent l'identifiant. */
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ name: string; openMs: number; output: string }>({ name: "", openMs: 0, output: "" });
-  const draftValid = draft.name.trim().length > 0 && Number.isInteger(draft.openMs) && draft.openMs >= 0;
+  const draftValid = draft.name.trim().length > 0 && Number.isFinite(draft.openMs) && draft.openMs >= 0;
 
   const add = () => {
     if (!newValid) return;
@@ -131,7 +131,7 @@ export function ValveLibraryPanel({ library, onLibraryChange, table, onTableChan
             </label>
             <label>
               {t("valve.new_ms")}
-              <input className="num-input mono" type="number" min={0} step={1} value={newMs} onChange={(e) => setNewMs(Number(e.target.value))} />
+              <input className="num-input mono" type="number" min={0} step="any" value={newMs} onChange={(e) => setNewMs(Number(e.target.value))} />
             </label>
             <label>
               {t("valve.output")}
@@ -160,7 +160,7 @@ export function ValveLibraryPanel({ library, onLibraryChange, table, onTableChan
                       className="num-input mono"
                       type="number"
                       min={0}
-                      step={1}
+                      step="any"
                       value={draft.openMs}
                       onChange={(e) => setDraft({ ...draft, openMs: Number(e.target.value) })}
                     />

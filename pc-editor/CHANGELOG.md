@@ -3,6 +3,25 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.3 — 2026-11-07
+
+### Ajouté
+- Prise de vue : une sortie en impulsion (Vanne ou Flash) a sa propre ligne, réglée comme un Délai : « Plus tôt », « Plus tard », « Annuler », « Garder ». La correction agit sur la durée de l'impulsion.
+- Délai calculé : la compensation peut être une vanne, avec son temps d'ouverture.
+
+- Électrovanne et Déclencheur flash : un seul bouton « Enregistrer dans la configuration » enregistre le choix, le temps de réponse ou le retard modifié.
+- Électrovanne et Déclencheur flash : le champ « Réglable en prise de vue » fonctionne comme pour le Délai.
+
+### Changé
+- Téléchargement depuis la carte : les blocs sont mis en disposition Ranger.
+- Le bouton « Envoyer au contrôleur » ne réagit plus aux déplacements de blocs.
+- Colonne de droite : Propriétés du bloc, Prise de vue, panneau propre au bloc, Journal, Mode manuel.
+- Fenêtre Électrovannes : le temps de réponse des modèles est visible et modifiable depuis le bloc.
+
+### Vérification
+- `npm run build`, `npm run lint` (0 avertissement), `npm test` (15 tests) : verts.
+- Firmware requis : 0.2.2 (la correction de durée d'impulsion).
+
 ## 0.2.2 — 2026-11-07
 
 ### Ajouté
