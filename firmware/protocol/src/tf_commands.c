@@ -536,8 +536,12 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
             return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"unknown node\"}");
         }
         const char *type = dev->nodes[node].descriptor->type_name;
-        if (strcmp(type, "DELAY") != 0 && strcmp(type, "DELAY_CALC") != 0) {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"only a delay can be trimmed\"}");
+        /* Une sortie en impulsion (state "pulse") se règle sur la durée de son impulsion (2026-11-07). */
+        bool pulse_output = dev->nodes[node].out_pulse &&
+                            (strcmp(type, "VALVE") == 0 || strcmp(type, "DIGITAL_OUTPUT") == 0 ||
+                             strcmp(type, "FLASH_TRIGGER") == 0 || strcmp(type, "CAMERA_TRIGGER") == 0);
+        if (strcmp(type, "DELAY") != 0 && strcmp(type, "DELAY_CALC") != 0 && !pulse_output) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"only a delay or a pulse can be trimmed\"}");
         }
         int trim = field_int(js, toks, "trim_us", 0);
         if (trim > 1000000) trim = 1000000;

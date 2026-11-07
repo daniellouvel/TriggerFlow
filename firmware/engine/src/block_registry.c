@@ -160,12 +160,16 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
      * simplification rather than a new per-instance produces_value
      * concept. */
     if (node->out_pulse) {
-        hal_pulse_output(node->channel, node->duration_ticks);
-        tf_log_push(TF_LOG_PULSE, hal_now_ticks(), node->channel, node->duration_ticks);
+        /* trim_us (SET_TRIM, 2026-11-07): correction de la DURÉE de l'impulsion, comme pour un
+         * délai. Jamais en dessous de zéro. Une sortie ne peut pas partir plus tôt que son arrivée. */
+        int64_t pulse = (int64_t)node->duration_ticks + node->trim_us;
+        uint32_t ticks = pulse > 0 ? (uint32_t)pulse : 0u;
+        hal_pulse_output(node->channel, ticks);
+        tf_log_push(TF_LOG_PULSE, hal_now_ticks(), node->channel, ticks);
         if (node->out_pulse_wait) {
             /* pulseWait "on": the graph waits for the impulsion to end, like
              * a DELAY of the same length (same ref_tick rule as exec_delay). */
-            ctx->wait_until_tick = ctx->ref_tick + node->duration_ticks;
+            ctx->wait_until_tick = ctx->ref_tick + ticks;
             return EXEC_WAIT_TIMER;
         }
         return EXEC_CONTINUE;

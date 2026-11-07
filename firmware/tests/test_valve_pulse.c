@@ -137,4 +137,27 @@ void test_valve_pulse(TestResult *r) {
         TF_CHECK(r, mock_hal_get_output(0) == false); /* forced to its safe state, not left on */
         TF_CHECK(r, mock_hal_pulse_abort_count(0) == 0);
     }
+
+    /* SET_TRIM sur une sortie en impulsion (2026-11-07) : la correction allonge la durée de l'impulsion. */
+    {
+        NodeIR n2[16];
+        Graph g2;
+        Scheduler s2;
+        uint16_t start2;
+        mock_hal_reset();
+        tf_compile_result_t r2 = tf_compile_program(JSON, strlen(JSON), n2, 16, &g2, &start2);
+        TF_CHECK(r, r2.status == TF_COMPILE_OK);
+        scheduler_init(&s2, &g2);
+        n2[1].trim_us = 40;
+        scheduler_start(&s2, start2);
+        uint32_t trimmed = mock_hal_pulse(mock_hal_pulse_count() - 1)->width_ticks;
+        mock_hal_reset();
+        tf_compile_result_t r3 = tf_compile_program(JSON, strlen(JSON), n2, 16, &g2, &start2);
+        TF_CHECK(r, r3.status == TF_COMPILE_OK);
+        scheduler_init(&s2, &g2);
+        n2[1].trim_us = 0;
+        scheduler_start(&s2, start2);
+        uint32_t plain = mock_hal_pulse(mock_hal_pulse_count() - 1)->width_ticks;
+        TF_CHECK(r, trimmed > plain);
+    }
 }

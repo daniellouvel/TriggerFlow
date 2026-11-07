@@ -4,6 +4,15 @@ Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
 Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.2 — 2026-11-07
+
+### Ajouté
+- SET_TRIM (prise de vue) accepte les sorties en impulsion (VALVE, DIGITAL_OUTPUT, FLASH_TRIGGER, CAMERA_TRIGGER en mode impulsion) : la correction allonge ou raccourcit la durée de l'impulsion, comme pour un délai. Une sortie ne peut pas partir plus tôt que son arrivée : seule la durée est réglée.
+
+### Vérification
+- Suite hôte : 470 vérifications, 0 échec (test ajouté : une correction allonge l'impulsion).
+- Non testé sur la carte : le firmware 0.2.2 doit être installé par mise à jour USB.
+
 ## 0.2.1 — 2026-11-06
 
 ### Retiré

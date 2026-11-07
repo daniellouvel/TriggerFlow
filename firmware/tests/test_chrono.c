@@ -255,7 +255,8 @@ void test_chrono(TestResult *r) {
         TF_CHECK(r, dev.nodes[4].trim_us == 10);
         const char *trim_bad = "{\"cmd\":\"SET_TRIM\",\"node\":3,\"trim_us\":10}";
         tf_dispatch_command(&dev, trim_bad, strlen(trim_bad), resp, sizeof(resp));
-        TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL); /* a flash is not a delay */
+        /* Node 3 est un FLASH_TRIGGER en impulsion : sa correction est la durée de l'impulsion (2026-11-07). */
+        TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL && dev.nodes[3].trim_us == 10);
         const char *trim_far = "{\"cmd\":\"SET_TRIM\",\"node\":9,\"trim_us\":10}";
         tf_dispatch_command(&dev, trim_far, strlen(trim_far), resp, sizeof(resp));
         TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
