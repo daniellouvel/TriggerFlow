@@ -9,9 +9,13 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 ### Ajouté
 - SET_TRIM (prise de vue) accepte les sorties en impulsion (VALVE, DIGITAL_OUTPUT, FLASH_TRIGGER, CAMERA_TRIGGER en mode impulsion) : la correction allonge ou raccourcit la durée de l'impulsion, comme pour un délai. Une sortie ne peut pas partir plus tôt que son arrivée : seule la durée est réglée.
 
+### Outillage
+- `hardware_smoke_test.py` : scénario `test_pulse_trim` (SET_TRIM sur une impulsion pendant un délai, 200 ms + 300 ms = 500000 µs). Aucun changement de firmware.
+
 ### Vérification
 - Suite hôte : 470 vérifications, 0 échec (test ajouté : une correction allonge l'impulsion).
-- Non testé sur la carte : le firmware 0.2.2 doit être installé par mise à jour USB.
+- Carte (DevKit ESP32-S3, mise à jour USB, GET_INFO 0.2.2) : `hardware_smoke_test.py` 15/15, dont `test_pulse_trim`.
+- Mesure électrique de la largeur d'impulsion : non faite (Phase 7, oscilloscope).
 
 ## 0.2.1 — 2026-11-06
 
