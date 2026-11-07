@@ -649,6 +649,36 @@ def test_long_pulse(ser):
     assert cmd(ser, {"cmd": "GET_STATUS"})["state"] == "IDLE"
 
 
+def test_pulse_trim(ser):
+    # Firmware 0.2.2 (2026-11-07): SET_TRIM on a pulse output lengthens or
+    # shortens the pulse itself (duration + trim). Trim is sent live during
+    # the DELAY, before the pulse executes, as in shooting. Node index is the
+    # 0-based position in "nodes": START=0, DELAY=1, VALVE pulse=2, END=3.
+    program = {
+        "version": 1, "name": "t_pulse_trim",
+        "nodes": [
+            {"id": 1, "type": "START", "params": {}},
+            {"id": 2, "type": "DELAY", "params": {"duration": 1, "unit": "s"}},
+            {"id": 3, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "pulse", "duration": 200, "unit": "ms"}},
+            {"id": 4, "type": "END", "params": {}},
+        ],
+        "connections": [
+            {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
+            {"from": {"node": 2, "port": "out"}, "to": {"node": 3, "port": "in"}},
+            {"from": {"node": 3, "port": "out"}, "to": {"node": 4, "port": "in"}},
+        ],
+    }
+    assert upload(ser, program)["ok"]
+    assert cmd(ser, {"cmd": "START"})["ok"]
+    reply = cmd(ser, {"cmd": "SET_TRIM", "node": 2, "trim_us": 300000})
+    assert reply["ok"], reply
+    time.sleep(1.5)
+    events = log_events(ser)
+    pulses = [e for e in events if e["kind"] == "pulse"]
+    assert len(pulses) == 1, events
+    assert pulses[0]["value"] == 500000, pulses  # 200 ms + 300 ms trim
+
+
 TESTS = [
     test_connect_and_info,
     test_linear_timing_and_node_exec,
@@ -664,6 +694,7 @@ TESTS = [
     test_valve_pulse,
     test_chained_pulses_after_delay_no_hang,
     test_long_pulse,
+    test_pulse_trim,
 ]
 
 
