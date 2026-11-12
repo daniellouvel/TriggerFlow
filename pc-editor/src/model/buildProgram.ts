@@ -32,9 +32,12 @@ export function buildProgram(
      * et attend autant avant de continuer, pour que l'ouverture tombe à
      * l'heure programmée. Vanne : table des vannes ; flash : table des flashs. */
     if (n.type === "VALVE" || n.type === "FLASH_TRIGGER") {
-      const ch = String(n.params.channel ?? "");
+      /* Seule la table compte : une valeur ancienne gardée sur le bloc (fichier
+       * ouvert, réglage précédent) ne doit jamais partir vers la carte (2026-11-12). */
+      const { latency_us: _stale, ...params } = n.params;
+      const ch = String(params.channel ?? "");
       const latencyUs = n.type === "VALVE" ? (valves[ch] ? Math.round(valves[ch].openMs * 1000) : 0) : (flashes[ch]?.latencyUs ?? 0);
-      return latencyUs > 0 ? { ...n, params: { ...n.params, latency_us: latencyUs } } : n;
+      return latencyUs > 0 ? { ...n, params: { ...params, latency_us: latencyUs } } : { ...n, params };
     }
     if (n.type !== "DELAY_CALC") return n;
     const out = String(n.params.flash ?? "none");

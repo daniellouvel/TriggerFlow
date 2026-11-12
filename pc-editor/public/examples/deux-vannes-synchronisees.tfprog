@@ -37,8 +37,7 @@
         "duration": 100,
         "unit": "ms",
         "pulseWait": "on",
-        "live": "off",
-        "latency_us": 100000
+        "live": "off"
       },
       "position": {
         "x": 60,
@@ -55,8 +54,7 @@
         "duration": 100,
         "unit": "ms",
         "pulseWait": "on",
-        "live": "off",
-        "latency_us": 50000
+        "live": "off"
       },
       "position": {
         "x": 320,
@@ -124,17 +122,5 @@
         "port": "in"
       }
     }
-  ],
-  "valves": {
-    "Vanne 1": {
-      "profileId": "exemple-vanne-1",
-      "name": "Vanne rapide",
-      "openMs": 100
-    },
-    "Vanne 2": {
-      "profileId": "exemple-vanne-2",
-      "name": "Vanne lente",
-      "openMs": 50
-    }
-  }
+  ]
 }
