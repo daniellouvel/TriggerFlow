@@ -98,17 +98,17 @@ import { t } from "./i18n";
  * qui diffère forcément d'un appel à l'autre même pour un contenu
  * identique ; l'exclure est nécessaire, sinon la comparaison ne matche
  * jamais et le bouton reste rouge indéfiniment. */
-function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable, labels: Record<string, string> = {}): string {
+function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): string {
   /* Un téléchargement remet les blocs en disposition Ranger : la disposition n'est donc pas
    * ce qui distingue le programme envoyé. Même critère que « non enregistré » (2026-11-07). */
-  return contentSignature(name, nodes, edges, flashes, valves, labels);
+  return contentSignature(name, nodes, edges, flashes, valves);
 }
 
 /** Signature du CONTENU, pour le marquage « non enregistré » (2026-11-06).
  * Les positions sont exclues : déplacer un bloc ou lancer Ranger ne change
  * pas le programme, et ne doit pas faire clignoter le point orange. */
-function contentSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable, labels: Record<string, string> = {}): string {
-  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes, valves, labels);
+function contentSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): string {
+  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes, valves);
   return JSON.stringify({ ...rest, nodes: rest.nodes.map(({ position: _position, ...n }) => n) });
 }
 
@@ -200,10 +200,6 @@ function Editor() {
     isValveTable(initialProgram.valves) ? initialProgram.valves : {},
   );
   const valveTableRef = useRef(valveTable);
-  /* Noms personnels des canaux (2026-11-12), enregistrés avec le programme. */
-  const [channelLabels, setChannelLabels] = useState<Record<string, string>>({});
-  const channelLabelsRef = useRef(channelLabels);
-  useEffect(() => { channelLabelsRef.current = channelLabels; }, [channelLabels]);
   useEffect(() => { valveTableRef.current = valveTable; }, [valveTable]);
   /* Modifier ou supprimer un modèle recale aussi la table du programme. */
   const handleValveLibraryChange = useCallback((lib: ValveProfile[]) => {
@@ -398,10 +394,10 @@ function Editor() {
    * chaque frappe. */
   useEffect(() => {
     const id = setTimeout(() => {
-      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable, valveTable, channelLabels));
+      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable, valveTable));
     }, 500);
     return () => clearTimeout(id);
-  }, [nodes, edges, programName, flashTable, valveTable, channelLabels]);
+  }, [nodes, edges, programName, flashTable, valveTable]);
 
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
@@ -418,12 +414,11 @@ function Editor() {
       initial.edges,
       isFlashTable(initialProgram.flashes) ? initialProgram.flashes : {},
       isValveTable(initialProgram.valves) ? initialProgram.valves : {},
-      initialProgram.channelLabels ?? {},
     ),
   );
   const currentSignature = useMemo(
-    () => contentSignature(programName, nodes, edges, flashTable, valveTable, channelLabels),
-    [programName, nodes, edges, flashTable, valveTable, channelLabels],
+    () => contentSignature(programName, nodes, edges, flashTable, valveTable),
+    [programName, nodes, edges, flashTable, valveTable],
   );
   const dirty = savedSignature !== currentSignature;
 
@@ -823,10 +818,10 @@ function Editor() {
   };
 
   const handleExport = useCallback(async () => {
-    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, channelLabelsRef.current);
+    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
     const json = JSON.stringify(program, null, 2);
     const markSaved = () =>
-      setSavedSignature(contentSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, channelLabelsRef.current));
+      setSavedSignature(contentSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
     const pickers = window as unknown as FilePickers;
     if (pickers.showSaveFilePicker) {
       try {
@@ -876,8 +871,6 @@ function Editor() {
           const name = program.name ?? "programme";
           const flashes = isFlashTable(program.flashes) ? program.flashes : {};
           const valves = isValveTable(program.valves) ? program.valves : {};
-          const labels = program.channelLabels ?? {};
-          setChannelLabels(labels);
           commit(() => {
             setNodes(n);
             setEdges(e);
@@ -886,7 +879,7 @@ function Editor() {
           });
           setFlashTable(flashes);
           setValveTable(valves);
-          setSavedSignature(contentSignature(name, n, e, flashes, valves, labels));
+          setSavedSignature(contentSignature(name, n, e, flashes, valves));
         } catch {
           void showMessage(t("error.import_failed"));
         }
@@ -966,13 +959,13 @@ function Editor() {
     setDeviceState("busy");
     setDeviceMessage(null);
     try {
-      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, channelLabelsRef.current);
+      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
       const reply = await transport.sendFrame(uploadProgramFrame(program));
       if (reply.ok) {
         uploadedNodesRef.current = program.nodes;
         setUploadedNodes(program.nodes);
         setTrims({});
-        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, channelLabelsRef.current));
+        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
         setCompileErrorNodeId(null);
       } else if (typeof reply.node_index === "number") {
         /* node_index is the compiled IR index -- the same order as
@@ -980,7 +973,7 @@ function Editor() {
          * relied on already by GET_LOG's node_exec mapping). */
         const badNodeId = program.nodes[reply.node_index]?.id;
         setCompileErrorNodeId(badNodeId !== undefined ? String(badNodeId) : null);
-        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, channelLabelsRef.current));
+        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
       }
       setDeviceMessage(reply.ok ? t("device.upload_ok") : refusal(reply.error));
       return reply.ok;
@@ -1016,15 +1009,13 @@ function Editor() {
         setUploadedNodes(program.nodes);
         const flashes =isFlashTable(program.flashes) ? program.flashes : {};
         const valves = isValveTable(program.valves) ? program.valves : {};
-        const labels = program.channelLabels ?? {};
-        setChannelLabels(labels);
         setFlashTable(flashes);
         setValveTable(valves);
         setTrims({});
         /* Same shape as currentProgramJson will settle to once nodes/edges/
          * programName above actually commit, so the button reads "synced"
          * immediately rather than flashing red for one render. */
-        setSyncedProgramJson(programSignature(name, n, e, flashes, valves, labels));
+        setSyncedProgramJson(programSignature(name, n, e, flashes, valves));
         setDeviceMessage(t("device.download_ok"));
       } else {
         setDeviceMessage(refusal(reply.error));
@@ -1212,16 +1203,6 @@ function Editor() {
     return table;
   }, [uploadedNodes]);
 
-  /* Nom personnel d'un canal : vide = pas de nom (2026-11-12). */
-  const onChannelLabel = useCallback((channel: string, label: string) => {
-    setChannelLabels((prev) => {
-      const next = { ...prev };
-      if (label.trim()) next[channel] = label;
-      else delete next[channel];
-      return next;
-    });
-  }, []);
-
   /* Couleur par canal : tous les blocs qui pilotent un même canal prennent la
    * couleur choisie sur l'un d'eux (2026-11-12). Le premier bloc coloré gagne. */
   const channelColors = useMemo(() => {
@@ -1247,15 +1228,15 @@ function Editor() {
    * blocs) rend ça négligeable ; à revoir si ça devient un vrai graphe
    * énorme. */
   const currentProgramJson = useMemo(
-    () => programSignature(programName, nodes, edges, flashTable, valveTable, channelLabels),
-    [programName, nodes, edges, flashTable, valveTable, channelLabels],
+    () => programSignature(programName, nodes, edges, flashTable, valveTable),
+    [programName, nodes, edges, flashTable, valveTable],
   );
   const programDirty = syncedProgramJson === null || currentProgramJson !== syncedProgramJson;
   /* Taille du programme telle que le firmware la vérifiera à l'envoi
    * (octets et tokens, voir model/programSize.ts). */
   const programSize = useMemo(
-    () => measureProgram(buildProgram(programName, nodes, edges, flashTable, valveTable, channelLabels)),
-    [programName, nodes, edges, flashTable, valveTable, channelLabels],
+    () => measureProgram(buildProgram(programName, nodes, edges, flashTable, valveTable)),
+    [programName, nodes, edges, flashTable, valveTable],
   );
   const programSizeLevel = sizeLevel(programSize);
 
@@ -1659,13 +1640,7 @@ function Editor() {
         </div>
 
         <div className="props-col">
-          <PropertiesPanel
-            node={selectedNode}
-            onChange={onParamChange}
-            onUiChange={onUiChange}
-            channelLabels={channelLabels}
-            onChannelLabel={onChannelLabel}
-          />
+          <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} />
           <ShootingPanel
             nodes={nodes}
             trims={trims}
@@ -1736,7 +1711,6 @@ function Editor() {
             describe={describeLogEvent}
             delays={delayTable}
             channelColors={channelColors}
-            channelLabels={channelLabels}
           />
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
         </div>

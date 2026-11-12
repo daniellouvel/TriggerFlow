@@ -204,8 +204,6 @@ export const fr: Record<string, string> = {
   "validation.too_many_blocks": "{count} blocs : le contrôleur en accepte {max} au plus",
   "device.waiting_stop_hint": "Une séquence attend une entrée : arrêtez-la pour envoyer le programme.",
   "flash_trigger.slow_warning": "Retard de {s} s : le retard d'un flash est en microsecondes. Vérifiez la valeur saisie.",
-  "channel.personal_placeholder": "Nom personnel (ex. Cadre)",
-  "channel.personal_name": "Nom personnel du canal",
   "valve.slow_warning": "Temps de réponse de {s} s : vérifiez l'unité (ms). La séquence attendra aussi longtemps.",
   "validation.duration_out_of_range": "{count} bloc(s) avec une durée négative ou de plus de 30 minutes",
 

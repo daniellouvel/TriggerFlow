@@ -48,8 +48,6 @@ export interface ProgramFile {
    * puissance, sur chaque sortie flash, avec une copie de son retard --
    * voir model/flashLibrary.ts. Ignoré par le firmware. */
   flashes?: FlashTable;
-  /** Noms personnels des canaux (2026-11-12), saisis dans l'éditeur : {"Vanne 1": "Cadre"}. Le firmware les ignore. */
-  channelLabels?: Record<string, string>;
   /** Électrovannes du programme (2026-11-06) : modèle par sortie, voir model/valveTable.ts. Ignoré par le firmware. */
   valves?: ValveTable;
 }

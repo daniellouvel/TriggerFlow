@@ -9,15 +9,12 @@ interface Props {
   node: BlockNode | null;
   onChange: (nodeId: string, key: string, value: string | number) => void;
   onUiChange: (nodeId: string, patch: ProgramNodeUi) => void;
-  /** Noms personnels des canaux (2026-11-12) et leur modification. */
-  channelLabels?: Record<string, string>;
-  onChannelLabel?: (channel: string, label: string) => void;
 }
 
 /** Panneau de propriétés -- champs générés depuis le schéma du bloc
  * sélectionné (docs/06-moteur-de-blocs.md §6.4), jamais codés en dur par
  * type de nœud. */
-export function PropertiesPanel({ node, onChange, onUiChange, channelLabels, onChannelLabel }: Props) {
+export function PropertiesPanel({ node, onChange, onUiChange }: Props) {
   if (!node) {
     return (
       <div className="panel">
@@ -176,19 +173,10 @@ export function PropertiesPanel({ node, onChange, onUiChange, channelLabels, onC
                   )}
                   {options.map((opt) => (
                     <option key={opt} value={opt}>
-                      {channelLabel(opt, channelLabels)}
+                      {channelLabel(opt)}
                     </option>
                   ))}
                 </select>
-                {onChannelLabel && String(value ?? "") !== "" && (
-                  <input
-                    className="select-input"
-                    placeholder={t("channel.personal_placeholder")}
-                    value={channelLabels?.[String(value ?? "")] ?? ""}
-                    onChange={(e) => onChannelLabel(String(value ?? ""), e.target.value)}
-                    aria-label={t("channel.personal_name")}
-                  />
-                )}
               </div>
             );
           }

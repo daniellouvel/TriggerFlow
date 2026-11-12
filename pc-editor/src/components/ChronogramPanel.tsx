@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { buildChronogram, type ChronoMark, type DelayInfo } from "../model/chronogram.ts";
-import { channelLabel } from "../model/channelPools.ts";
 import type { LogEvent } from "./LogPanel.tsx";
 
 const ROW_H = 26;
@@ -118,13 +117,10 @@ export function ChronogramPanel({
   events,
   delays,
   channelColors,
-  channelLabels,
 }: {
   events: LogEvent[];
   delays?: Map<number, DelayInfo>;
   channelColors?: Map<string, string>;
-  /** Noms personnels des canaux (2026-11-12), affichés à la place du nom firmware. */
-  channelLabels?: Record<string, string>;
 }) {
   const [zoomIndex, setZoomIndex] = useState(0);
   const [large, setLarge] = useState(false);
@@ -279,7 +275,7 @@ export function ChronogramPanel({
               title={rowSpanText(row.marks, fmt)}
               style={{ height: rowH, borderLeft: row.color ? `4px solid ${row.color}` : undefined }}
             >
-              {channelLabel(row.channel, channelLabels)}
+              {row.channel}
             </div>
           ))}
         </div>
