@@ -15,6 +15,7 @@ export type AppMenuActions = {
   deleteSelected: () => void;
   hasSelection: boolean;
   openSettings: () => void;
+  openBlockDefaults: () => void;
   openFlashes: () => void;
   openValves: () => void;
   connected: boolean;
@@ -57,6 +58,7 @@ function buildAppMenus(a: AppMenuActions): MenuGroup[] {
       label: t("menu.config"),
       items: [
         { label: t("action.settings"), icon: <IconSettings />, shortcut: "Ctrl+,", onSelect: a.openSettings },
+        { label: t("action.block_defaults"), icon: <IconSettings />, onSelect: a.openBlockDefaults },
         { label: t("action.flashes"), icon: <IconFlash />, onSelect: a.openFlashes },
         { label: t("action.valves"), icon: <IconChip />, onSelect: a.openValves },
         {

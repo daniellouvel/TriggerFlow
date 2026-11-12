@@ -31,7 +31,7 @@ import { ValveLibraryPanel } from "./components/ValveLibraryPanel";
 import { loadValveLibrary, saveValveLibrary, type ValveProfile } from "./model/valveLibrary";
 import { assignValve, isValveTable, syncValveTable, type ValveTable } from "./model/valveTable";
 import { LogPanel, type LogEvent } from "./components/LogPanel";
-import { SettingsPanel } from "./components/SettingsPanel";
+import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsPanel";
 import { FlashPanel } from "./components/FlashPanel";
 import { ShootingPanel } from "./components/ShootingPanel";
 import { pendingTrim, type KeepTarget, type TrimTable } from "./model/trims";
@@ -181,7 +181,8 @@ function Editor() {
     null,
   );
   const [programName, setProgramName] = useState(initialProgram.name);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  /* Une fenêtre par réglage (2026-11-12) : null = aucune ouverte. */
+  const [settingsOpen, setSettingsOpen] = useState<null | "visibility" | "defaults">(null);
   /* Version du firmware lue à la connexion (GET_INFO), affichée dans Aide (2026-11-06). */
   const [firmwareVersion, setFirmwareVersion] = useState<string | null>(null);
   /* Flashs (2026-11-02) : bibliothèque de ce navigateur, table du
@@ -1349,7 +1350,8 @@ function Editor() {
     redo,
     deleteSelected,
     hasSelection: selectedId !== null,
-    openSettings: () => setSettingsOpen(true),
+    openSettings: () => setSettingsOpen("visibility"),
+    openBlockDefaults: () => setSettingsOpen("defaults"),
     openFlashes: () => setFlashOpen(true),
     openValves: () => setValveOpen(true),
     connected: deviceState !== "disconnected",
@@ -1368,7 +1370,7 @@ function Editor() {
     newProgram: () => void newProgram(),
     openProgram: () => void openProgram(),
     save: () => void handleExport(),
-    openSettings: () => setSettingsOpen(true),
+    openSettings: () => setSettingsOpen("visibility"),
     sendAndStart: () => {
       if (deviceState === "connected" && engineState === "IDLE") void handleSendAndStart();
     },
@@ -1725,15 +1727,20 @@ function Editor() {
         />
       )}
 
-      {settingsOpen && (
-        <SettingsPanel
+      {settingsOpen === "visibility" && (
+        <BlockVisibilityPanel
           hidden={hiddenBlocks}
           onToggle={toggleHiddenBlock}
           onShowAll={showAllBlocks}
+          onClose={() => setSettingsOpen(null)}
+        />
+      )}
+      {settingsOpen === "defaults" && (
+        <BlockDefaultsPanel
           defaults={blockDefaults}
-          onDefaultChange={setBlockDefault}
-          onDefaultsReset={resetBlockDefaults}
-          onClose={() => setSettingsOpen(false)}
+          onChange={setBlockDefault}
+          onReset={resetBlockDefaults}
+          onClose={() => setSettingsOpen(null)}
         />
       )}
     </div>

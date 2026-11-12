@@ -175,7 +175,8 @@ export const fr: Record<string, string> = {
   "action.pause": "Pause",
   "action.resume": "Reprendre",
   "action.stop": "Arrêter",
-  "action.settings": "Paramètres",
+  "action.settings": "Blocs affichés…",
+  "action.block_defaults": "Valeurs par défaut des blocs…",
   "action.flashes": "Flashs",
   "action.valves": "Électrovannes",
 
@@ -406,7 +407,7 @@ export const fr: Record<string, string> = {
   "chrono.enlarge": "Agrandir la fenêtre",
   "chrono.close": "Fermer",
 
-  "settings.title": "Paramètres",
+  "settings.visibility_title": "Blocs affichés",
   "settings.blocks_hint": "Choisissez les blocs affichés dans la palette. Préférence locale à ce navigateur -- n'affecte pas le programme enregistré.",
   "settings.show_all": "Tout réafficher",
   "settings.defaults_title": "Valeurs par défaut des blocs",
