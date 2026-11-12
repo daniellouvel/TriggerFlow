@@ -1154,7 +1154,7 @@ function Editor() {
       return t("log.measure", { id: node?.id ?? "?", us: value }) + speed;
     }
     if (e.kind === "delay_calc") return t("log.delay_calc", { id: node?.id ?? "?", us: value });
-    if (e.kind === "node_exec") return t("log.node_exec", { id: node?.id ?? "?", type: node?.type ?? "?" });
+    if (e.kind === "node_exec") return t("log.node_exec", { id: node?.id ?? "?", type: node?.ui?.label?.trim() || node?.type || "?" });
     return null;
   }, []);
 
@@ -1166,7 +1166,9 @@ function Editor() {
       if (node.type !== "DELAY") return;
       const durationUs = durationMicros(node.params);
       if (durationUs === null) return;
-      table.set(index, { label: t("chrono.delay_row", { id: node.id }), durationUs, color: blockColorHex(node.ui?.color) });
+      /* Nom donné par l'utilisateur au bloc en priorité, sinon « Délai #id ». */
+      const label = node.ui?.label?.trim() || t("chrono.delay_row", { id: node.id });
+      table.set(index, { label, durationUs, color: blockColorHex(node.ui?.color) });
     });
     return table;
   }, [uploadedNodes]);

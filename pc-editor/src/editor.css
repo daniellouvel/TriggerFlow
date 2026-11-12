@@ -600,6 +600,9 @@
 /* Chronogramme (2026-11-12). Sans ces règles, les formes SVG prenaient le
  * noir par défaut et le texte aussi : un pavé noir sur fond sombre. */
 .log-views { display: flex; gap: 4px; margin: 4px 0 6px; }
+/* Vue chronogramme (2026-11-12) : pas de hauteur max ni de défilement ici, sinon
+ * la boîte de 200 px laisse un grand vide sous le graphe et coupe la fenêtre. */
+.log-lines.log-lines-chrono { max-height: none; overflow: visible; }
 .log-views .tool-btn.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 .chrono-band { fill: transparent; }
@@ -619,8 +622,11 @@
 .chrono-body { display: flex; align-items: flex-start; }
 .chrono-labels { flex: 0 0 110px; font-size: 11px; color: var(--text); }
 .chrono-labels .chrono-label { display: flex; align-items: center; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chrono-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+.chrono-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; }
 .chrono-inner { position: relative; }
+/* Fenêtre d'affichage redimensionnable (2026-11-12) : hauteur auto selon le
+ * graphe, coin bas-droit pour l'agrandir ou la réduire. */
+.chrono-frame { width: 100%; min-width: 0; min-height: 90px; max-width: 100%; overflow: auto; resize: both; border: 1px solid var(--border); border-radius: 6px; padding: 4px; box-sizing: border-box; }
 /* Hauteur fixée par le composant (style inline) : « height: auto » faisait
  * suivre au SVG sa largeur et décalait les noms des canaux (2026-11-12). */
 svg.chrono { display: block; }
@@ -637,8 +643,11 @@ svg.chrono { display: block; }
 .chrono-ticks .chrono-tick { position: absolute; top: 0; font-size: 10px; color: var(--text-dim); white-space: nowrap; }
 
 /* Fenêtre agrandie du chronogramme : recouvre l'éditeur, lignes plus hautes. */
+/* Fenêtre agrandie (2026-11-12) : sa taille suit le graphe, centrée, sans
+ * grand vide autour ; elle ne dépasse qu'au-delà de l'écran. */
 .chrono-panel.chrono-large {
-  position: fixed; inset: 5vh 4vw; z-index: 900; background: var(--surface);
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 900; background: var(--surface);
+  width: min(92vw, 1100px); max-height: 90vh; height: auto;
   border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow);
   padding: 14px; overflow: auto; display: flex; flex-direction: column;
 }

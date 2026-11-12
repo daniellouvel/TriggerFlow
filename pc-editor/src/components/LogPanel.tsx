@@ -85,7 +85,7 @@ export function LogPanel({ connected, events, onRefresh, onClear, describe, dela
         </button>
       </div>
       {view === "chrono" ? (
-        <div className="log-lines">
+        <div className="log-lines log-lines-chrono">
           <ChronogramPanel events={events} delays={delays} channelColors={channelColors} />
         </div>
       ) : (
