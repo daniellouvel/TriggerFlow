@@ -390,6 +390,13 @@ export const fr: Record<string, string> = {
   "log.empty": "Aucun événement (vide après lecture, ou aucune séquence exécutée encore).",
   "log.run_started": "Séquence démarrée",
   "log.only_last_run": "Dernière séquence seulement",
+  "log.view_journal": "Journal",
+  "log.view_chrono": "Chronogramme",
+  "chrono.title": "Chronogramme de la dernière séquence",
+  "chrono.empty": "Aucune impulsion, sortie ou entrée enregistrée dans la dernière séquence.",
+  "chrono.on": "allumé",
+  "chrono.off": "éteint",
+  "chrono.ms": "{ms} ms",
 
   "settings.title": "Paramètres",
   "settings.blocks_hint": "Choisissez les blocs affichés dans la palette. Préférence locale à ce navigateur -- n'affecte pas le programme enregistré.",

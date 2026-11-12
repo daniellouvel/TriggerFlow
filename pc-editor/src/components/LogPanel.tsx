@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { t } from "../i18n";
+import { ChronogramPanel } from "./ChronogramPanel.tsx";
 
 /** channel/value are absent for "node_exec" (App.tsx's node-highlighting
  * signal, carries node_index instead -- see tf_event_log.h) -- filtered
@@ -35,6 +36,8 @@ interface Props {
  * tf_event_log.h) ; affiché ici comme un séparateur visuel distinct. */
 export function LogPanel({ connected, events, onRefresh, onClear, describe }: Props) {
   const [onlyLastRun, setOnlyLastRun] = useState(true);
+  /* Vue du journal ou chronogramme de la dernière séquence (2026-11-12). */
+  const [view, setView] = useState<"journal" | "chrono">("journal");
   /* Temps relatif au dernier marqueur "start" qui précède chaque événement
    * (2026-11-06) : le firmware horodate en µs depuis le démarrage de la
    * carte, pas depuis la séquence. Affichage seulement ; la valeur reçue
@@ -69,6 +72,19 @@ export function LogPanel({ connected, events, onRefresh, onClear, describe }: Pr
           </button>
         </div>
       </div>
+      <div className="log-views" role="tablist">
+        <button className={`tool-btn ${view === "journal" ? "active" : ""}`} role="tab" aria-selected={view === "journal"} onClick={() => setView("journal")}>
+          {t("log.view_journal")}
+        </button>
+        <button className={`tool-btn ${view === "chrono" ? "active" : ""}`} role="tab" aria-selected={view === "chrono"} onClick={() => setView("chrono")}>
+          {t("log.view_chrono")}
+        </button>
+      </div>
+      {view === "chrono" ? (
+        <div className="log-lines">
+          <ChronogramPanel events={events} />
+        </div>
+      ) : (
       <div className="log-lines">
         {visible.length === 0 ? (
           <p className="empty-hint">{t("log.empty")}</p>
@@ -94,6 +110,7 @@ export function LogPanel({ connected, events, onRefresh, onClear, describe }: Pr
           )
         )}
       </div>
+      )}
     </div>
   );
 }

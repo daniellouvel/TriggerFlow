@@ -6,6 +6,7 @@ Règle : la version éditeur évolue indépendamment de la version firmware (`fi
 ## 0.2.4 — 2026-11-12
 
 ### Ajouté
+- Chronogramme de la dernière séquence (onglet « Chronogramme » du journal) : une ligne par canal, impulsions en barres, niveaux en traits, entrées en triangles. Construit à partir du journal de la carte, sans nouvelle commande firmware.
 - Bouton « Envoyer et lancer » : envoie le programme puis démarre la séquence. Raccourcis : F5 (envoyer et lancer), Maj+F5 (arrêter), actifs aussi depuis un champ de saisie.
 - Les refus du contrôleur sont affichés en français (`src/protocol/deviceErrors.ts`). Un message inconnu reste affiché tel quel.
 - Avertissement quand une durée est négative ou dépasse 30 minutes (le firmware 0.2.4 refuse ce programme).
