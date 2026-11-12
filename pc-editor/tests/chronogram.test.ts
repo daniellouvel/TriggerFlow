@@ -13,12 +13,20 @@ test("une ligne par canal, instants relatifs au dernier démarrage", () => {
   ];
   const chrono = buildChronogram(events);
   assert.deepEqual(chrono.rows.map((r) => r.channel), ["Vanne 1", "Flash 1"]);
-  assert.deepEqual(chrono.rows[0].marks, [
-    { kind: "level", at: 400, on: true },
-    { kind: "level", at: 1500, on: false },
-  ]);
+  assert.deepEqual(chrono.rows[0].marks, [{ kind: "high", start: 400, end: 1500 }]);
   assert.deepEqual(chrono.rows[1].marks, [{ kind: "pulse", start: 1000, width: 1000 }]);
   assert.equal(chrono.span, 2000);
+});
+
+test("sortie maintenue à 1 : bande jusqu'à la fin de la séquence si pas d'arrêt", () => {
+  const events: LogEvent[] = [
+    { tick: 0, kind: "start" },
+    { tick: 100, kind: "output", channel: "Déclencheur", value: 1 },
+    { tick: 3100, kind: "pulse", channel: "Flash 1", value: 50 },
+  ];
+  const chrono = buildChronogram(events);
+  const trigger = chrono.rows.find((r) => r.channel === "Déclencheur")!;
+  assert.deepEqual(trigger.marks, [{ kind: "high", start: 100, end: 3150 }]);
 });
 
 test("seule la dernière séquence est tracée", () => {
@@ -47,6 +55,6 @@ test("entrées tracées, événements sans canal ignorés", () => {
 
 test("sans marqueur de démarrage, tout le journal est pris ; vide donne une échelle de 1 µs", () => {
   const chrono = buildChronogram([{ tick: 5, kind: "output", channel: "Relais", value: 1 }]);
-  assert.deepEqual(chrono.rows[0].marks, [{ kind: "level", at: 5, on: true }]);
+  assert.deepEqual(chrono.rows[0].marks, [{ kind: "high", start: 5, end: 5 }]);
   assert.deepEqual(buildChronogram([]), { rows: [], span: 1 });
 });

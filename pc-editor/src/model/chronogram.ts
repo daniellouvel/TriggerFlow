@@ -13,7 +13,9 @@ import type { LogEvent } from "../components/LogPanel.tsx";
  */
 export type ChronoMark =
   | { kind: "pulse"; start: number; width: number }
-  | { kind: "level"; at: number; on: boolean }
+  /** Sortie maintenue à 1 de `start` à `end` (µs). `end` est le changement
+   * suivant, ou la fin de la séquence si la sortie reste allumée. */
+  | { kind: "high"; start: number; end: number }
   | { kind: "input"; at: number };
 
 export interface ChronoRow {
@@ -44,6 +46,7 @@ export function buildChronogram(events: LogEvent[]): Chronogram {
   };
 
   let span = 1;
+  const levels: { channel: string; at: number; on: boolean }[] = [];
   for (const e of run) {
     if (e.channel === undefined || e.channel === "") continue;
     const at = e.tick - base;
@@ -52,12 +55,27 @@ export function buildChronogram(events: LogEvent[]): Chronogram {
       rowFor(e.channel).marks.push({ kind: "pulse", start: at, width });
       span = Math.max(span, at + width);
     } else if (e.kind === "output") {
-      rowFor(e.channel).marks.push({ kind: "level", at, on: (e.value ?? 0) !== 0 });
+      rowFor(e.channel); // la ligne suit l'ordre d'apparition dans le journal
+      levels.push({ channel: e.channel, at, on: (e.value ?? 0) !== 0 });
       span = Math.max(span, at);
     } else if (e.kind === "input") {
       rowFor(e.channel).marks.push({ kind: "input", at });
       span = Math.max(span, at);
     }
+  }
+
+  /* Un niveau devient une bande « à 1 » jusqu'au changement suivant. Sans
+   * ce calcul, on ne voyait que l'instant d'allumage : une sortie maintenue
+   * pendant une seconde ne se distinguait pas d'une sortie coupée aussitôt. */
+  for (const channel of new Set(levels.map((l) => l.channel))) {
+    const changes = levels.filter((l) => l.channel === channel);
+    const row = rowFor(channel);
+    changes.forEach((l, i) => {
+      if (!l.on) return;
+      const next = changes[i + 1];
+      const end = next ? next.at : span;
+      row.marks.push({ kind: "high", start: l.at, end: Math.max(end, l.at) });
+    });
   }
 
   return { rows: [...rows.values()], span };

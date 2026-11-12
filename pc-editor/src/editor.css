@@ -628,8 +628,7 @@ svg.chrono { display: block; height: auto; }
 .chrono-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
 .chrono-pulse { fill: var(--cat-output); fill-opacity: 0.85; stroke: none; }
 .chrono-input { fill: var(--cat-input); stroke: none; }
-.chrono-level-on { stroke: var(--activity); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.chrono-level-off { stroke: var(--text-faint); stroke-width: 2; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.chrono-high { fill: var(--activity); fill-opacity: 0.55; stroke: none; }
 .chrono-ticks { position: relative; height: 16px; margin-top: 2px; }
 .chrono-ticks .chrono-tick { position: absolute; top: 0; font-size: 10px; color: var(--text-dim); white-space: nowrap; }
 

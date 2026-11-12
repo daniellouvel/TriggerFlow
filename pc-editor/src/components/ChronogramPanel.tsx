@@ -20,7 +20,9 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
   const h = rowH - Math.round(rowH / 2);
   if (m.kind === "pulse") {
     const x = frac(m.start, span) * VIEW_W;
-    const w = Math.max(3, frac(m.width, span) * VIEW_W);
+    /* Largeur minimale : une impulsion de quelques ms ne doit pas disparaître
+     * à l'échelle de la durée totale (voir le zoom pour le détail). */
+    const w = Math.max(8, frac(m.width, span) * VIEW_W);
     return (
       <rect key={key} className="chrono-pulse" x={x} y={top} width={w} height={h} rx={2}>
         <title>{`${(m.start / 1000).toFixed(2)} ms → ${((m.start + m.width) / 1000).toFixed(2)} ms`}</title>
@@ -35,11 +37,12 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
       </polygon>
     );
   }
-  const x = frac(m.at, span) * VIEW_W;
+  const x = frac(m.start, span) * VIEW_W;
+  const w = Math.max(2, frac(m.end - m.start, span) * VIEW_W);
   return (
-    <line key={key} className={m.on ? "chrono-level-on" : "chrono-level-off"} x1={x} x2={x} y1={top - 3} y2={top + h + 3}>
-      <title>{`${(m.at / 1000).toFixed(2)} ms : ${m.on ? t("chrono.on") : t("chrono.off")}`}</title>
-    </line>
+    <rect key={key} className="chrono-high" x={x} y={top} width={w} height={h} rx={1}>
+      <title>{`${(m.start / 1000).toFixed(2)} ms → ${(m.end / 1000).toFixed(2)} ms : ${t("chrono.on")}`}</title>
+    </rect>
   );
 }
 
