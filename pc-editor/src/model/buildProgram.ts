@@ -1,0 +1,36 @@
+import type { Edge } from "@xyflow/react";
+import type { ProgramFile } from "./program.ts";
+import { flowToProgram, type BlockNode } from "./graphAdapter.ts";
+import type { FlashTable } from "./flashLibrary.ts";
+import type { ValveTable } from "./valveTable.ts";
+
+/**
+ * Programme tel qu'il est envoyé au contrôleur et enregistré : le graphe du
+ * canevas, plus ce que le firmware ne peut pas retrouver seul.
+ *
+ * Délai calculé : « flash » désigne la sortie dont le retard est retranché
+ * du délai. L'éditeur le résout ici en "flash_latency", en microsecondes
+ * (le firmware l'ajoute à "correction", tf_program_compiler.c). Un flash
+ * donne son retard mesuré, déjà en µs ; une électrovanne donne son temps de
+ * réponse, tenu en millisecondes dans la table des vannes.
+ *
+ * Corrigé le 2026-11-12 : le temps de la vanne partait tel quel, donc 12 ms
+ * étaient comptés comme 12 µs. Sorti de App.tsx le même jour pour être
+ * testé (tests/buildProgram.test.ts).
+ */
+export function buildProgram(name: string, nodes: BlockNode[], edges: Edge[], flashes: FlashTable, valves: ValveTable): ProgramFile {
+  const program = flowToProgram(name, nodes, edges);
+  program.nodes = program.nodes.map((n) => {
+    if (n.type !== "DELAY_CALC") return n;
+    const out = String(n.params.flash ?? "none");
+    let latency = 0;
+    if (out !== "none") {
+      if (flashes[out]) latency = flashes[out].latencyUs;
+      else if (valves[out]) latency = Math.round(valves[out].openMs * 1000);
+    }
+    return { ...n, params: { ...n.params, flash_latency: latency } };
+  });
+  if (Object.keys(flashes).length > 0) program.flashes = flashes;
+  if (Object.keys(valves).length > 0) program.valves = valves;
+  return program;
+}

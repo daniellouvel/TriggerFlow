@@ -1,7 +1,7 @@
 import dagre from "@dagrejs/dagre";
 import type { Edge } from "@xyflow/react";
 import type { BlockNode } from "./graphAdapter";
-import { BLOCK_BY_TYPE } from "./blocks";
+import { BLOCK_BY_TYPE } from "./blocks.ts";
 
 /**
  * Réorganisation automatique du graphe entier ("Ranger", demande

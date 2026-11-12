@@ -50,6 +50,8 @@ import { BLOCK_BY_TYPE, CATEGORY_COLOR_VAR } from "./model/blocks";
 import { blockColorHex } from "./model/blockColors";
 import { NEW_PROGRAM_FILE } from "./model/exampleProgram";
 import { validateGraph, MAX_PROGRAM_BLOCKS } from "./model/validate";
+import { buildProgram } from "./model/buildProgram";
+import { deviceErrorKey, deviceFaultKey } from "./protocol/deviceErrors";
 import { findInsertPoint, insertBlockAt } from "./model/insertion";
 import { AppDialogHost } from "./components/AppDialogHost";
 import { FirmwareOverlay } from "./components/FirmwareOverlay";
@@ -76,7 +78,6 @@ import {
 } from "./protocol/commands";
 import {
   programToFlow,
-  flowToProgram,
   nextNodeId,
   defaultParamsFor,
   TF_MAX_VALUE_INPUTS,
@@ -111,19 +112,17 @@ function contentSignature(name: string, nodes: BlockNodeType[], edges: Edge[], f
  * canevas, plus la table des flashs, et pour chaque Délai calculé le
  * retard du flash qu'il compense ("flash_latency", ajouté par le firmware
  * à la correction saisie). */
-function buildProgram(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): ProgramFile {
-  const program = flowToProgram(name, nodes, edges);
-  program.nodes = program.nodes.map((n) => {
-    if (n.type !== "DELAY_CALC") return n;
-    /* Retard compensé : celui du flash, ou le temps de réponse de la vanne (2026-11-07). Clés distinctes : « Flash N » / « Vanne N ». */
-    const out = String(n.params.flash ?? "none");
-    const latency = out === "none" ? 0 : flashes[out]?.latencyUs ?? valves[out]?.openMs ?? 0;
-    return { ...n, params: { ...n.params, flash_latency: latency } };
-  });
-  if (Object.keys(flashes).length > 0) program.flashes = flashes;
-  if (Object.keys(valves).length > 0) program.valves = valves;
-  return program;
+/** Texte d'un refus du contrôleur : traduit quand le message est connu
+ * (protocol/deviceErrors.ts), sinon montré tel quel. */
+function refusal(error: unknown): string {
+  const key = deviceErrorKey(error);
+  return key ? t(key) : t("error.send_failed", { message: String(error ?? "?") });
 }
+
+/** Nombre d'événements que le contrôleur renvoie au plus par GET_LOG
+ * (TF_LOG_DRAIN_MAX, tf_commands.c) : une réponse pleine veut dire qu'il
+ * en reste. */
+const LOG_DRAIN_MAX = 32;
 
 const nodeTypes: NodeTypes = { block: BlockNode };
 const edgeTypes: EdgeTypes = { block: BlockEdge };
@@ -215,6 +214,8 @@ function Editor() {
   const [deviceState, setDeviceState] = useState<DeviceState>("disconnected");
   const [deviceMessage, setDeviceMessage] = useState<string | null>(null);
   const [engineState, setEngineState] = useState<EngineState>(null);
+  /* Raison d'un arrêt décidé par le contrôleur (GET_STATUS "fault"), en clé de traduction. */
+  const [faultKey, setFaultKey] = useState<string | null>(null);
   /* Vrai quand le moteur attend une entrée (GET_STATUS, 2026-11-06) : la séquence
    * reste « en cours » tant que l'entrée n'arrive pas. */
   const [waitingInput, setWaitingInput] = useState(false);
@@ -268,17 +269,24 @@ function Editor() {
     const transport = transportRef.current;
     if (!transport?.connected) return;
     try {
-      const reply = await transport.sendFrame(getLogFrame());
-      if (!reply.ok || !Array.isArray(reply.events)) return;
-      const newEvents = reply.events as LogEvent[];
-      if (newEvents.length === 0) return;
-      setLogEvents((prev) => [...prev, ...newEvents].slice(-LOG_EVENTS_MAX));
-      for (const evt of newEvents) {
-        if (evt.kind !== "node_exec" || evt.node_index === undefined) continue;
-        const jsonId = uploadedNodesRef.current[evt.node_index]?.id;
-        if (jsonId !== undefined) {
-          markNodeExecuted(String(jsonId));
+      /* Une réponse pleine veut dire qu'il reste des événements : on
+       * continue tout de suite au lieu d'attendre la seconde suivante, sinon
+       * le journal prend du retard dans une boucle. Borné : 8 lectures
+       * vident le tampon du contrôleur (256 événements). */
+      for (let round = 0; round < 8; round++) {
+        const reply = await transport.sendFrame(getLogFrame());
+        if (!reply.ok || !Array.isArray(reply.events)) return;
+        const newEvents = reply.events as LogEvent[];
+        if (newEvents.length === 0) return;
+        setLogEvents((prev) => [...prev, ...newEvents].slice(-LOG_EVENTS_MAX));
+        for (const evt of newEvents) {
+          if (evt.kind !== "node_exec" || evt.node_index === undefined) continue;
+          const jsonId = uploadedNodesRef.current[evt.node_index]?.id;
+          if (jsonId !== undefined) {
+            markNodeExecuted(String(jsonId));
+          }
         }
+        if (newEvents.length < LOG_DRAIN_MAX) return;
       }
     } catch {
       /* transient read/write error -- the next tick retries */
@@ -327,6 +335,7 @@ function Editor() {
           previousEngineStateRef.current = nextState;
           setEngineState(nextState);
           setWaitingInput(reply.waiting_input === true);
+          setFaultKey(deviceFaultKey(reply.fault));
         }
       } catch {
         /* transient read/write error -- the next tick retries */
@@ -893,13 +902,14 @@ function Editor() {
     setDeviceMessage(null);
   }, []);
 
-  const handleSendProgram = useCallback(async () => {
+  /* Renvoie true si le contrôleur a accepté le programme. */
+  const handleSendProgram = useCallback(async (): Promise<boolean> => {
     const transport = transportRef.current;
-    if (!transport?.connected) return;
+    if (!transport?.connected) return false;
     /* Un envoi efface sur le contrôleur toute correction de Prise de vue :
      * demander d'abord si certaines ne sont pas gardées. */
     const unsaved = Object.values(trimsRef.current).some((s) => pendingTrim(s) !== 0);
-    if (unsaved && !(await askConfirm(t("shoot.confirm_send")))) return;
+    if (unsaved && !(await askConfirm(t("shoot.confirm_send")))) return false;
     setDeviceState("busy");
     setDeviceMessage(null);
     try {
@@ -918,9 +928,11 @@ function Editor() {
         setCompileErrorNodeId(badNodeId !== undefined ? String(badNodeId) : null);
         setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
       }
-      setDeviceMessage(reply.ok ? t("device.upload_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
+      setDeviceMessage(reply.ok ? t("device.upload_ok") : refusal(reply.error));
+      return reply.ok;
     } catch (err) {
       setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
+      return false;
     } finally {
       setDeviceState("connected");
     }
@@ -958,7 +970,7 @@ function Editor() {
         setSyncedProgramJson(programSignature(name, n, e, flashes, valves));
         setDeviceMessage(t("device.download_ok"));
       } else {
-        setDeviceMessage(t("error.send_failed", { message: String(reply.error ?? "?") }));
+        setDeviceMessage(refusal(reply.error));
       }
     } catch (err) {
       setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
@@ -977,13 +989,19 @@ function Editor() {
       if (reply.ok) {
         setExecutedNodeIds(new Set()); /* fresh run -- clear the previous run's trace */
       }
-      setDeviceMessage(reply.ok ? t("device.start_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
+      setDeviceMessage(reply.ok ? t("device.start_ok") : refusal(reply.error));
     } catch (err) {
       setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
     } finally {
       setDeviceState("connected");
     }
   }, []);
+
+  /* Envoyer puis démarrer (2026-11-12) : le geste répété à chaque essai
+   * pendant un réglage. Rien ne démarre si l'envoi est refusé. */
+  const handleSendAndStart = useCallback(async () => {
+    if (await handleSendProgram()) await handleStartDevice();
+  }, [handleSendProgram, handleStartDevice]);
 
   const handleStopDevice = useCallback(async () => {
     const transport = transportRef.current;
@@ -992,7 +1010,7 @@ function Editor() {
     setDeviceMessage(null);
     try {
       const reply = await transport.sendFrame(stopFrame());
-      setDeviceMessage(reply.ok ? t("device.stop_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
+      setDeviceMessage(reply.ok ? t("device.stop_ok") : refusal(reply.error));
     } catch (err) {
       setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
     } finally {
@@ -1007,7 +1025,7 @@ function Editor() {
     setDeviceMessage(null);
     try {
       const reply = await transport.sendFrame(pauseFrame());
-      setDeviceMessage(reply.ok ? t("device.pause_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
+      setDeviceMessage(reply.ok ? t("device.pause_ok") : refusal(reply.error));
     } catch (err) {
       setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
     } finally {
@@ -1022,7 +1040,7 @@ function Editor() {
     setDeviceMessage(null);
     try {
       const reply = await transport.sendFrame(resumeFrame());
-      setDeviceMessage(reply.ok ? t("device.resume_ok") : t("error.send_failed", { message: String(reply.error ?? "?") }));
+      setDeviceMessage(reply.ok ? t("device.resume_ok") : refusal(reply.error));
     } catch (err) {
       setDeviceMessage(t("error.send_failed", { message: err instanceof Error ? err.message : String(err) }));
     } finally {
@@ -1297,6 +1315,12 @@ function Editor() {
     openProgram: () => void openProgram(),
     save: () => void handleExport(),
     openSettings: () => setSettingsOpen(true),
+    sendAndStart: () => {
+      if (deviceState === "connected" && engineState === "IDLE") void handleSendAndStart();
+    },
+    stop: () => {
+      if (deviceState === "connected") void handleStopDevice();
+    },
   });
 
   return (
@@ -1338,6 +1362,11 @@ function Editor() {
         {validation.unreachable.size > 0 && (
           <div className="warning-pill" title={t("validation.unreachable", { count: validation.unreachable.size })}>
             ⚠ {t("validation.unreachable", { count: validation.unreachable.size })}
+          </div>
+        )}
+        {validation.durationOutOfRange.size > 0 && (
+          <div className="warning-pill danger" title={t("validation.duration_out_of_range", { count: validation.durationOutOfRange.size })}>
+            ⚠ {t("validation.duration_out_of_range", { count: validation.durationOutOfRange.size })}
           </div>
         )}
         {validation.illegalCycle.size > 0 && (
@@ -1407,6 +1436,14 @@ function Editor() {
           </button>
           <button
             className="tool-btn"
+            onClick={handleSendAndStart}
+            disabled={deviceState !== "connected" || engineState !== "IDLE"}
+            title={t("action.send_start_hint")}
+          >
+            ⇪▶ {t("action.send_start")}
+          </button>
+          <button
+            className="tool-btn"
             onClick={handleDownloadProgram}
             disabled={deviceState !== "connected"}
             title={t("action.download")}
@@ -1449,7 +1486,7 @@ function Editor() {
             ■
           </button>
           <span className="device-status-pill" data-state={pillState}>
-            {deviceMessage ?? t(`device.status.${pillState}`)}
+            {deviceMessage ?? (pillState === "error" && faultKey ? t(faultKey) : t(`device.status.${pillState}`))}
           </span>
         </div>
         {unsavedTrims && (

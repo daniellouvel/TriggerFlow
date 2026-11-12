@@ -8,6 +8,10 @@ export type EditorShortcutActions = {
   openProgram: () => void;
   save: () => void;
   openSettings: () => void;
+  /** F5 : envoyer le programme puis démarrer. */
+  sendAndStart: () => void;
+  /** Maj+F5 : arrêter la séquence. */
+  stop: () => void;
 };
 
 /** Raccourcis clavier de l'éditeur. Ignorés quand le focus est dans un champ
@@ -21,6 +25,14 @@ export function useEditorShortcuts(actions: EditorShortcutActions): void {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      /* Avant le filtre des champs de saisie : on règle un délai dans un
+       * champ, puis F5 relance sans quitter le champ. */
+      if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault(); /* sinon F5 recharge la page */
+        if (e.shiftKey) ref.current.stop();
+        else ref.current.sendAndStart();
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;

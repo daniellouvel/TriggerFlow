@@ -1,6 +1,6 @@
 import type { Edge } from "@xyflow/react";
 import type { BlockNode } from "./graphAdapter";
-import { BLOCK_BY_TYPE } from "./blocks";
+import { BLOCK_BY_TYPE } from "./blocks.ts";
 
 /**
  * Validation de graphe à l'édition (docs/05-format-programme.md §5.4,
@@ -26,6 +26,25 @@ export interface ValidationResult {
   unreachable: Set<string>;
   illegalCycle: Set<string>;
   valueSourceUnreachable: Set<string>;
+  /** Blocs dont une durée affichée est négative ou dépasse MAX_WAIT_US :
+   * le firmware refuse le programme (TF_COMPILE_BAD_DURATION). */
+  durationOutOfRange: Set<string>;
+}
+
+/** Durée maximale d'un délai, d'une attente ou d'une impulsion : 30 minutes,
+ * miroir de TF_MAX_WAIT_US (firmware/protocol/include/tf_program_compiler.h). */
+export const MAX_WAIT_US = 1_800_000_000;
+
+const UNIT_TO_US: Record<string, number> = { us: 1, ms: 1000, s: 1_000_000 };
+
+/** Durée d'un bloc en microsecondes, comme le firmware la calcule
+ * (unité absente ou inconnue : microsecondes). null si le bloc n'a pas de
+ * durée ou si elle n'est pas un nombre. */
+export function durationMicros(params: Record<string, unknown>): number | null {
+  if (params.duration === undefined || params.duration === "") return null;
+  const value = Number(params.duration);
+  if (!Number.isFinite(value)) return null;
+  return value * (UNIT_TO_US[String(params.unit)] ?? 1);
 }
 
 /* COUNTER était ici aussi jusqu'au 2026-09-18 -- doublon pur de LOOP,
@@ -120,5 +139,18 @@ export function validateGraph(nodes: BlockNode[], edges: Edge[]): ValidationResu
     }
   }
 
-  return { unreachable, illegalCycle, valueSourceUnreachable };
+  /* Seulement si le champ durée est visible : une Vanne en "on" garde un
+   * "duration" dans ses paramètres, sans effet. Le firmware le lit quand
+   * même, donc une valeur hors limite y serait refusée aussi -- mais
+   * l'utilisateur ne peut pas la voir ; les valeurs par défaut sont dans
+   * les limites. */
+  const durationOutOfRange = new Set<string>();
+  for (const n of nodes) {
+    const field = BLOCK_BY_TYPE[n.data.blockType]?.fields.find((f) => f.kind === "duration");
+    if (!field || (field.showIf && !field.showIf(n.data.params))) continue;
+    const us = durationMicros(n.data.params);
+    if (us !== null && (us < 0 || us > MAX_WAIT_US)) durationOutOfRange.add(n.id);
+  }
+
+  return { unreachable, illegalCycle, valueSourceUnreachable, durationOutOfRange };
 }

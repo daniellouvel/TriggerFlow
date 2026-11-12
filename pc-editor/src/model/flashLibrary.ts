@@ -1,4 +1,4 @@
-import { loadJSON, saveJSON } from "../storage";
+import { loadJSON, saveJSON } from "../storage.ts";
 
 /**
  * Bibliothèque des flashs étalonnés et table des flashs d'un programme

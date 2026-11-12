@@ -3,6 +3,26 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.4 — 2026-11-12
+
+### Ajouté
+- Bouton « Envoyer et lancer » : envoie le programme puis démarre la séquence. Raccourcis : F5 (envoyer et lancer), Maj+F5 (arrêter), actifs aussi depuis un champ de saisie.
+- Les refus du contrôleur sont affichés en français (`src/protocol/deviceErrors.ts`). Un message inconnu reste affiché tel quel.
+- Avertissement quand une durée est négative ou dépasse 30 minutes (le firmware 0.2.4 refuse ce programme).
+- Arrêt décidé par le contrôleur (plus de 16 branches en parallèle) : la raison s'affiche dans la pastille d'état.
+
+### Corrigé
+- Délai calculé compensé par une électrovanne : le temps de réponse (en ms) était envoyé comme des microsecondes, donc presque sans effet. Il est maintenant converti.
+- Journal : quand le contrôleur a plus de 32 événements en attente, l'éditeur les lit à la suite au lieu d'en prendre 32 par seconde.
+
+### Interne
+- `buildProgram` sorti de `App.tsx` vers `src/model/buildProgram.ts`.
+- Tests : `tests/model.test.ts` (validation, aller-retour programme/canevas, programme envoyé, traduction des refus) et `tests/contract.test.ts` (catalogue de blocs comparé au registre du firmware, programmes de l'éditeur compilés par le vrai compilateur du firmware ; ce dernier point demande gcc, sauté sinon).
+
+### Vérification
+- `npm run build`, `npm run lint`, `npm test` (29 tests).
+- Dans le navigateur, sans carte : le bouton s'affiche, F5 ne recharge plus la page, aucune erreur en console. Envoi, démarrage et messages de refus : non essayés contre une carte.
+
 ## 0.2.3 — 2026-11-07
 
 ### Ajouté

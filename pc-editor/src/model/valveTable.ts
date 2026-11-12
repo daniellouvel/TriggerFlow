@@ -1,4 +1,4 @@
-import { channelOptionsFor } from "./channelPools";
+import { channelOptionsFor } from "./channelPools.ts";
 import type { ValveProfile } from "./valveLibrary";
 
 /**

@@ -1,10 +1,10 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { ProgramFile, ProgramNode, ProgramNodeUi } from "./program";
-import { PROGRAM_FORMAT_VERSION } from "./program";
-import { BLOCK_BY_TYPE } from "./blocks";
-import { autoLayout } from "./autoLayout";
-import { defaultFlashOutput, flashParamsFor, type FlashTable } from "./flashLibrary";
-import { defaultValveOutput, type ValveTable } from "./valveTable";
+import { PROGRAM_FORMAT_VERSION } from "./program.ts";
+import { BLOCK_BY_TYPE } from "./blocks.ts";
+import { autoLayout } from "./autoLayout.ts";
+import { defaultFlashOutput, flashParamsFor, type FlashTable } from "./flashLibrary.ts";
+import { defaultValveOutput, type ValveTable } from "./valveTable.ts";
 
 /**
  * Traducteur entre le modèle React Flow (nodes/edges, utile pour le
