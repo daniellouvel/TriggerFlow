@@ -129,7 +129,7 @@ export const fr: Record<string, string> = {
   "color.pink": "Rose",
 
   "action.add_branch": "Ajouter un bloc",
-  "action.auto_layout": "Ranger",
+  "action.auto_layout": "Réorganiser",
   "action.delete": "Supprimer",
   "action.duplicate": "Dupliquer",
   "action.export": "Exporter le programme",
