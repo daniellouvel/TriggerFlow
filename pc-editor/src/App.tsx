@@ -49,7 +49,8 @@ import {
 import { BLOCK_BY_TYPE, CATEGORY_COLOR_VAR } from "./model/blocks";
 import { blockColorHex } from "./model/blockColors";
 import { NEW_PROGRAM_FILE } from "./model/exampleProgram";
-import { validateGraph, MAX_PROGRAM_BLOCKS } from "./model/validate";
+import { validateGraph, MAX_PROGRAM_BLOCKS, durationMicros } from "./model/validate";
+import type { DelayInfo } from "./model/chronogram.ts";
 import { buildProgram } from "./model/buildProgram";
 import { deviceErrorKey, deviceFaultKey } from "./protocol/deviceErrors";
 import { findInsertPoint, insertBlockAt } from "./model/insertion";
@@ -246,6 +247,9 @@ function Editor() {
    * (tf_program_compiler.c preserves nodes[] order 1:1), not against
    * whatever the canvas currently looks like if it's been edited since. */
   const uploadedNodesRef = useRef<ProgramFile["nodes"]>([]);
+  /* Miroir d'état de uploadedNodesRef, pour calculer la table des délais
+   * pendant le rendu sans lire une ref (2026-11-12). */
+  const [uploadedNodes, setUploadedNodes] = useState<ProgramFile["nodes"]>([]);
   useEffect(() => { nodesRef.current = nodes; }, [nodes]);
   useEffect(() => { edgesRef.current = edges; }, [edges]);
   useEffect(() => () => { transportRef.current?.disconnect(); }, []);
@@ -917,6 +921,7 @@ function Editor() {
       const reply = await transport.sendFrame(uploadProgramFrame(program));
       if (reply.ok) {
         uploadedNodesRef.current = program.nodes;
+        setUploadedNodes(program.nodes);
         setTrims({});
         setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
         setCompileErrorNodeId(null);
@@ -959,7 +964,8 @@ function Editor() {
           setSelectedId(null);
         });
         uploadedNodesRef.current = program.nodes;
-        const flashes = isFlashTable(program.flashes) ? program.flashes : {};
+        setUploadedNodes(program.nodes);
+        const flashes =isFlashTable(program.flashes) ? program.flashes : {};
         const valves = isValveTable(program.valves) ? program.valves : {};
         setFlashTable(flashes);
         setValveTable(valves);
@@ -1136,8 +1142,22 @@ function Editor() {
       return t("log.measure", { id: node?.id ?? "?", us: value }) + speed;
     }
     if (e.kind === "delay_calc") return t("log.delay_calc", { id: node?.id ?? "?", us: value });
+    if (e.kind === "node_exec") return t("log.node_exec", { id: node?.id ?? "?", type: node?.type ?? "?" });
     return null;
   }, []);
+
+  /** Blocs DELAY du programme envoyé, indexés comme node_exec (uploadedNodesRef),
+   * pour tracer leur attente dans le chronogramme. */
+  const delayTable = useMemo(() => {
+    const table = new Map<number, DelayInfo>();
+    uploadedNodes.forEach((node, index) => {
+      if (node.type !== "DELAY") return;
+      const durationUs = durationMicros(node.params);
+      if (durationUs === null) return;
+      table.set(index, { label: t("chrono.delay_row", { id: node.id }), durationUs });
+    });
+    return table;
+  }, [uploadedNodes]);
 
   const unsavedTrims = Object.values(trims).some((st) => pendingTrim(st) !== 0);
 
@@ -1612,6 +1632,7 @@ function Editor() {
             onRefresh={pollLog}
             onClear={() => setLogEvents([])}
             describe={describeLogEvent}
+            delays={delayTable}
           />
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
         </div>

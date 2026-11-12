@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { t } from "../i18n";
 import { ChronogramPanel } from "./ChronogramPanel.tsx";
+import type { DelayInfo } from "../model/chronogram.ts";
 
 /** channel/value are absent for "node_exec" (App.tsx's node-highlighting
  * signal, carries node_index instead -- see tf_event_log.h) -- filtered
@@ -16,6 +17,8 @@ interface Props {
   /** Texte d'une mesure de Chronomètre ou d'un Délai calculé (2026-11-02),
    * fourni par App.tsx qui connaît le programme envoyé ; null sinon. */
   describe?: (e: LogEvent) => string | null;
+  /** Blocs DELAY du programme envoyé, pour le chronogramme (App.tsx). */
+  delays?: Map<number, DelayInfo>;
 }
 
 /** Execution log (docs/mockups/block-editor-preview.html's "Journal
@@ -34,7 +37,7 @@ interface Props {
  * comme une ligne d'événement ordinaire ("start · undefined ·
  * undefined", channel/value n'ayant aucun sens pour ce genre -- voir
  * tf_event_log.h) ; affiché ici comme un séparateur visuel distinct. */
-export function LogPanel({ connected, events, onRefresh, onClear, describe }: Props) {
+export function LogPanel({ connected, events, onRefresh, onClear, describe, delays }: Props) {
   const [onlyLastRun, setOnlyLastRun] = useState(true);
   /* Vue du journal ou chronogramme de la dernière séquence (2026-11-12). */
   const [view, setView] = useState<"journal" | "chrono">("journal");
@@ -45,7 +48,6 @@ export function LogPanel({ connected, events, onRefresh, onClear, describe }: Pr
   const rows: { e: LogEvent; rel: number; isStart: boolean }[] = [];
   let base: number | null = null;
   for (const e of events) {
-    if (e.kind === "node_exec") continue;
     if (e.kind === "start") base = e.tick;
     rows.push({ e, rel: base === null ? e.tick : e.tick - base, isStart: e.kind === "start" });
   }
@@ -82,7 +84,7 @@ export function LogPanel({ connected, events, onRefresh, onClear, describe }: Pr
       </div>
       {view === "chrono" ? (
         <div className="log-lines">
-          <ChronogramPanel events={events} />
+          <ChronogramPanel events={events} delays={delays} />
         </div>
       ) : (
       <div className="log-lines">

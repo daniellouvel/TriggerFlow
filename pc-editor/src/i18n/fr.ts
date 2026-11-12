@@ -383,6 +383,8 @@ export const fr: Record<string, string> = {
   "log.speed": " ({mm} mm : {speed} m/s)",
   "log.measure_timeout": "Chronomètre #{id} : arrivée non vue à temps",
   "log.delay_calc": "Délai calculé #{id} : {us} µs",
+  "log.node_exec": "Bloc #{id} ({type}) exécuté",
+  "chrono.delay_row": "Délai #{id}",
 
   "log.title": "Journal d'exécution",
   "log.refresh": "Rafraîchir",

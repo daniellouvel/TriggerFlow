@@ -16,7 +16,16 @@ export type ChronoMark =
   /** Sortie maintenue à 1 de `start` à `end` (µs). `end` est le changement
    * suivant, ou la fin de la séquence si la sortie reste allumée. */
   | { kind: "high"; start: number; end: number }
-  | { kind: "input"; at: number };
+  | { kind: "input"; at: number }
+  /** Attente d'un bloc DELAY : de son exécution (node_exec) à `end`. */
+  | { kind: "delay"; start: number; end: number };
+
+/** Ce qu'il faut savoir d'un bloc DELAY pour le tracer : son libellé de ligne
+ * et sa durée en µs, lus dans le programme envoyé (pas dans le journal). */
+export interface DelayInfo {
+  label: string;
+  durationUs: number;
+}
 
 export interface ChronoRow {
   channel: string;
@@ -29,7 +38,10 @@ export interface Chronogram {
   span: number;
 }
 
-export function buildChronogram(events: LogEvent[]): Chronogram {
+/* `delays` associe l'index compilé d'un bloc DELAY (node_index) à sa ligne.
+ * Un DELAY n'a pas d'action sur une broche : seul son node_exec le signale,
+ * donc sans cette table il n'apparaît pas dans le chronogramme. */
+export function buildChronogram(events: LogEvent[], delays: Map<number, DelayInfo> = new Map()): Chronogram {
   // Dernière séquence seulement : on repart du dernier marqueur "start".
   const lastStart = events.map((e) => e.kind).lastIndexOf("start");
   const run = lastStart >= 0 ? events.slice(lastStart) : events;
@@ -48,6 +60,15 @@ export function buildChronogram(events: LogEvent[]): Chronogram {
   let span = 1;
   const levels: { channel: string; at: number; on: boolean }[] = [];
   for (const e of run) {
+    if (e.kind === "node_exec") {
+      const d = e.node_index !== undefined ? delays.get(e.node_index) : undefined;
+      if (d) {
+        const at = e.tick - base;
+        rowFor(d.label).marks.push({ kind: "delay", start: at, end: at + d.durationUs });
+        span = Math.max(span, at + d.durationUs);
+      }
+      continue;
+    }
     if (e.channel === undefined || e.channel === "") continue;
     const at = e.tick - base;
     if (e.kind === "pulse") {

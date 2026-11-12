@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
-import { buildChronogram, type ChronoMark } from "../model/chronogram.ts";
+import { buildChronogram, type ChronoMark, type DelayInfo } from "../model/chronogram.ts";
 import type { LogEvent } from "./LogPanel.tsx";
 
 const ROW_H = 26;
@@ -38,6 +38,14 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
     );
   }
   const x = frac(m.start, span) * VIEW_W;
+  if (m.kind === "delay") {
+    const w = Math.max(2, frac(m.end - m.start, span) * VIEW_W);
+    return (
+      <rect key={key} className="chrono-delay" x={x} y={top} width={w} height={h} rx={1}>
+        <title>{`${(m.start / 1000).toFixed(2)} ms → ${(m.end / 1000).toFixed(2)} ms`}</title>
+      </rect>
+    );
+  }
   const w = Math.max(2, frac(m.end - m.start, span) * VIEW_W);
   return (
     <rect key={key} className="chrono-high" x={x} y={top} width={w} height={h} rx={1}>
@@ -52,11 +60,11 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
  * tracé, qui défile ; les noms des canaux restent fixes à gauche. Les
  * instants viennent du firmware (µs depuis le démarrage), voir
  * model/chronogram.ts. */
-export function ChronogramPanel({ events }: { events: LogEvent[] }) {
+export function ChronogramPanel({ events, delays }: { events: LogEvent[]; delays?: Map<number, DelayInfo> }) {
   const [zoomIndex, setZoomIndex] = useState(0);
   const [large, setLarge] = useState(false);
   const zoom = ZOOM_STEPS[zoomIndex];
-  const { rows, span } = buildChronogram(events);
+  const { rows, span } = buildChronogram(events, delays);
 
   /* Échap ferme la fenêtre agrandie. */
   useEffect(() => {

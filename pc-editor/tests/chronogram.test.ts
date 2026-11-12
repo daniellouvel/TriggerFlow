@@ -1,7 +1,7 @@
 // Chronogramme de la dernière séquence (model/chronogram.ts). `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildChronogram } from "../src/model/chronogram.ts";
+import { buildChronogram, type DelayInfo } from "../src/model/chronogram.ts";
 import type { LogEvent } from "../src/components/LogPanel.tsx";
 
 test("une ligne par canal, instants relatifs au dernier démarrage", () => {
@@ -51,6 +51,22 @@ test("entrées tracées, événements sans canal ignorés", () => {
   ];
   const chrono = buildChronogram(events);
   assert.deepEqual(chrono.rows, [{ channel: "Entrée 1", marks: [{ kind: "input", at: 10 }] }]);
+});
+
+test("un DELAY apparaît sur sa ligne, de son node_exec sur sa durée", () => {
+  const events: LogEvent[] = [
+    { tick: 0, kind: "start" },
+    { tick: 100, kind: "node_exec", node_index: 2 },
+    { tick: 100, kind: "output", channel: "Déclencheur", value: 1 },
+    { tick: 600, kind: "node_exec", node_index: 5 }, // bloc sans délai : ignoré
+  ];
+  const delays = new Map<number, DelayInfo>([[2, { label: "Délai #3", durationUs: 500 }]]);
+  const { rows, span } = buildChronogram(events, delays);
+  const delay = rows.find((r) => r.channel === "Délai #3");
+  assert.ok(delay, "ligne du délai présente");
+  assert.deepEqual(delay.marks, [{ kind: "delay", start: 100, end: 600 }]);
+  assert.equal(rows.some((r) => r.channel === "Déclencheur"), true);
+  assert.equal(span, 600);
 });
 
 test("sans marqueur de démarrage, tout le journal est pris ; vide donne une échelle de 1 µs", () => {

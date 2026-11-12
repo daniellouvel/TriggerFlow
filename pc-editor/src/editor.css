@@ -629,6 +629,8 @@ svg.chrono { display: block; height: auto; }
 .chrono-pulse { fill: var(--cat-output); fill-opacity: 0.85; stroke: none; }
 .chrono-input { fill: var(--cat-input); stroke: none; }
 .chrono-high { fill: var(--activity); fill-opacity: 0.55; stroke: none; }
+/* Attente d'un DELAY : bande hachurée (2026-11-12), distincte d'une sortie à 1. */
+.chrono-delay { fill: var(--text-faint); fill-opacity: 0.35; stroke: none; }
 .chrono-ticks { position: relative; height: 16px; margin-top: 2px; }
 .chrono-ticks .chrono-tick { position: absolute; top: 0; font-size: 10px; color: var(--text-dim); white-space: nowrap; }
 
