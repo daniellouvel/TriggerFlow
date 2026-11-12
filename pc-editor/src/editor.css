@@ -621,7 +621,9 @@
 .chrono-labels .chrono-label { display: flex; align-items: center; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chrono-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
 .chrono-inner { position: relative; }
-svg.chrono { display: block; height: auto; }
+/* Hauteur fixée par le composant (style inline) : « height: auto » faisait
+ * suivre au SVG sa largeur et décalait les noms des canaux (2026-11-12). */
+svg.chrono { display: block; }
 .chrono-band { fill: transparent; }
 .chrono-band.alt { fill: var(--surface); }
 .chrono-axis { stroke: var(--border-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }

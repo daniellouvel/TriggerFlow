@@ -12,10 +12,19 @@ const ROW_H_LARGE = 46;
 const VIEW_W = 1000;
 const ZOOM_STEPS = [1, 2, 4, 8, 16, 32, 64];
 
+/* Unités d'affichage du temps (2026-11-12). Les instants restent en µs ; seul
+ * l'affichage change. Les symboles d'unité ne sont pas du texte traduisible. */
+type TimeUnit = "us" | "ms" | "s";
+const UNIT_DIV: Record<TimeUnit, number> = { us: 1, ms: 1000, s: 1000000 };
+const UNIT_DECIMALS: Record<TimeUnit, number> = { us: 0, ms: 2, s: 3 };
+const UNIT_SYMBOL: Record<TimeUnit, string> = { us: "µs", ms: "ms", s: "s" };
+
 /** Position (0..1) d'un instant dans la durée totale. */
 const frac = (us: number, span: number) => us / span;
 
-function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: number, color?: string) {
+type Fmt = (us: number) => string;
+
+function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: number, fmt: Fmt, color?: string) {
   const top = y + Math.round(rowH / 4);
   const h = rowH - Math.round(rowH / 2);
   /* Couleur du bloc (2026-11-12) : remplace la couleur par défaut de la classe. */
@@ -27,7 +36,7 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
     const w = Math.max(8, frac(m.width, span) * VIEW_W);
     return (
       <rect key={key} className="chrono-pulse" style={fill} x={x} y={top} width={w} height={h} rx={2}>
-        <title>{`${(m.start / 1000).toFixed(2)} ms → ${((m.start + m.width) / 1000).toFixed(2)} ms`}</title>
+        <title>{`${fmt(m.start)} → ${fmt(m.start + m.width)}`}</title>
       </rect>
     );
   }
@@ -35,7 +44,7 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
     const x = frac(m.at, span) * VIEW_W;
     return (
       <polygon key={key} className="chrono-input" style={fill} points={`${x - 6},${y + 3} ${x + 6},${y + 3} ${x},${y + rowH - 3}`}>
-        <title>{`${(m.at / 1000).toFixed(2)} ms`}</title>
+        <title>{fmt(m.at)}</title>
       </polygon>
     );
   }
@@ -44,14 +53,14 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
     const w = Math.max(2, frac(m.end - m.start, span) * VIEW_W);
     return (
       <rect key={key} className="chrono-delay" style={fill} x={x} y={top} width={w} height={h} rx={1}>
-        <title>{`${(m.start / 1000).toFixed(2)} ms → ${(m.end / 1000).toFixed(2)} ms`}</title>
+        <title>{`${fmt(m.start)} → ${fmt(m.end)}`}</title>
       </rect>
     );
   }
   const w = Math.max(2, frac(m.end - m.start, span) * VIEW_W);
   return (
     <rect key={key} className="chrono-high" style={fill} x={x} y={top} width={w} height={h} rx={1}>
-      <title>{`${(m.start / 1000).toFixed(2)} ms → ${(m.end / 1000).toFixed(2)} ms : ${t("chrono.on")}`}</title>
+      <title>{`${fmt(m.start)} → ${fmt(m.end)} : ${t("chrono.on")}`}</title>
     </rect>
   );
 }
@@ -73,6 +82,8 @@ export function ChronogramPanel({
 }) {
   const [zoomIndex, setZoomIndex] = useState(0);
   const [large, setLarge] = useState(false);
+  /* Unité d'affichage du temps (2026-11-12) : µs, ms ou s. */
+  const [unit, setUnit] = useState<TimeUnit>("ms");
   const zoom = ZOOM_STEPS[zoomIndex];
   const { rows, span } = buildChronogram(events, delays, channelColors);
 
@@ -95,7 +106,7 @@ export function ChronogramPanel({
   /* Graduations : un nombre croissant avec le zoom, réparties sur la durée. */
   const tickCount = Math.min(24, 4 * zoom);
   const ticks = Array.from({ length: tickCount + 1 }, (_, i) => (i / tickCount) * span);
-  const decimals = span / tickCount < 1000 ? 2 : 1;
+  const fmt: Fmt = (us) => t("chrono.time", { v: (us / UNIT_DIV[unit]).toFixed(UNIT_DECIMALS[unit]), unit: UNIT_SYMBOL[unit] });
 
   return (
     <div className={large ? "chrono-panel chrono-large" : "chrono-panel"}>
@@ -113,6 +124,13 @@ export function ChronogramPanel({
           +
         </button>
         <span className="chrono-zoom-readout mono">× {zoom}</span>
+        <select className="chrono-unit" value={unit} onChange={(e) => setUnit(e.target.value as TimeUnit)} title={t("chrono.unit")} aria-label={t("chrono.unit")}>
+          {(Object.keys(UNIT_SYMBOL) as TimeUnit[]).map((u) => (
+            <option key={u} value={u}>
+              {UNIT_SYMBOL[u]}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="chrono-body">
         <div className="chrono-labels" style={{ height }}>
@@ -130,6 +148,7 @@ export function ChronogramPanel({
               preserveAspectRatio="none"
               width="100%"
               height={height}
+              style={{ height }}
               role="img"
               aria-label={t("chrono.title")}
             >
@@ -139,7 +158,7 @@ export function ChronogramPanel({
                   <g key={row.channel}>
                     <rect x={0} y={y} width={VIEW_W} height={rowH} className={i % 2 ? "chrono-band" : "chrono-band alt"} />
                     <line x1={0} x2={VIEW_W} y1={y + rowH - 1} y2={y + rowH - 1} className="chrono-axis" />
-                    {row.marks.map((m, k) => markShape(m, span, y, k, rowH, row.color))}
+                    {row.marks.map((m, k) => markShape(m, span, y, k, rowH, fmt, row.color))}
                   </g>
                 );
               })}
@@ -154,7 +173,7 @@ export function ChronogramPanel({
                   className="chrono-tick"
                   style={{ left: `${frac(us, span) * 100}%`, transform: i === 0 ? "none" : i === ticks.length - 1 ? "translateX(-100%)" : "translateX(-50%)" }}
                 >
-                  {t("chrono.ms", { ms: (us / 1000).toFixed(decimals) })}
+                  {fmt(us)}
                 </span>
               ))}
             </div>
