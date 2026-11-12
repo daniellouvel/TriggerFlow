@@ -760,9 +760,21 @@ function Editor() {
         commit(() => {});
         activeEditRef.current = { nodeId, key };
       }
-      setNodes((ns) =>
-        ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ui: { ...n.data.ui, ...patch } } } : n)),
-      );
+      setNodes((ns) => {
+        /* Couleur partagée (2026-11-12) : choisir une couleur sur un bloc la
+         * donne à tous les blocs qui pilotent le même canal (Caméra ON et
+         * Caméra OFF, par exemple). Le nom reste propre à chaque bloc. */
+        const channelOf = (n: (typeof ns)[number]) => (typeof n.data.params?.channel === "string" ? n.data.params.channel : undefined);
+        const target = ns.find((n) => n.id === nodeId);
+        const channel = target ? channelOf(target) : undefined;
+        const shareColor = "color" in patch && channel !== undefined;
+        return ns.map((n) => {
+          const sameChannel = shareColor && channelOf(n) === channel;
+          if (n.id !== nodeId && !sameChannel) return n;
+          const applied = n.id === nodeId ? patch : { color: patch.color };
+          return { ...n, data: { ...n.data, ui: { ...n.data.ui, ...applied } } };
+        });
+      });
     },
     [commit, setNodes],
   );
