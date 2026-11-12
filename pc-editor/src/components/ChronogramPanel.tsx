@@ -19,6 +19,37 @@ const UNIT_DIV: Record<TimeUnit, number> = { us: 1, ms: 1000, s: 1000000 };
 const UNIT_DECIMALS: Record<TimeUnit, number> = { us: 0, ms: 2, s: 3 };
 const UNIT_SYMBOL: Record<TimeUnit, string> = { us: "µs", ms: "ms", s: "s" };
 
+/* Géométrie de la fenêtre agrandie (2026-11-12) : position et taille, gardées
+ * d'une session à l'autre sur ce poste. Préférence d'affichage seulement ; le
+ * stockage peut être indisponible (navigation privée), d'où les try/catch. */
+type WinGeom = { x: number; y: number; w: number; h: number };
+const WIN_KEY = "tf.chrono.window";
+function loadGeom(): WinGeom | null {
+  try {
+    const g = JSON.parse(localStorage.getItem(WIN_KEY) ?? "null");
+    if (g && [g.x, g.y, g.w, g.h].every((v) => typeof v === "number" && Number.isFinite(v))) return clampGeom(g as WinGeom);
+  } catch {
+    /* stockage indisponible : fenêtre centrée par défaut */
+  }
+  return null;
+}
+/* Une géométrie hors écran ou plus grande que lui (valeur corrompue) est ramenée
+ * dans la fenêtre du navigateur. */
+function clampGeom(g: WinGeom): WinGeom {
+  const w = Math.min(Math.max(360, g.w), window.innerWidth - 24);
+  const h = Math.min(Math.max(200, g.h), window.innerHeight - 24);
+  const x = Math.min(Math.max(0, g.x), window.innerWidth - w);
+  const y = Math.min(Math.max(0, g.y), window.innerHeight - h);
+  return { x, y, w, h };
+}
+function saveGeom(g: WinGeom) {
+  try {
+    localStorage.setItem(WIN_KEY, JSON.stringify(g));
+  } catch {
+    /* stockage indisponible : la position n'est simplement pas gardée */
+  }
+}
+
 /** Position (0..1) d'un instant dans la durée totale. */
 const frac = (us: number, span: number) => us / span;
 
@@ -91,7 +122,28 @@ export function ChronogramPanel({
   const [frameSize, setFrameSize] = useState<{ w: number; h: number } | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const cornerDrag = useRef(false);
+  /* Fenêtre agrandie : géométrie mémorisée, glissement par la barre d'outils. */
+  const [geom, setGeom] = useState<WinGeom | null>(() => loadGeom());
+  const panelRef = useRef<HTMLDivElement>(null);
+  const dragWin = useRef<{ dx: number; dy: number } | null>(null);
   const zoom = ZOOM_STEPS[zoomIndex];
+
+  /* Chaque changement de géométrie est gardé sur ce poste. */
+  useEffect(() => {
+    if (geom) saveGeom(geom);
+  }, [geom]);
+
+  /* Redimensionnement au coin de la fenêtre agrandie : taille mémorisée. */
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!large || !el) return;
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      setGeom(clampGeom({ x: r.left, y: r.top, w: Math.round(r.width), h: Math.round(r.height) }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [large]);
 
   /* Fin d'un glissement sur le coin : on mémorise la taille obtenue. */
   useEffect(() => {
@@ -129,10 +181,44 @@ export function ChronogramPanel({
 
   return (
     <div
+      ref={panelRef}
       className={large ? "chrono-panel chrono-large" : "chrono-panel"}
-      style={large && frameSize ? { width: Math.min(frameSize.w + 30, window.innerWidth * 0.92) } : undefined}
+      style={
+        large
+          ? {
+              left: geom ? Math.min(Math.max(0, geom.x), window.innerWidth - 80) : (window.innerWidth - Math.min(window.innerWidth * 0.92, 1100)) / 2,
+              top: geom ? Math.min(Math.max(0, geom.y), window.innerHeight - 40) : window.innerHeight * 0.05,
+              width: geom ? geom.w : Math.min(window.innerWidth * 0.92, 1100),
+              height: geom ? geom.h : undefined,
+              transform: "none",
+              maxHeight: geom ? "none" : undefined,
+            }
+          : undefined
+      }
     >
-      <div className="chrono-toolbar">
+      <div
+        className="chrono-toolbar"
+        onPointerDown={(e) => {
+          /* Glisser la barre d'outils déplace la fenêtre agrandie (les boutons restent cliquables). */
+          if (!large || (e.target as HTMLElement).closest("button, select")) return;
+          const r = panelRef.current?.getBoundingClientRect();
+          if (!r) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          dragWin.current = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+        }}
+        onPointerMove={(e) => {
+          const d = dragWin.current;
+          const r = panelRef.current?.getBoundingClientRect();
+          if (!d || !r) return;
+          setGeom(clampGeom({ x: e.clientX - d.dx, y: e.clientY - d.dy, w: r.width, h: r.height }));
+        }}
+        onPointerUp={() => {
+          dragWin.current = null;
+        }}
+        onPointerCancel={() => {
+          dragWin.current = null;
+        }}
+      >
         <button
           className="tool-btn chrono-enlarge"
           onClick={() => setLarge(!large)}
@@ -164,7 +250,7 @@ export function ChronogramPanel({
       <div
         className="chrono-frame"
         ref={frameRef}
-        style={frameSize ? { width: frameSize.w, height: frameSize.h } : undefined}
+        style={!large && frameSize ? { width: frameSize.w, height: frameSize.h } : undefined}
         onPointerDown={(e) => {
           /* Glissement sur le coin bas-droit = redimensionnement natif. */
           const r = e.currentTarget.getBoundingClientRect();

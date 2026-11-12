@@ -647,10 +647,13 @@ svg.chrono { display: block; }
  * grand vide autour ; elle ne dépasse qu'au-delà de l'écran. */
 .chrono-panel.chrono-large {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 900; background: var(--surface);
-  width: min(92vw, 1100px); max-height: 90vh; height: auto;
+  width: min(92vw, 1100px); max-height: 90vh; height: auto; min-width: 360px; min-height: 200px;
   border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow);
-  padding: 14px; overflow: auto; display: flex; flex-direction: column;
+  padding: 14px; overflow: auto; display: flex; flex-direction: column; box-sizing: border-box;
+  resize: both; /* poignée au coin bas-droit de la fenêtre (2026-11-12) */
 }
+.chrono-panel.chrono-large .chrono-toolbar { cursor: move; user-select: none; }
+.chrono-panel.chrono-large .chrono-frame { resize: none; flex: 1 1 auto; min-height: 0; height: auto; }
 .chrono-panel.chrono-large .chrono-body { flex: 1 1 auto; }
 .chrono-panel.chrono-large .chrono-labels { flex-basis: 150px; font-size: 13px; }
 .chrono-panel.chrono-large .chrono-ticks .chrono-tick { font-size: 12px; }
