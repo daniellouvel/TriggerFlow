@@ -3,6 +3,17 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.5 — 2026-11-12
+
+### Ajouté
+- Le programme envoie le temps de réponse de chaque vanne et de chaque flash (depuis les bibliothèques) : la carte avance la commande pour que l'ouverture tombe à l'heure programmée (firmware 0.2.6).
+- Paramètres : fenêtres séparées « Blocs affichés » et « Valeurs par défaut des blocs ».
+- Chronogramme : unité de temps (µs, ms, s), noms des blocs dans les infobulles, délais affichés, couleurs des blocs, fenêtre agrandie redimensionnable et déplaçable (position et taille mémorisées).
+
+### Vérification
+- `npm test` (39 tests), `npm run build`, `npm run lint` : verts.
+- Firmware requis : 0.2.6 (temps de réponse), 0.2.5 (impulsions parallèles simultanées).
+
 ## 0.2.4 — 2026-11-12
 
 ### Ajouté

@@ -331,6 +331,17 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 node.out_pulse = true;
             }
 
+            /* latency_us (2026-11-12): response time of a valve or flash,
+             * written by the editor from its library. Compensated after the
+             * connections are known (see below). */
+            if (strcmp(type_buf, "VALVE") == 0 || strcmp(type_buf, "FLASH_TRIGGER") == 0) {
+                int lat_idx = tf_json_object_get(js, toks, params_idx, "latency_us");
+                if (lat_idx >= 0) {
+                    double lat = param_number(js, &toks[lat_idx]);
+                    if (lat > 0) node.latency_ticks = (uint32_t)(lat + 0.5);
+                }
+            }
+
             /* pulseWait (2026-11-06): "on" makes a pulse-mode output hold the
              * graph until its impulsion ends (exec_digital_output). Absent or
              * "off" keeps the old fire-and-continue behavior. */
@@ -674,6 +685,39 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 }
                 to_node_ir->value_sources[to_node_ir->value_source_count++] = (uint16_t)from_node;
             }
+        }
+    }
+
+    /* Response-time compensation (2026-11-12). A valve or flash with a
+     * latency fires its command early: when a single DELAY feeds it alone,
+     * that DELAY is shortened by the latency, so the command leaves
+     * latency earlier, and the node then holds for the same latency
+     * (exec_digital_output) before the graph continues -- everything after
+     * it keeps its programmed time. Without such a DELAY (START, a join) the
+     * arrival cannot move, so the node simply holds: the rest of the
+     * sequence shifts by the latency, the event stays where its own
+     * arrival puts it. */
+    for (int i = 0; i < node_count; i++) {
+        NodeIR *v = &out_nodes[i];
+        if (v->latency_ticks == 0 || v->in_edge_count != 1) {
+            continue;
+        }
+        for (int j = 0; j < node_count; j++) {
+            NodeIR *src = &out_nodes[j];
+            bool feeds = false;
+            for (uint8_t k = 0; k < src->out_edge_count; k++) {
+                if (src->out_edges[k] == i) {
+                    feeds = true;
+                }
+            }
+            if (!feeds) {
+                continue;
+            }
+            if (strcmp(src->descriptor->type_name, "DELAY") == 0 &&
+                src->out_edge_count == 1 && src->duration_ticks >= v->latency_ticks) {
+                src->duration_ticks -= v->latency_ticks;
+            }
+            break;
         }
     }
 

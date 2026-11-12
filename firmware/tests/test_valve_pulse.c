@@ -213,3 +213,48 @@ void test_pulse_prepare_and_stamp(TestResult *r) {
     TF_CHECK(r, strstr(resp, "\"tick\":5000,\"kind\":\"pulse\",\"channel\":\"Vanne 1\"") != NULL);
     TF_CHECK(r, strstr(resp, "\"tick\":16000,\"kind\":\"pulse\"") == NULL);
 }
+
+/*
+ * Response-time compensation (2026-11-12): START -> DELAY 1 s -> VALVE with a
+ * 100 ms response time -> END. The valve command must leave at 0.9 s, so the
+ * valve is open at 1.0 s as programmed, and END must still be reached at 1.0 s.
+ */
+static void step_to(Scheduler *s, uint32_t t) {
+    mock_hal_advance_time(t - hal_now_ticks());
+    scheduler_on_timer_tick(s, hal_now_ticks());
+}
+
+void test_response_time_compensation(TestResult *r) {
+    printf("test_response_time_compensation\n");
+    static const char *JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"DELAY\",\"params\":{\"duration\":1000,\"unit\":\"ms\"}},"
+        "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 1\",\"state\":\"on\",\"latency_us\":100000}},"
+        "{\"id\":4,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}}]}";
+
+    NodeIR nodes[8];
+    Graph g;
+    Scheduler s;
+    uint16_t start;
+    mock_hal_reset();
+    tf_compile_result_t res = tf_compile_program(JSON, strlen(JSON), nodes, 8, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_OK);
+    /* The DELAY feeding the valve is shortened by the valve's response time. */
+    TF_CHECK(r, nodes[1].duration_ticks == 900000u);
+
+    scheduler_init(&s, &g);
+    scheduler_start(&s, start);
+    step_to(&s, 899999u);
+    TF_CHECK(r, mock_hal_get_output(0) == false);
+    step_to(&s, 900000u);
+    TF_CHECK(r, mock_hal_get_output(0) == true);   /* commanded at 0.9 s */
+    step_to(&s, 999999u);
+    TF_CHECK(r, scheduler_active_context_count(&s) == 1); /* still holding */
+    step_to(&s, 1000000u);
+    TF_CHECK(r, scheduler_active_context_count(&s) == 0); /* END at 1.0 s */
+}

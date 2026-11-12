@@ -4,6 +4,15 @@ Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
 Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.6 — 2026-11-12
+
+### Ajouté
+- Temps de réponse des vannes et des flashs (`latency_us`, écrit par l'éditeur depuis ses bibliothèques) : la commande part avant l'instant programmé, et la suite du programme attend le temps de réponse, pour que l'ouverture tombe à l'heure voulue. Le DELAY qui précède une vanne seule est raccourci d'autant. Sans DELAY devant (START, jonction), la séquence suivante est décalée du temps de réponse.
+
+### Vérification
+- Suite hôte : 541 vérifications, 0 échec (nouveau test `test_response_time_compensation` : commande à 0,9 s, fin à 1,0 s pour un DELAY de 1 s et une vanne de 100 ms).
+- Non flashé ni mesuré sur la carte.
+
 ## 0.2.5 — 2026-11-12
 
 ### Corrigé

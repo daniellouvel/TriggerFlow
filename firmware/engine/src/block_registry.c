@@ -170,10 +170,11 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
         uint32_t started = hal_now_ticks();
         hal_pulse_output(node->channel, ticks);
         tf_log_push(TF_LOG_PULSE, started, node->channel, ticks);
-        if (node->out_pulse_wait) {
-            /* pulseWait "on": the graph waits for the impulsion to end, like
-             * a DELAY of the same length (same ref_tick rule as exec_delay). */
-            ctx->wait_until_tick = ctx->ref_tick + ticks;
+        /* The graph holds for the response time (2026-11-12), plus the whole
+         * impulsion under pulseWait "on" -- same ref_tick rule as exec_delay. */
+        uint32_t hold = node->latency_ticks + (node->out_pulse_wait ? ticks : 0u);
+        if (hold > 0) {
+            ctx->wait_until_tick = ctx->ref_tick + hold;
             return EXEC_WAIT_TIMER;
         }
         return EXEC_CONTINUE;
@@ -181,6 +182,12 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
     hal_digital_write(node->channel, node->out_state != 0);
     tf_log_push(TF_LOG_OUTPUT_WRITE, hal_now_ticks(), node->channel, node->out_state != 0);
     scheduler_set_node_value(s, ctx->node_index, node->out_state != 0 ? 1 : 0);
+    if (node->latency_ticks > 0) {
+        /* Response time (2026-11-12): hold so the graph resumes when the
+         * valve has actually opened, as the program was written. */
+        ctx->wait_until_tick = ctx->ref_tick + node->latency_ticks;
+        return EXEC_WAIT_TIMER;
+    }
     return EXEC_CONTINUE;
 }
 
