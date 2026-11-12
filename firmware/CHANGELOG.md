@@ -4,6 +4,11 @@ Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
 Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.8 — 2026-11-12
+
+### Corrigé
+- Vannes d'un même DELAY : la compensation s'appliquait seulement si toutes les vannes avaient un temps de réponse. Une vanne sans temps de réponse bloquait tout (les deux vannes partaient à l'heure du bloc). Une sortie sans temps de réponse garde maintenant son heure programmée, et l'autre est avancée.
+
 ## 0.2.7 — 2026-11-12
 
 ### Corrigé

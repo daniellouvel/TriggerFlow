@@ -315,3 +315,53 @@ void test_response_time_fanout(TestResult *r) {
     step_to(&s, 1000000u);
     TF_CHECK(r, scheduler_active_context_count(&s) == 0);      /* both open, END at 1.0 s */
 }
+
+/*
+ * A DELAY feeding a valve with a response time AND a valve without one
+ * (2026-11-12): the valve without one keeps its programmed time (1.0 s), the
+ * other opens then too, and END is reached at 1.0 s.
+ */
+void test_response_time_mixed_fanout(TestResult *r) {
+    printf("test_response_time_mixed_fanout\n");
+    static const char *JSON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"DELAY\",\"params\":{\"duration\":1000,\"unit\":\"ms\"}},"
+        "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 1\",\"state\":\"on\",\"latency_us\":100000}},"
+        "{\"id\":4,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 2\",\"state\":\"on\"}},"
+        "{\"id\":5,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":4,\"port\":\"out\"},\"to\":{\"node\":5,\"port\":\"in\"}}]}";
+
+    NodeIR nodes[8];
+    Graph g;
+    Scheduler s;
+    uint16_t start;
+    mock_hal_reset();
+    tf_compile_result_t res = tf_compile_program(JSON, strlen(JSON), nodes, 8, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_OK);
+    TF_CHECK(r, nodes[1].duration_ticks == 900000u);
+    TF_CHECK(r, nodes[2].pre_wait_ticks == 0u);
+    TF_CHECK(r, nodes[3].pre_wait_ticks == 100000u); /* Vanne 2 keeps 1.0 s */
+
+    int v1 = -1, v2 = -1;
+    for (uint16_t c = 0; c < g.channel_count; c++) {
+        if (strcmp(g.channel_names[c], "Vanne 1") == 0) v1 = c;
+        if (strcmp(g.channel_names[c], "Vanne 2") == 0) v2 = c;
+    }
+    scheduler_init(&s, &g);
+    scheduler_start(&s, start);
+    step_to(&s, 899999u);
+    TF_CHECK(r, mock_hal_get_output((uint16_t)v1) == false);
+    step_to(&s, 900000u);
+    TF_CHECK(r, mock_hal_get_output((uint16_t)v1) == true);
+    TF_CHECK(r, mock_hal_get_output((uint16_t)v2) == false);
+    step_to(&s, 999999u);
+    TF_CHECK(r, mock_hal_get_output((uint16_t)v2) == false);
+    step_to(&s, 1000000u);
+    TF_CHECK(r, mock_hal_get_output((uint16_t)v2) == true);  /* Vanne 2 at its programmed 1.0 s */
+}

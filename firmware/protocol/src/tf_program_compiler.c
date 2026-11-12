@@ -701,19 +701,25 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         if (strcmp(d->descriptor->type_name, "DELAY") != 0 || d->out_edge_count == 0) {
             continue;
         }
+        /* A target with no response time (a plain output, or any other block)
+         * counts as 0: it is still waited for, so it keeps its programmed time. */
         uint32_t largest = 0;
-        bool all_compensable = true;
+        bool any_latency = false;
+        bool all_single_entry = true;
         for (uint8_t k = 0; k < d->out_edge_count; k++) {
             NodeIR *t = &out_nodes[d->out_edges[k]];
-            if (t->latency_ticks == 0 || t->in_edge_count != 1) {
-                all_compensable = false;
+            if (t->in_edge_count != 1) {
+                all_single_entry = false;
                 break;
+            }
+            if (t->latency_ticks > 0) {
+                any_latency = true;
             }
             if (t->latency_ticks > largest) {
                 largest = t->latency_ticks;
             }
         }
-        if (!all_compensable || d->duration_ticks < largest) {
+        if (!any_latency || !all_single_entry || d->duration_ticks < largest) {
             continue;
         }
         d->duration_ticks -= largest;
