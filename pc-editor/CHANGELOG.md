@@ -12,6 +12,7 @@ Règle : la version éditeur évolue indépendamment de la version firmware (`fi
 ### Changé
 - Carnet de séance : la séance est gardée 1,5 s après la fin de la séquence, pour que le dernier relevé du journal soit inclus.
 - Le bouton « Ranger » s'appelle « Réorganiser ».
+- Menu Configuration regroupé par thème : connexion et firmware, bibliothèques (flashs, électrovannes), préférences des blocs, affichage et carnet.
 
 ### Vérification
 - `npm test` (42), `npm run build`, `npm run lint` : verts.

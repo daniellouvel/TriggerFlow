@@ -64,22 +64,20 @@ function buildAppMenus(a: AppMenuActions): MenuGroup[] {
     {
       label: t("menu.config"),
       items: [
-        { label: t("action.settings"), icon: <IconSettings />, shortcut: "Ctrl+,", onSelect: a.openSettings },
-        { label: t("action.block_defaults"), icon: <IconSettings />, onSelect: a.openBlockDefaults },
-        { label: t("action.flashes"), icon: <IconFlash />, onSelect: a.openFlashes },
-        { label: t("menu.carnet"), onSelect: a.openCarnet },
-        { label: t("menu.display"), onSelect: a.openDisplay },
-        { label: t("action.valves"), icon: <IconChip />, onSelect: a.openValves },
-        {
-          label: t("firmware.button"),
-          icon: <IconChip />,
-          onSelect: a.requestFirmwareUpdate,
-          disabled: a.firmwareBusy,
-          separatorBefore: true,
-        },
+        /* Connexion à la carte et son logiciel. */
         a.connected
-          ? { label: t("action.disconnect"), icon: <IconPlug />, onSelect: a.disconnect, separatorBefore: true }
-          : { label: t("action.connect"), icon: <IconPlug />, onSelect: a.connect, separatorBefore: true },
+          ? { label: t("action.disconnect"), icon: <IconPlug />, onSelect: a.disconnect }
+          : { label: t("action.connect"), icon: <IconPlug />, onSelect: a.connect },
+        { label: t("firmware.button"), icon: <IconChip />, onSelect: a.requestFirmwareUpdate, disabled: a.firmwareBusy, separatorBefore: true },
+        /* Bibliothèques de matériel (flashs, électrovannes). */
+        { label: t("action.flashes"), icon: <IconFlash />, onSelect: a.openFlashes, separatorBefore: true },
+        { label: t("action.valves"), icon: <IconChip />, onSelect: a.openValves },
+        /* Préférences des blocs (palette, valeurs par défaut). */
+        { label: t("action.settings"), icon: <IconSettings />, shortcut: "Ctrl+,", onSelect: a.openSettings, separatorBefore: true },
+        { label: t("action.block_defaults"), icon: <IconSettings />, onSelect: a.openBlockDefaults },
+        /* Affichage et historique des séances. */
+        { label: t("menu.display"), onSelect: a.openDisplay, separatorBefore: true },
+        { label: t("menu.carnet"), onSelect: a.openCarnet },
       ],
     },
     {
