@@ -55,6 +55,15 @@ const frac = (us: number, span: number) => us / span;
 
 type Fmt = (us: number) => string;
 
+/* Infobulle d'un nom de canal (2026-11-12) : instant du premier et du dernier
+ * événement de la ligne, pour lire un écart exact sans zoomer. */
+function rowSpanText(marks: ChronoMark[], fmt: Fmt): string {
+  if (marks.length === 0) return "";
+  const starts = marks.map((m) => (m.kind === "input" ? m.at : m.start));
+  const ends = marks.map((m) => (m.kind === "input" ? m.at : m.kind === "pulse" ? m.start + m.width : m.end));
+  return `${fmt(Math.min(...starts))} → ${fmt(Math.max(...ends))}`;
+}
+
 function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: number, fmt: Fmt, name: string, color?: string) {
   const top = y + Math.round(rowH / 4);
   const h = rowH - Math.round(rowH / 2);
@@ -260,7 +269,12 @@ export function ChronogramPanel({
       <div className="chrono-body">
         <div className="chrono-labels" style={{ height }}>
           {rows.map((row) => (
-            <div key={row.channel} className="chrono-label" style={{ height: rowH, borderLeft: row.color ? `4px solid ${row.color}` : undefined }}>
+            <div
+              key={row.channel}
+              className="chrono-label"
+              title={rowSpanText(row.marks, fmt)}
+              style={{ height: rowH, borderLeft: row.color ? `4px solid ${row.color}` : undefined }}
+            >
               {row.channel}
             </div>
           ))}
