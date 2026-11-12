@@ -26,7 +26,7 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 ### Vérification
 - Suite hôte : 529 vérifications, 0 échec (ajout de `test_hardening.c`).
-- Build ESP-IDF : non refait. Carte : non testé.
+- Build ESP-IDF (config V3, `build_v3`) : compile, `triggerflow_v0_2_4_esp32s3_poc.bin`. Carte : non installé, non testé.
 
 ## 0.2.3 — 2026-11-12
 
