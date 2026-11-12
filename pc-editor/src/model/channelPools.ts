@@ -105,6 +105,23 @@ export function channelOptionsFor(blockType: string, params?: Record<string, unk
   return channelNames(CHANNEL_POOLS[poolId]);
 }
 
+/* Broches des six entrées RJ45 de la carte V3, dans l'ordre des noms « Entrée n »
+ * (hardware/docs/BROCHAGE.md §1 : TLV_OUT_1 à TLV_OUT_6). Le nom du canal reste
+ * « Entrée n » ; seule son étiquette à l'écran change (2026-11-12). */
+const INPUT_JACK_GPIO = ["IO4", "IO5", "IO6", "IO7", "IO15", "IO16"];
+
+/** Étiquette affichée d'un canal : « Entrée 2 — RJ45 2 · IO5 » pour une prise
+ * capteur, le nom tel quel sinon. La valeur enregistrée reste le nom. */
+export function channelLabel(name: string, labels: Record<string, string> = {}): string {
+  const personal = labels[name]?.trim();
+  if (personal) return `${personal} (${name})`;
+  const m = /^Entrée (\d)$/.exec(name);
+  if (!m) return name;
+  const index = Number(m[1]) - 1;
+  const gpio = INPUT_JACK_GPIO[index];
+  return gpio ? `${name} — RJ45 ${m[1]} · ${gpio}` : name;
+}
+
 export function defaultChannelFor(blockType: string, fallback: string): string {
   const options = channelOptionsFor(blockType);
   return options ? options[0] : fallback;

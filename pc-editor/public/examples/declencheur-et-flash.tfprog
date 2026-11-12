@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "name": "Déclencheur et flash",
+  "metadata": {
+    "created": "2026-11-12"
+  },
+  "nodes": [
+    {
+      "id": 1,
+      "type": "START",
+      "params": {},
+      "position": {
+        "x": 188,
+        "y": 40
+      }
+    },
+    {
+      "id": 2,
+      "type": "CAMERA_TRIGGER",
+      "params": {
+        "channel": "Déclencheur",
+        "state": "on",
+        "safeState": "off",
+        "duration": 5,
+        "unit": "ms",
+        "pulseWait": "off"
+      },
+      "position": {
+        "x": 188,
+        "y": 200
+      }
+    },
+    {
+      "id": 3,
+      "type": "DELAY",
+      "params": {
+        "duration": 500,
+        "unit": "ms",
+        "live": "off"
+      },
+      "position": {
+        "x": 188,
+        "y": 360
+      }
+    },
+    {
+      "id": 4,
+      "type": "FLASH_TRIGGER",
+      "params": {
+        "channel": "Flash 1",
+        "state": "pulse",
+        "safeState": "off",
+        "duration": 100,
+        "unit": "us",
+        "pulseWait": "off",
+        "flashProfile": "flash-exemple",
+        "flashPower": "1/16",
+        "live": "off",
+        "latency_us": 315
+      },
+      "position": {
+        "x": 188,
+        "y": 520
+      }
+    },
+    {
+      "id": 5,
+      "type": "CAMERA_TRIGGER",
+      "params": {
+        "channel": "Déclencheur",
+        "state": "off",
+        "safeState": "off",
+        "duration": 5,
+        "unit": "ms",
+        "pulseWait": "off"
+      },
+      "position": {
+        "x": 188,
+        "y": 680
+      }
+    },
+    {
+      "id": 6,
+      "type": "END",
+      "params": {},
+      "position": {
+        "x": 188,
+        "y": 840
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": 1,
+        "port": "out"
+      },
+      "to": {
+        "node": 2,
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "node": 2,
+        "port": "out"
+      },
+      "to": {
+        "node": 3,
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "node": 3,
+        "port": "out"
+      },
+      "to": {
+        "node": 4,
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "node": 4,
+        "port": "out"
+      },
+      "to": {
+        "node": 5,
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "node": 5,
+        "port": "out"
+      },
+      "to": {
+        "node": 6,
+        "port": "in"
+      }
+    }
+  ],
+  "flashes": {
+    "Flash 1": {
+      "profileId": "flash-exemple",
+      "name": "Flash exemple",
+      "power": "1/16",
+      "latencyUs": 315,
+      "estimated": false
+    }
+  }
+}

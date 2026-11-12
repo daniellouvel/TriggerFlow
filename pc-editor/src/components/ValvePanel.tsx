@@ -105,6 +105,7 @@ export function ValvePanel({ node, library, table, draft, onDraftChange, onAssig
         {t("valve.save_model")}
       </button>
       {!draftModel && <p className="empty-hint">{t("valve.unknown")}</p>}
+      {draftModel && draftMs > 5000 && <p className="empty-hint">⚠ {t("valve.slow_warning", { s: (draftMs / 1000).toFixed(1) })}</p>}
       {!entry && defaultId !== NO_VALVE && <p className="empty-hint">{t("valve.default_hint")}</p>}
       <p className="empty-hint">{t("valve.go_config")}</p>
     </div>

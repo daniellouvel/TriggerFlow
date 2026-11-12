@@ -32,6 +32,8 @@ import { loadValveLibrary, saveValveLibrary, type ValveProfile } from "./model/v
 import { assignValve, isValveTable, syncValveTable, type ValveTable } from "./model/valveTable";
 import { LogPanel, type LogEvent } from "./components/LogPanel";
 import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsPanel";
+import { CarnetPanel } from "./components/CarnetPanel";
+import { CARNET_MAX, carnetMarkdown, loadCarnet, saveCarnet, sessionFromEvents, type SessionRecord } from "./model/carnet";
 import { FlashPanel } from "./components/FlashPanel";
 import { ShootingPanel } from "./components/ShootingPanel";
 import { pendingTrim, type KeepTarget, type TrimTable } from "./model/trims";
@@ -96,17 +98,17 @@ import { t } from "./i18n";
  * qui diffère forcément d'un appel à l'autre même pour un contenu
  * identique ; l'exclure est nécessaire, sinon la comparaison ne matche
  * jamais et le bouton reste rouge indéfiniment. */
-function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): string {
+function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable, labels: Record<string, string> = {}): string {
   /* Un téléchargement remet les blocs en disposition Ranger : la disposition n'est donc pas
    * ce qui distingue le programme envoyé. Même critère que « non enregistré » (2026-11-07). */
-  return contentSignature(name, nodes, edges, flashes, valves);
+  return contentSignature(name, nodes, edges, flashes, valves, labels);
 }
 
 /** Signature du CONTENU, pour le marquage « non enregistré » (2026-11-06).
  * Les positions sont exclues : déplacer un bloc ou lancer Ranger ne change
  * pas le programme, et ne doit pas faire clignoter le point orange. */
-function contentSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): string {
-  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes, valves);
+function contentSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable, labels: Record<string, string> = {}): string {
+  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes, valves, labels);
   return JSON.stringify({ ...rest, nodes: rest.nodes.map(({ position: _position, ...n }) => n) });
 }
 
@@ -198,6 +200,10 @@ function Editor() {
     isValveTable(initialProgram.valves) ? initialProgram.valves : {},
   );
   const valveTableRef = useRef(valveTable);
+  /* Noms personnels des canaux (2026-11-12), enregistrés avec le programme. */
+  const [channelLabels, setChannelLabels] = useState<Record<string, string>>({});
+  const channelLabelsRef = useRef(channelLabels);
+  useEffect(() => { channelLabelsRef.current = channelLabels; }, [channelLabels]);
   useEffect(() => { valveTableRef.current = valveTable; }, [valveTable]);
   /* Modifier ou supprimer un modèle recale aussi la table du programme. */
   const handleValveLibraryChange = useCallback((lib: ValveProfile[]) => {
@@ -231,6 +237,20 @@ function Editor() {
   const [waitingInput, setWaitingInput] = useState(false);
   const previousEngineStateRef = useRef<EngineState>(null);
   const [logEvents, setLogEvents] = useState<LogEvent[]>([]);
+  /* Carnet de séance (2026-11-12) : une séance gardée à chaque séquence terminée
+   * (RUNNING -> IDLE), avec son journal et une note. */
+  const [carnet, setCarnet] = useState<SessionRecord[]>(() => loadCarnet());
+  const [carnetOpen, setCarnetOpen] = useState(false);
+  /* Références lues par le sondage (qui détecte la fin de séquence). */
+  const logEventsRef = useRef<LogEvent[]>([]);
+  const programNameRef = useRef("");
+  useEffect(() => {
+    logEventsRef.current = logEvents;
+    programNameRef.current = programName;
+  }, [logEvents, programName]);
+  useEffect(() => {
+    saveCarnet(carnet);
+  }, [carnet]);
   /** Blocs déjà exécutés au moins une fois pendant la séquence en cours
    * (docs/11-reference-blocs.md: plusieurs blocs peuvent partager un même
    * canal, donc c'est volontairement approximatif, pas une trace précise
@@ -345,6 +365,11 @@ function Editor() {
           if (nextState !== previousEngineStateRef.current) {
             setDeviceMessage(null);
           }
+          /* Fin de séquence : une séance est gardée dans le carnet (2026-11-12). */
+          if (previousEngineStateRef.current === "RUNNING" && nextState === "IDLE") {
+            const session = sessionFromEvents(logEventsRef.current, programNameRef.current);
+            if (session) setCarnet((c) => [session, ...c].slice(0, CARNET_MAX));
+          }
           previousEngineStateRef.current = nextState;
           setEngineState(nextState);
           setWaitingInput(reply.waiting_input === true);
@@ -373,10 +398,10 @@ function Editor() {
    * chaque frappe. */
   useEffect(() => {
     const id = setTimeout(() => {
-      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable, valveTable));
+      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable, valveTable, channelLabels));
     }, 500);
     return () => clearTimeout(id);
-  }, [nodes, edges, programName, flashTable, valveTable]);
+  }, [nodes, edges, programName, flashTable, valveTable, channelLabels]);
 
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
@@ -393,11 +418,12 @@ function Editor() {
       initial.edges,
       isFlashTable(initialProgram.flashes) ? initialProgram.flashes : {},
       isValveTable(initialProgram.valves) ? initialProgram.valves : {},
+      initialProgram.channelLabels ?? {},
     ),
   );
   const currentSignature = useMemo(
-    () => contentSignature(programName, nodes, edges, flashTable, valveTable),
-    [programName, nodes, edges, flashTable, valveTable],
+    () => contentSignature(programName, nodes, edges, flashTable, valveTable, channelLabels),
+    [programName, nodes, edges, flashTable, valveTable, channelLabels],
   );
   const dirty = savedSignature !== currentSignature;
 
@@ -797,10 +823,10 @@ function Editor() {
   };
 
   const handleExport = useCallback(async () => {
-    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
+    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, channelLabelsRef.current);
     const json = JSON.stringify(program, null, 2);
     const markSaved = () =>
-      setSavedSignature(contentSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
+      setSavedSignature(contentSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, channelLabelsRef.current));
     const pickers = window as unknown as FilePickers;
     if (pickers.showSaveFilePicker) {
       try {
@@ -850,6 +876,8 @@ function Editor() {
           const name = program.name ?? "programme";
           const flashes = isFlashTable(program.flashes) ? program.flashes : {};
           const valves = isValveTable(program.valves) ? program.valves : {};
+          const labels = program.channelLabels ?? {};
+          setChannelLabels(labels);
           commit(() => {
             setNodes(n);
             setEdges(e);
@@ -858,7 +886,7 @@ function Editor() {
           });
           setFlashTable(flashes);
           setValveTable(valves);
-          setSavedSignature(contentSignature(name, n, e, flashes, valves));
+          setSavedSignature(contentSignature(name, n, e, flashes, valves, labels));
         } catch {
           void showMessage(t("error.import_failed"));
         }
@@ -938,13 +966,13 @@ function Editor() {
     setDeviceState("busy");
     setDeviceMessage(null);
     try {
-      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
+      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, channelLabelsRef.current);
       const reply = await transport.sendFrame(uploadProgramFrame(program));
       if (reply.ok) {
         uploadedNodesRef.current = program.nodes;
         setUploadedNodes(program.nodes);
         setTrims({});
-        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
+        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, channelLabelsRef.current));
         setCompileErrorNodeId(null);
       } else if (typeof reply.node_index === "number") {
         /* node_index is the compiled IR index -- the same order as
@@ -952,7 +980,7 @@ function Editor() {
          * relied on already by GET_LOG's node_exec mapping). */
         const badNodeId = program.nodes[reply.node_index]?.id;
         setCompileErrorNodeId(badNodeId !== undefined ? String(badNodeId) : null);
-        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
+        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, channelLabelsRef.current));
       }
       setDeviceMessage(reply.ok ? t("device.upload_ok") : refusal(reply.error));
       return reply.ok;
@@ -988,13 +1016,15 @@ function Editor() {
         setUploadedNodes(program.nodes);
         const flashes =isFlashTable(program.flashes) ? program.flashes : {};
         const valves = isValveTable(program.valves) ? program.valves : {};
+        const labels = program.channelLabels ?? {};
+        setChannelLabels(labels);
         setFlashTable(flashes);
         setValveTable(valves);
         setTrims({});
         /* Same shape as currentProgramJson will settle to once nodes/edges/
          * programName above actually commit, so the button reads "synced"
          * immediately rather than flashing red for one render. */
-        setSyncedProgramJson(programSignature(name, n, e, flashes, valves));
+        setSyncedProgramJson(programSignature(name, n, e, flashes, valves, labels));
         setDeviceMessage(t("device.download_ok"));
       } else {
         setDeviceMessage(refusal(reply.error));
@@ -1182,6 +1212,16 @@ function Editor() {
     return table;
   }, [uploadedNodes]);
 
+  /* Nom personnel d'un canal : vide = pas de nom (2026-11-12). */
+  const onChannelLabel = useCallback((channel: string, label: string) => {
+    setChannelLabels((prev) => {
+      const next = { ...prev };
+      if (label.trim()) next[channel] = label;
+      else delete next[channel];
+      return next;
+    });
+  }, []);
+
   /* Couleur par canal : tous les blocs qui pilotent un même canal prennent la
    * couleur choisie sur l'un d'eux (2026-11-12). Le premier bloc coloré gagne. */
   const channelColors = useMemo(() => {
@@ -1207,15 +1247,15 @@ function Editor() {
    * blocs) rend ça négligeable ; à revoir si ça devient un vrai graphe
    * énorme. */
   const currentProgramJson = useMemo(
-    () => programSignature(programName, nodes, edges, flashTable, valveTable),
-    [programName, nodes, edges, flashTable, valveTable],
+    () => programSignature(programName, nodes, edges, flashTable, valveTable, channelLabels),
+    [programName, nodes, edges, flashTable, valveTable, channelLabels],
   );
   const programDirty = syncedProgramJson === null || currentProgramJson !== syncedProgramJson;
   /* Taille du programme telle que le firmware la vérifiera à l'envoi
    * (octets et tokens, voir model/programSize.ts). */
   const programSize = useMemo(
-    () => measureProgram(buildProgram(programName, nodes, edges, flashTable, valveTable)),
-    [programName, nodes, edges, flashTable, valveTable],
+    () => measureProgram(buildProgram(programName, nodes, edges, flashTable, valveTable, channelLabels)),
+    [programName, nodes, edges, flashTable, valveTable, channelLabels],
   );
   const programSizeLevel = sizeLevel(programSize);
 
@@ -1303,6 +1343,18 @@ function Editor() {
     }
   };
 
+  /* Programme type fourni avec l'éditeur (public/examples) : chargé comme un fichier ouvert. */
+  const openExample = async (file: string) => {
+    if (!(await askConfirm(t("action.clear_confirm")))) return;
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}examples/${file}.tfprog`);
+      if (!res.ok) return;
+      handleImport(new File([await res.text()], `${file}.tfprog`, { type: "application/json" }));
+    } catch {
+      /* hors ligne ou fichier absent : rien ne change */
+    }
+  };
+
   const newProgram = async () => {
     if (!(await askConfirm(t("action.clear_confirm")))) return;
     const fresh = newProgramGraph();
@@ -1344,6 +1396,8 @@ function Editor() {
 
   const menuActions: AppMenuActions = {
     newProgram: () => void newProgram(),
+    openExample: (file: string) => void openExample(file),
+    openCarnet: () => setCarnetOpen(true),
     openProgram: () => void openProgram(),
     save: () => void handleExport(),
     undo,
@@ -1418,6 +1472,12 @@ function Editor() {
         {validation.unreachable.size > 0 && (
           <div className="warning-pill" title={t("validation.unreachable", { count: validation.unreachable.size })}>
             ⚠ {t("validation.unreachable", { count: validation.unreachable.size })}
+          </div>
+        )}
+        {engineState === "RUNNING" && waitingInput && (
+          <div className="warning-pill danger">
+            ⚠ {t("device.waiting_stop_hint")}{" "}
+            <button className="tool-btn" onClick={handleStopDevice}>{t("action.stop")}</button>
           </div>
         )}
         {validation.durationOutOfRange.size > 0 && (
@@ -1599,7 +1659,13 @@ function Editor() {
         </div>
 
         <div className="props-col">
-          <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} />
+          <PropertiesPanel
+            node={selectedNode}
+            onChange={onParamChange}
+            onUiChange={onUiChange}
+            channelLabels={channelLabels}
+            onChannelLabel={onChannelLabel}
+          />
           <ShootingPanel
             nodes={nodes}
             trims={trims}
@@ -1670,6 +1736,7 @@ function Editor() {
             describe={describeLogEvent}
             delays={delayTable}
             channelColors={channelColors}
+            channelLabels={channelLabels}
           />
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
         </div>
@@ -1727,6 +1794,23 @@ function Editor() {
         />
       )}
 
+      {carnetOpen && (
+        <CarnetPanel
+          sessions={carnet}
+          onNoteChange={(id, note) => setCarnet((c) => c.map((s) => (s.id === id ? { ...s, note } : s)))}
+          onDelete={(id) => setCarnet((c) => c.filter((s) => s.id !== id))}
+          onExport={() => {
+            const blob = new Blob([carnetMarkdown(carnet)], { type: "text/markdown" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "carnet-seance.md";
+            a.click();
+            URL.revokeObjectURL(url);
+          }}
+          onClose={() => setCarnetOpen(false)}
+        />
+      )}
       {settingsOpen === "visibility" && (
         <BlockVisibilityPanel
           hidden={hiddenBlocks}

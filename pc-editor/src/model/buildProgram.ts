@@ -18,7 +18,14 @@ import type { ValveTable } from "./valveTable.ts";
  * étaient comptés comme 12 µs. Sorti de App.tsx le même jour pour être
  * testé (tests/buildProgram.test.ts).
  */
-export function buildProgram(name: string, nodes: BlockNode[], edges: Edge[], flashes: FlashTable, valves: ValveTable): ProgramFile {
+export function buildProgram(
+  name: string,
+  nodes: BlockNode[],
+  edges: Edge[],
+  flashes: FlashTable,
+  valves: ValveTable,
+  labels: Record<string, string> = {},
+): ProgramFile {
   const program = flowToProgram(name, nodes, edges);
   program.nodes = program.nodes.map((n) => {
     /* Temps de réponse (2026-11-12) : la carte avance la commande de ce temps
@@ -40,5 +47,6 @@ export function buildProgram(name: string, nodes: BlockNode[], edges: Edge[], fl
   });
   if (Object.keys(flashes).length > 0) program.flashes = flashes;
   if (Object.keys(valves).length > 0) program.valves = valves;
+  if (Object.keys(labels).length > 0) program.channelLabels = labels;
   return program;
 }

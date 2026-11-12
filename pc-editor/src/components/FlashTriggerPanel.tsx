@@ -112,6 +112,10 @@ export function FlashTriggerPanel({ node, library, saved, onChange, onSave, onSa
         )}
       </div>
 
+      {profileId !== NO_FLASH && draftUs > 5_000_000 && (
+        <p className="empty-hint">⚠ {t("flash_trigger.slow_warning", { s: (draftUs / 1_000_000).toFixed(1) })}</p>
+      )}
+
       <p className="mono">
         {profileId === NO_FLASH && t("flash_trigger.no_delay")}
         {profileId !== NO_FLASH && latency && t("flash_trigger.latency", { us: latency.latencyUs })}

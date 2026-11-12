@@ -9,6 +9,9 @@ import { IconChip, IconFlash, IconInfo, IconNew, IconOpen, IconPlug, IconRedo, I
 export type AppMenuActions = {
   newProgram: () => void;
   openProgram: () => void;
+  /** Ouvre un programme type fourni avec l'éditeur (2026-11-12). */
+  openExample: (file: string) => void;
+  openCarnet: () => void;
   save: () => void;
   undo: () => void;
   redo: () => void;
@@ -43,6 +46,9 @@ function buildAppMenus(a: AppMenuActions): MenuGroup[] {
       items: [
         { label: t("menu.new"), icon: <IconNew />, shortcut: "Ctrl+N", onSelect: a.newProgram },
         { label: t("menu.open"), icon: <IconOpen />, shortcut: "Ctrl+O", onSelect: a.openProgram },
+        { label: t("menu.example_valve"), onSelect: () => a.openExample("vanne-temps-reponse") },
+        { label: t("menu.example_two_valves"), onSelect: () => a.openExample("deux-vannes-synchronisees") },
+        { label: t("menu.example_trigger_flash"), onSelect: () => a.openExample("declencheur-et-flash") },
         { label: t("menu.save"), icon: <IconSave />, shortcut: "Ctrl+S", onSelect: a.save },
       ],
     },
@@ -60,6 +66,7 @@ function buildAppMenus(a: AppMenuActions): MenuGroup[] {
         { label: t("action.settings"), icon: <IconSettings />, shortcut: "Ctrl+,", onSelect: a.openSettings },
         { label: t("action.block_defaults"), icon: <IconSettings />, onSelect: a.openBlockDefaults },
         { label: t("action.flashes"), icon: <IconFlash />, onSelect: a.openFlashes },
+        { label: t("menu.carnet"), onSelect: a.openCarnet },
         { label: t("action.valves"), icon: <IconChip />, onSelect: a.openValves },
         {
           label: t("firmware.button"),

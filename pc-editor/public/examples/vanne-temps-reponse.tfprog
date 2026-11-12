@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "name": "Vanne avec temps de réponse",
+  "metadata": {
+    "created": "2026-11-12"
+  },
+  "nodes": [
+    {
+      "id": 1,
+      "type": "START",
+      "params": {},
+      "position": {
+        "x": 188,
+        "y": 40
+      }
+    },
+    {
+      "id": 2,
+      "type": "DELAY",
+      "params": {
+        "duration": 1,
+        "unit": "s",
+        "live": "off"
+      },
+      "position": {
+        "x": 188,
+        "y": 200
+      }
+    },
+    {
+      "id": 3,
+      "type": "VALVE",
+      "params": {
+        "channel": "Vanne 1",
+        "state": "pulse",
+        "safeState": "off",
+        "duration": 100,
+        "unit": "ms",
+        "pulseWait": "on",
+        "live": "off",
+        "latency_us": 100000
+      },
+      "position": {
+        "x": 188,
+        "y": 360
+      }
+    },
+    {
+      "id": 4,
+      "type": "END",
+      "params": {},
+      "position": {
+        "x": 188,
+        "y": 520
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "node": 1,
+        "port": "out"
+      },
+      "to": {
+        "node": 2,
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "node": 2,
+        "port": "out"
+      },
+      "to": {
+        "node": 3,
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "node": 3,
+        "port": "out"
+      },
+      "to": {
+        "node": 4,
+        "port": "in"
+      }
+    }
+  ],
+  "valves": {
+    "Vanne 1": {
+      "profileId": "exemple-vanne",
+      "name": "Électrovanne exemple",
+      "openMs": 100
+    }
+  }
+}

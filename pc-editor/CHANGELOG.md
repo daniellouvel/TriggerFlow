@@ -3,6 +3,22 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.7 — 2026-11-12
+
+### Ajouté
+- Étiquettes des prises capteur : chaque entrée affiche sa prise RJ45 et sa broche (« Entrée 2 — RJ45 2 · IO5 »).
+- Noms personnels des canaux, enregistrés avec le programme (champ « Nom personnel » sous le canal). Le firmware les ignore.
+- Programmes types, dans Fichier : vanne avec temps de réponse, deux vannes synchronisées, déclencheur et flash.
+- Carnet de séance (Configuration) : une séance par séquence terminée, avec son journal et une note ; export Markdown.
+- Avertissements pour les temps de réponse au-delà de 5 s (vannes et flashs).
+- Bandeau « Une séquence attend une entrée » avec un bouton Arrêter.
+- Infobulle des noms de canaux du chronogramme : début et fin.
+
+### Vérification
+- `npm test` (42 tests), `npm run build`, `npm run lint` : verts.
+- Programmes types compilés par le firmware (`tools/validate.sh`).
+- Dans le navigateur : non vérifié à l'écran.
+
 ## 0.2.6 — 2026-11-12
 
 ### Corrigé
