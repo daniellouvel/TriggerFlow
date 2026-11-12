@@ -305,7 +305,7 @@ static exec_result_t exec_compare(Scheduler *s, ExecContext *ctx, const NodeIR *
  * Fixed by making LOGIC a counting_gate (REGISTRY row below): every arrival
  * runs exec_logic() immediately, and the RPN evaluator below uses 3-valued
  * (Kleene) logic -- UNKNOWN for an operand whose source hasn't reported a
- * value yet THIS round (Scheduler.value_ready, not yet true), FALSE for a
+ * value yet THIS round (Scheduler.logic_seen, bit not yet set), FALSE for a
  * port that was simply never wired (TF_NO_EDGE, same convention as before --
  * an intentionally-absent operand, not an unknown one) -- so e.g.
  * OR(UNKNOWN, TRUE) is already TRUE without waiting for the UNKNOWN operand
@@ -314,8 +314,8 @@ static exec_result_t exec_compare(Scheduler *s, ExecContext *ctx, const NodeIR *
  * it actually depends on has reported in -- a formula built purely from
  * AND/OR/NOT of concrete booleans can't stay UNKNOWN once none of its
  * operands are), this node fires exactly once (EXEC_BRANCH) and latches
- * that via join_arrivals[node_index], repurposed here as a plain one-shot
- * "already fired this round" flag -- LOGIC's counting_gate means the normal
+ * that via join_arrivals[node_index], repurposed here as this round's
+ * arrival count plus an "already fired this round" flag -- LOGIC's counting_gate means the normal
  * barrier code never touches that array for this node, so it's free to
  * reuse (reset by the same scheduler_stop_all() memset as every other
  * join_arrivals use). Every arrival still reaching exec_logic() after that
@@ -325,8 +325,33 @@ static exec_result_t exec_compare(Scheduler *s, ExecContext *ctx, const NodeIR *
  * just never logged as "this branch ended" since it's an ordinary internal
  * absorb, not a real terminal block). */
 static exec_result_t exec_logic(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    if (s->join_arrivals[ctx->node_index]) {
-        return EXEC_HALT; /* already fired this round on an earlier arrival */
+    /* Round bookkeeping (2026-11-12). join_arrivals[] holds, for this node,
+     * the number of arrivals of the current round in its low 7 bits and
+     * "already fired this round" in bit 7. The round ends -- and the node
+     * re-arms, for the next pass of a LOOP -- once every incoming branch
+     * has arrived or been cancelled. Before this, the fired flag was only
+     * cleared at START: a LOGIC inside a LOOP worked on the first pass
+     * and silently ended the sequence on the second. */
+    uint8_t *state = &s->join_arrivals[ctx->node_index];
+    uint8_t *seen = &s->logic_seen[ctx->node_index];
+    bool fired = (*state & 0x80u) != 0;
+    uint8_t arrivals = (uint8_t)((*state & 0x7Fu) + 1u);
+
+    if (ctx->prev_node != TF_NO_EDGE) {
+        for (uint8_t k = 0; k < TF_MAX_VALUE_INPUTS; k++) {
+            if (node->value_sources[k] == ctx->prev_node) *seen |= (uint8_t)(1u << k);
+        }
+    }
+
+    if (fired) {
+        /* Late arrival of a round already decided: absorbed, but counted. */
+        if (arrivals >= node->in_edge_count) {
+            *state = 0;
+            *seen = 0;
+        } else {
+            *state = (uint8_t)(arrivals | 0x80u);
+        }
+        return EXEC_HALT;
     }
 
     /* Tri-state: -1 = unknown (wired, not arrived yet), 0 = false, 1 = true. */
@@ -338,8 +363,8 @@ static exec_result_t exec_logic(Scheduler *s, ExecContext *ctx, const NodeIR *no
             uint16_t src = node->value_sources[tok];
             if (src == TF_NO_EDGE) {
                 stack[sp++] = 0; /* never wired: fixed false, same as before */
-            } else if (!s->value_ready[src]) {
-                stack[sp++] = -1; /* wired, hasn't reported in this round yet */
+            } else if (!(*seen & (1u << tok))) {
+                stack[sp++] = -1; /* wired, hasn't arrived this round yet */
             } else {
                 stack[sp++] = (scheduler_get_node_value(s, src) != 0) ? 1 : 0;
             }
@@ -361,16 +386,22 @@ static exec_result_t exec_logic(Scheduler *s, ExecContext *ctx, const NodeIR *no
 
     int8_t final = (sp > 0) ? stack[sp - 1] : (int8_t)0;
     if (final == -1) {
-        return EXEC_HALT; /* not determined yet -- wait for a future arrival */
+        *state = arrivals; /* not determined yet -- wait for a future arrival */
+        return EXEC_HALT;
     }
-    s->join_arrivals[ctx->node_index] = 1; /* latch: fired, absorb the rest of this round */
     /* 2026-09-22: any sibling still parked waiting on a different wired
      * port of this same LOGIC node is now moot -- the formula is already
-     * determined and won't change, so a later arrival would just hit the
-     * latch above and get silently absorbed. Free it now instead of
-     * leaving it parked (possibly forever, for a real input wait with no
-     * timeout) -- see scheduler_cancel_siblings_at()'s doc comment. */
-    scheduler_cancel_siblings_at(s, ctx->node_index, ctx);
+     * determined and will not change. Free it now instead of leaving it
+     * parked (possibly forever, for a real input wait with no timeout);
+     * each one freed counts as its arrival, see
+     * scheduler_cancel_siblings_at(). */
+    arrivals = (uint8_t)(arrivals + scheduler_cancel_siblings_at(s, ctx->node_index, ctx));
+    if (arrivals >= node->in_edge_count) {
+        *state = 0;
+        *seen = 0;
+    } else {
+        *state = (uint8_t)(arrivals | 0x80u); /* fired: absorb the rest of this round */
+    }
     bool result = final != 0;
     scheduler_set_node_value(s, ctx->node_index, result ? 1 : 0);
     ctx->chosen_port = result ? 0 : 1;
@@ -395,7 +426,15 @@ static exec_result_t exec_loop(Scheduler *s, ExecContext *ctx, const NodeIR *nod
     /* count is 1 on the body's first execution -- take "continue" while
      * count <= repeat_count so the body runs exactly repeat_count times
      * (count == repeat_count is still one more pass, not the last). */
-    ctx->chosen_port = (count <= node->repeat_count) ? 0 : 1;
+    if (count <= node->repeat_count) {
+        ctx->chosen_port = 0;
+    } else {
+        /* Done: count from zero again next time (2026-11-12). Without
+         * this, a LOOP nested in another ran its body on the outer loop's
+         * first pass only -- its counter stayed past repeat_count. */
+        s->loop_counters[ctx->node_index] = 0;
+        ctx->chosen_port = 1;
+    }
     return EXEC_BRANCH;
 }
 

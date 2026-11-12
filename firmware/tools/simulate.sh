@@ -22,6 +22,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     protocol/src/tf_program_compiler.c \
     protocol/src/tf_commands.c \
     protocol/src/tf_input_test.c \
+    protocol/src/tf_update.c \
     tools/simulate.c \
     -o "$OUT" -lm
 

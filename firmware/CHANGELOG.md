@@ -4,6 +4,24 @@ Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
 Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.3 — 2026-11-12
+
+### Corrigé
+- Bloc d'attente sans bloc après lui (DELAY, INPUT, impulsion avec `pulseWait`) : la branche se termine à la fin de l'attente. Avant, le moteur lisait un nœud inexistant et plantait.
+- LOOP imbriquée dans une autre : son compteur repart de zéro quand elle sort par « done ». Avant, son corps ne tournait qu'au premier tour de la boucle extérieure.
+- MERGE dans une LOOP : une branche annulée compte comme arrivée, le bloc se réarme au tour suivant. Avant, la branche lente passait à partir du deuxième tour.
+- LOGIC dans une LOOP : le bloc se réarme quand toutes ses branches sont arrivées ou annulées, et ne lit plus ses opérandes comme « prêts » depuis le tour précédent. Avant, il se déclenchait au premier tour puis arrêtait la séquence.
+
+### Limite connue
+- Si une branche d'un MERGE ou d'un LOGIC n'arrive jamais et n'est pas annulable (attente placée plus d'un bloc en amont), le bloc ne se réarme pas au tour suivant.
+
+### Outillage
+- `tools/simulate.sh` : `tf_update.c` ajouté à la compilation (le script ne se liait plus depuis la mise à jour par USB).
+
+### Vérification
+- Suite hôte : 490 vérifications, 0 échec (ajout de `test_loop_reentry.c`, 5 cas).
+- Build ESP-IDF : non refait. Carte : non testé.
+
 ## 0.2.2 — 2026-11-07
 
 ### Ajouté

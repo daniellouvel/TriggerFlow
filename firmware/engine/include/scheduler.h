@@ -202,6 +202,10 @@ typedef struct ExecContext {
      * (LOGIC etc.) sees a real "has this fired yet" signal rather than
      * always reading the pre-wait default of 0. */
     uint16_t waited_node_index;
+    /* The node this context came from to reach node_index (2026-11-12),
+     * TF_NO_EDGE at START. Lets a LOGIC node know WHICH of its operands
+     * has just arrived, per pass -- see Scheduler.logic_seen. */
+    uint16_t prev_node;
     /* Time reference (2026-11-01): the instant this context's path last
      * "happened" -- the START, the deadline of the DELAY it just woke from
      * (the deadline itself, not the slightly later moment the engine got
@@ -253,19 +257,15 @@ typedef struct Scheduler {
      * something the compiler verifies (same tolerance as
      * channel_safe_state's last-writer-wins). */
     int32_t node_values[TF_MAX_NODES];
-    /* LOGIC short-circuit evaluation (2026-09-21): whether node_values[i]
-     * holds a real computed value yet, distinct from "still the zeroed
-     * default". node_values alone can't tell those apart -- a node that
-     * genuinely computed 0 and a node that has simply never run both read
-     * as 0. scheduler_set_node_value() sets the matching bit; both are
-     * cleared together at scheduler_init()/scheduler_stop_all(), so this
-     * shares node_values's exact same "since the last START" scope,
-     * including its same known gap: a node reused across multiple passes
-     * (e.g. inside a LOOP feeding the same LOGIC node again) keeps
-     * reading as "ready" from its previous pass instead of resetting per
-     * pass. Only exec_logic() (block_registry.c) reads this today -- see
-     * its own doc comment for the tri-state evaluation this enables. */
-    bool value_ready[TF_MAX_NODES];
+    /* LOGIC short-circuit evaluation: per LOGIC node, one bit per operand
+     * slot (a-d) whose source has arrived during the current round. An
+     * operand that is wired but not seen yet is UNKNOWN to exec_logic().
+     * Kept per consumer and cleared when the node's round ends
+     * (2026-11-12): the earlier per-source "value_ready" flag was only
+     * cleared at START, so a LOGIC inside a LOOP read its operands as
+     * ready from the previous pass. Zeroed by scheduler_init() and
+     * scheduler_stop_all(). */
+    uint8_t logic_seen[TF_MAX_NODES];
     bool paused;             /* PAUSE/RESUME, decided 2026-09-16 */
     uint32_t paused_at_tick;
 } Scheduler;
@@ -348,8 +348,13 @@ int32_t scheduler_get_node_value(const Scheduler *s, uint16_t node_index);
  * happen to be waiting on it right now (see hal/esp32s3/example_app/
  * main.c's sync_input_pins_locked()). Exposed here for exec_logic()
  * (block_registry.c) to call; MERGE's own use is internal to
- * scheduler_advance(). */
-void scheduler_cancel_siblings_at(Scheduler *s, uint16_t node_index, const ExecContext *except);
+ * scheduler_advance().
+ *
+ * Returns how many contexts it freed (2026-11-12): each one is an arrival
+ * that will now never happen, so the caller counts it towards the end of
+ * the join's round. Without that, a MERGE or LOGIC inside a LOOP never
+ * re-armed for the next pass. */
+int scheduler_cancel_siblings_at(Scheduler *s, uint16_t node_index, const ExecContext *except);
 
 /* Immediately frees every execution context and clears `paused`
  * (STOP/RESET command, docs/04-protocole-communication.md §4.4), then

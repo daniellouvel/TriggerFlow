@@ -26,14 +26,17 @@ static void free_context(ExecContext *ctx) {
  * `except`) whose very next stop, once woken, is `node_index`: a direct
  * sibling of a join that has just been decided and will never contribute
  * anything once it does resume. */
-void scheduler_cancel_siblings_at(Scheduler *s, uint16_t node_index, const ExecContext *except) {
+int scheduler_cancel_siblings_at(Scheduler *s, uint16_t node_index, const ExecContext *except) {
+    int cancelled = 0;
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         ExecContext *c = &s->contexts[i];
         if (c == except) continue;
         if ((c->state == CTX_WAITING_TIMER || c->state == CTX_WAITING_INPUT) && c->node_index == node_index) {
             free_context(c);
+            cancelled++;
         }
     }
+    return cancelled;
 }
 
 /* Runs ctx forward through CONTINUE-type nodes until it parks (waiting on a
@@ -44,6 +47,13 @@ void scheduler_cancel_siblings_at(Scheduler *s, uint16_t node_index, const ExecC
  * per-branch software drift). */
 static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
     for (;;) {
+        /* A wait block (DELAY, INPUT, a pulse with pulseWait) left with no
+         * successor: its wait is over and there is nowhere to go. Without
+         * this check, nodes[TF_NO_EDGE] was read -- a crash (2026-11-12). */
+        if (ctx->node_index == TF_NO_EDGE) {
+            free_context(ctx);
+            return;
+        }
         const NodeIR *node = &s->graph->nodes[ctx->node_index];
 
         /* Back on the same node after an EXEC_WAIT_INPUT_REENTER wait: not
@@ -68,6 +78,15 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                  * a plain counter so this node re-arms once every incoming
                  * branch has reported in for this pass. */
                 bool is_first = (*arrivals == 1);
+                if (is_first) {
+                    /* This arrival wins the pass: a sibling still parked
+                     * one step from here is moot, so free it instead of
+                     * leaving the sequence "active" on a wait that would
+                     * be a no-op (2026-09-22). Each one freed counts as
+                     * its arrival (2026-11-12), or the node would never
+                     * re-arm for the next pass of a LOOP. */
+                    *arrivals = (uint8_t)(*arrivals + scheduler_cancel_siblings_at(s, ctx->node_index, ctx));
+                }
                 if (*arrivals >= node->in_edge_count) {
                     *arrivals = 0;
                 }
@@ -75,14 +94,6 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                     free_context(ctx);
                     return;
                 }
-                /* 2026-09-22: this arrival is the one that continues --
-                 * any sibling still parked waiting to arrive here too is
-                 * now moot (this pass already has its winner), so free it
-                 * right away instead of leaving it to time out/never fire
-                 * and keep the whole sequence looking "active" forever
-                 * (a real input wait has no timeout at all). See
-                 * scheduler_cancel_siblings_at()'s doc comment. */
-                scheduler_cancel_siblings_at(s, ctx->node_index, ctx);
             } else {
                 if (*arrivals < node->in_edge_count) {
                     free_context(ctx);
@@ -108,9 +119,11 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                     continue; /* pool exhausted -- see alloc_context() note */
                 }
                 branch->node_index = node->out_edges[i]; /* phase 0: fresh from alloc_context() */
+                branch->prev_node = ctx->node_index;
                 branch->ref_tick = ctx->ref_tick; /* every branch of a fan-out shares one t0 */
                 scheduler_advance(s, branch);
             }
+            ctx->prev_node = ctx->node_index;
             ctx->node_index = node->out_edges[0];
             ctx->phase = 0;
             continue;
@@ -124,6 +137,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
              * scheduler_on_timer_tick() resumes this same loop with no
              * special-cased re-entry into node. */
             ctx->waited_node_index = ctx->node_index;
+            ctx->prev_node = ctx->node_index;
             ctx->node_index = node->out_edges[0];
             ctx->phase = 0;
             ctx->state = CTX_WAITING_TIMER;
@@ -133,6 +147,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
             /* Same reasoning as EXEC_WAIT_TIMER above, for the
              * WAIT_INPUT-family blocks' own "event happened" value. */
             ctx->waited_node_index = ctx->node_index;
+            ctx->prev_node = ctx->node_index;
             ctx->node_index = node->out_edges[0];
             ctx->phase = 0;
             ctx->state = CTX_WAITING_INPUT;
@@ -157,6 +172,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                 free_context(ctx);
                 return;
             }
+            ctx->prev_node = ctx->node_index;
             ctx->node_index = target;
             ctx->phase = 0;
             continue;
@@ -173,6 +189,7 @@ void scheduler_init(Scheduler *s, const Graph *g) {
 void scheduler_start(Scheduler *s, uint16_t start_node_index) {
     ExecContext *ctx = alloc_context(s);
     ctx->node_index = start_node_index;
+    ctx->prev_node = TF_NO_EDGE;
     ctx->ref_tick = hal_now_ticks();
     scheduler_advance(s, ctx);
 }
@@ -188,6 +205,7 @@ static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_t
         ExecContext *branch = alloc_context(s);
         if (branch == NULL) continue; /* pool exhausted -- see alloc_context() */
         branch->node_index = node->out_edges[i];
+        branch->prev_node = wait_node;
         branch->ref_tick = ref_tick;
         scheduler_advance(s, branch);
     }
@@ -283,7 +301,6 @@ int scheduler_active_context_count(const Scheduler *s) {
 
 void scheduler_set_node_value(Scheduler *s, uint16_t node_index, int32_t value) {
     s->node_values[node_index] = value;
-    s->value_ready[node_index] = true;
 }
 
 int32_t scheduler_get_node_value(const Scheduler *s, uint16_t node_index) {
@@ -297,7 +314,7 @@ void scheduler_stop_all(Scheduler *s) {
     memset(s->join_arrivals, 0, sizeof(s->join_arrivals));
     memset(s->loop_counters, 0, sizeof(s->loop_counters));
     memset(s->node_values, 0, sizeof(s->node_values)); /* clean values on restart, same treatment as loop_counters */
-    memset(s->value_ready, 0, sizeof(s->value_ready)); /* same restart treatment, see its own doc comment in scheduler.h */
+    memset(s->logic_seen, 0, sizeof(s->logic_seen));
     s->paused = false;
 
     if (s->graph != NULL) {

@@ -24,7 +24,7 @@
  */
 
 /* Tied to the engine's own tables (2026-11-01). It was 64 while the
- * Scheduler sizes join_arrivals/loop_counters/node_values/value_ready by
+ * Scheduler sizes join_arrivals/loop_counters/node_values/logic_seen by
  * TF_MAX_NODES (32), so a 33-to-64-block program compiled fine and then
  * wrote past those arrays at run time. Decided to stay at 32 blocks;
  * going to 64 is possible and cheap in RAM (raise TF_MAX_NODES in

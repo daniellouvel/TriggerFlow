@@ -38,6 +38,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_timing_reference.c \
     test_input_test.c \
     test_chrono.c \
+    test_loop_reentry.c \
     main.c \
     -o "$OUT" -lm
 
