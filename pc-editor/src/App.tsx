@@ -62,6 +62,7 @@ import { useFirmwareUpdate } from "./ui/useFirmwareUpdate";
 import { useEditorShortcuts } from "./ui/useEditorShortcuts";
 import { autoLayout } from "./model/autoLayout";
 import { useHiddenBlocks } from "./model/blockVisibility";
+import { useBlockDefaults } from "./model/blockDefaults";
 import { SerialTransport, isWebSerialSupported } from "./protocol/serialTransport";
 import {
   uploadProgramFrame,
@@ -208,6 +209,13 @@ function Editor() {
   );
   const [trims, setTrims] = useState<TrimTable>({});
   const { hidden: hiddenBlocks, toggle: toggleHiddenBlock, showAll: showAllBlocks } = useHiddenBlocks();
+  /* Valeurs par défaut des nouveaux blocs (Paramètres, 2026-11-12). La ref sert
+   * aux gestionnaires d'événements qui posent un bloc. */
+  const { defaults: blockDefaults, setDefault: setBlockDefault, resetDefaults: resetBlockDefaults } = useBlockDefaults();
+  const blockDefaultsRef = useRef(blockDefaults);
+  useEffect(() => {
+    blockDefaultsRef.current = blockDefaults;
+  }, [blockDefaults]);
   const { screenToFlowPosition } = useReactFlow();
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -440,7 +448,7 @@ function Editor() {
           id,
           type: "block",
           position: { x: source.position.x + siblingCount * 190, y: source.position.y + 130 },
-          data: { blockType, params: defaultParamsFor(blockType, flashTableRef.current, valveTableRef.current) },
+          data: { blockType, params: defaultParamsFor(blockType, flashTableRef.current, valveTableRef.current, blockDefaultsRef.current) },
         };
         setNodes((ns) => [...ns, newNode]);
         setEdges((es) => addEdge({ source: sourceId, sourceHandle: port, target: id, targetHandle: "in" }, es));
@@ -539,7 +547,7 @@ function Editor() {
           id,
           type: "block",
           position: { x: position.x - NODE_FALLBACK_WIDTH / 2, y: position.y - NODE_FALLBACK_HEIGHT / 2 },
-          data: { blockType, params: defaultParamsFor(blockType, flashTableRef.current, valveTableRef.current) },
+          data: { blockType, params: defaultParamsFor(blockType, flashTableRef.current, valveTableRef.current, blockDefaultsRef.current) },
         };
         const ip = canInsertInline ? findInsertPoint(position, nodesRef.current, edgesRef.current) : null;
         const res = ip ? insertBlockAt(ip, [...nodesRef.current, newNode], edgesRef.current, id, insertOutPort) : null;
@@ -1722,6 +1730,9 @@ function Editor() {
           hidden={hiddenBlocks}
           onToggle={toggleHiddenBlock}
           onShowAll={showAllBlocks}
+          defaults={blockDefaults}
+          onDefaultChange={setBlockDefault}
+          onDefaultsReset={resetBlockDefaults}
           onClose={() => setSettingsOpen(false)}
         />
       )}

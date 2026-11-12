@@ -409,4 +409,7 @@ export const fr: Record<string, string> = {
   "settings.title": "Paramètres",
   "settings.blocks_hint": "Choisissez les blocs affichés dans la palette. Préférence locale à ce navigateur -- n'affecte pas le programme enregistré.",
   "settings.show_all": "Tout réafficher",
+  "settings.defaults_title": "Valeurs par défaut des blocs",
+  "settings.defaults_hint": "Réglage donné à chaque nouveau bloc de ce type, sur ce navigateur. Les programmes déjà enregistrés ne changent pas.",
+  "settings.defaults_reset": "Rétablir les valeurs d'origine",
 };

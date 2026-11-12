@@ -657,3 +657,8 @@ svg.chrono { display: block; }
 .chrono-panel.chrono-large .chrono-body { flex: 1 1 auto; }
 .chrono-panel.chrono-large .chrono-labels { flex-basis: 150px; font-size: 13px; }
 .chrono-panel.chrono-large .chrono-ticks .chrono-tick { font-size: 12px; }
+
+/* Valeurs par défaut des blocs dans Paramètres (2026-11-12). */
+.settings-section-title { margin-top: 18px; }
+.settings-default-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; padding: 3px 0; }
+.settings-default-row select { font-size: 12px; }

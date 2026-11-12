@@ -1,6 +1,7 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { ProgramFile, ProgramNode, ProgramNodeUi } from "./program";
-import { PROGRAM_FORMAT_VERSION } from "./program.ts";
+import { PROGRAM_FORMAT_VERSION, type ParamValue } from "./program.ts";
+import { withBlockDefaults, type BlockDefaults } from "./blockDefaults.ts";
 import { BLOCK_BY_TYPE } from "./blocks.ts";
 import { autoLayout } from "./autoLayout.ts";
 import { defaultFlashOutput, flashParamsFor, type FlashTable } from "./flashLibrary.ts";
@@ -104,8 +105,9 @@ export function nextNodeId(nodes: BlockNode[]): number {
   return nodes.reduce((max, n) => Math.max(max, Number(n.id)), 0) + 1;
 }
 
-export function defaultParamsFor(blockType: string, flashTable?: FlashTable, valveTable?: ValveTable) {
-  const base = { ...(BLOCK_BY_TYPE[blockType]?.defaultParams ?? {}) };
+export function defaultParamsFor(blockType: string, flashTable?: FlashTable, valveTable?: ValveTable, blockDefaults?: BlockDefaults) {
+  /* Préférences de l'utilisateur (Paramètres) appliquées avant les tables du programme. */
+  const base = withBlockDefaults(blockType, { ...(BLOCK_BY_TYPE[blockType]?.defaultParams ?? {}) }, blockDefaults) as Record<string, ParamValue>;
   /* Déclencheur flash (2026-11-06) : canal et réglage viennent de la table du programme. */
   if (blockType === "FLASH_TRIGGER" && flashTable) {
     const output = defaultFlashOutput(flashTable);
