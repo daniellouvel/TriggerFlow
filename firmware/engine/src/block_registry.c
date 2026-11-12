@@ -167,11 +167,19 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
         /* Stamped BEFORE the call: hal_pulse_output() can block while it sets
          * up its peripheral, and the journal must show when the pulse started
          * (2026-11-12). */
+        /* Response time (2026-11-12): the command lasts the response time PLUS
+         * the impulsion. It starts `latency` before the valve is due to open
+         * (the scheduler arranges that), so the valve opens at the programmed
+         * instant and closes when the command ends, `ticks` after opening. Two
+         * valves with different response times therefore end their commands
+         * together when the faster one is started later. */
+        uint32_t command = ticks + node->latency_ticks;
         uint32_t started = hal_now_ticks();
-        hal_pulse_output(node->channel, ticks);
-        tf_log_push(TF_LOG_PULSE, started, node->channel, ticks);
-        /* The graph holds for the response time (2026-11-12), plus the whole
-         * impulsion under pulseWait "on" -- same ref_tick rule as exec_delay. */
+        hal_pulse_output(node->channel, command);
+        tf_log_push(TF_LOG_PULSE, started, node->channel, command);
+        /* The graph holds for the response time, plus the impulsion under
+         * pulseWait "on" (the valve has then closed) -- same ref_tick rule as
+         * exec_delay. */
         uint32_t hold = node->latency_ticks + (node->out_pulse_wait ? ticks : 0u);
         if (hold > 0) {
             ctx->wait_until_tick = ctx->ref_tick + hold;

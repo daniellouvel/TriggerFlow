@@ -4,6 +4,15 @@ Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
 Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.9 — 2026-11-12
+
+### Corrigé
+- Une vanne ou un flash à temps de réponse : la commande dure temps de réponse + impulsion (et non la seule impulsion). Elle part avant l'ouverture, et se termine en même temps que les autres vannes du même DELAY (ex. 50 ms + 100 ms et 100 ms + 100 ms finissent ensemble). L'attente après commande suit la même règle.
+
+### Vérification
+- Suite hôte : 570 vérifications, 0 échec (nouveau test `test_pulse_response_time_command`).
+- Compilation ESP32-S3 (V3) : à faire après cette version.
+
 ## 0.2.8 — 2026-11-12
 
 ### Corrigé
