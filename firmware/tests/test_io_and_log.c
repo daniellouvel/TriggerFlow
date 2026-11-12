@@ -170,7 +170,7 @@ void test_io_and_log(TestResult *r) {
  * only `max` entries, silently losing the rest (found 2026-11-04). */
 void test_log_partial_drain(TestResult *r) {
     printf("test_log_partial_drain\n");
-    tf_log_event_t ev[64];
+    static tf_log_event_t ev[TF_LOG_CAPACITY];
 
     tf_log_reset();
     for (uint32_t i = 0; i < 50; i++) tf_log_push(TF_LOG_PULSE, i, 0, 0);
@@ -187,12 +187,15 @@ void test_log_partial_drain(TestResult *r) {
 
     /* Wrap-around: full buffer overwritten, partial drain, then push. */
     tf_log_reset();
-    for (uint32_t i = 0; i < 70; i++) tf_log_push(TF_LOG_PULSE, i, 0, 0);
+    for (uint32_t i = 0; i < TF_LOG_CAPACITY + 6; i++) tf_log_push(TF_LOG_PULSE, i, 0, 0);
     n = tf_log_drain(ev, 10);
     TF_CHECK(r, n == 10 && ev[0].tick == 6 && ev[9].tick == 15);
-    tf_log_push(TF_LOG_PULSE, 100, 0, 0);
-    n = tf_log_drain(ev, 64);
-    TF_CHECK(r, n == 55 && ev[0].tick == 16 && ev[54].tick == 100);
+    tf_log_push(TF_LOG_PULSE, 100000, 0, 0);
+    n = tf_log_drain(ev, TF_LOG_CAPACITY);
+    TF_CHECK(r, n == TF_LOG_CAPACITY - 9 && ev[0].tick == 16 && ev[n - 1].tick == 100000);
+    /* The 6 overwritten entries are counted, once (2026-11-12). */
+    TF_CHECK(r, tf_log_take_dropped() == 6);
+    TF_CHECK(r, tf_log_take_dropped() == 0);
     tf_log_reset();
 }
 

@@ -97,7 +97,10 @@ static QueueHandle_t s_engine_queue;
 static StaticSemaphore_t s_engine_mutex_struct;
 static SemaphoreHandle_t s_engine_mutex; /* priority-inheriting: the engine task must not be held off by the lower-priority USB task */
 
-static StackType_t s_engine_stack[4096];
+/* 8 KB (was 4 KB, 2026-11-12): scheduler_advance() recurses once per
+ * fan-out branch, and the drivers called from exec() (RMT, I2C) and their
+ * log lines run on this stack too. Not measured on the board. */
+static StackType_t s_engine_stack[8192];
 static StaticTask_t s_engine_task_struct;
 
 static void engine_lock(void *ctx) {

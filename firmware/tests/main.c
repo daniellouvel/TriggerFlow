@@ -27,6 +27,7 @@ void test_timing_reference(TestResult *r);
 void test_input_test(TestResult *r);
 void test_chrono(TestResult *r);
 void test_loop_reentry(TestResult *r);
+void test_hardening(TestResult *r);
 
 int main(void) {
     TestResult r = {0, 0};
@@ -57,6 +58,7 @@ int main(void) {
     test_input_test(&r);
     test_chrono(&r);
     test_loop_reentry(&r);
+    test_hardening(&r);
 
     printf("\n%d passed, %d failed\n", r.passed, r.failed);
     return r.failed == 0 ? 0 : 1;

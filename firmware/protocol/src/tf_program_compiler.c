@@ -43,6 +43,29 @@ static int32_t param_int(const char *js, const tf_json_token_t *toks, int params
     return (int32_t)tf_json_number(js, &toks[idx]);
 }
 
+/* Numeric param that may arrive as a JSON number or as a numeric string
+ * (2026-11-12). tf_json_number() alone reads a string token as 0, which
+ * turned e.g. "count":"3" into a LOOP that never ran its body. */
+static double param_number(const char *js, const tf_json_token_t *tok) {
+    if (tok->type == TF_JSON_STRING) {
+        char buf[24];
+        tf_json_string(js, tok, buf, sizeof(buf));
+        return atof(buf);
+    }
+    return tf_json_number(js, tok);
+}
+
+static bool type_needs_channel(const char *type) {
+    static const char *const TYPES[] = {
+        "DIGITAL_OUTPUT", "VALVE", "PWM", "PULSE_OUTPUT", "FLASH_TRIGGER", "CAMERA_TRIGGER",
+        "DIGITAL_INPUT", "INPUT_EDGE", "TRIGGER", "PIEZO", "INPUT", "CHRONO",
+    };
+    for (size_t i = 0; i < sizeof(TYPES) / sizeof(TYPES[0]); i++) {
+        if (strcmp(type, TYPES[i]) == 0) return true;
+    }
+    return false;
+}
+
 static tf_compile_result_t error_result(tf_compile_status_t status, int node_index, const char *msg) {
     tf_compile_result_t res;
     res.status = status;
@@ -201,6 +224,9 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
             node.value_sources[k] = TF_NO_EDGE;
         }
 
+        bool has_channel = false;
+        bool has_channel2 = false;
+        bool variable_capture = false;
         int params_idx = tf_json_object_get(js, toks, node_obj, "params");
         if (params_idx >= 0 && toks[params_idx].type == TF_JSON_OBJECT) {
             /* Duration is normalized to microseconds at compile time
@@ -208,7 +234,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
              * throughout the engine (docs/07-timing-esp32s3.md §7.7). */
             int duration_idx = tf_json_object_get(js, toks, params_idx, "duration");
             if (duration_idx >= 0) {
-                double value = tf_json_number(js, &toks[duration_idx]);
+                double value = param_number(js, &toks[duration_idx]);
                 double multiplier = 1.0;
                 int unit_idx = tf_json_object_get(js, toks, params_idx, "unit");
                 if (unit_idx >= 0) {
@@ -217,7 +243,11 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                     if (strcmp(unit_buf, "ms") == 0) multiplier = 1000.0;
                     else if (strcmp(unit_buf, "s") == 0) multiplier = 1000000.0;
                 }
-                node.duration_ticks = (uint32_t)(value * multiplier);
+                double ticks = value * multiplier;
+                if (!(ticks >= 0.0) || ticks > (double)TF_MAX_WAIT_US) {
+                    return error_result(TF_COMPILE_BAD_DURATION, i, "duration must be between 0 and 30 minutes");
+                }
+                node.duration_ticks = (uint32_t)(ticks + 0.5); /* rounded, not truncated */
             }
 
             /* Channel names ("OUT 1", "PHOTOGATE 1", ...) are interned into
@@ -231,6 +261,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 int ch = intern_channel(channels, &channel_count, TF_COMPILE_MAX_CHANNELS, chan_buf);
                 if (ch < 0) return error_result(TF_COMPILE_TOO_MANY_CHANNELS, i, "too many distinct channels in this program");
                 node.channel = (uint16_t)ch;
+                has_channel = true;
             }
 
             /* CHRONO's arrival input (2026-11-02), same interning as
@@ -242,6 +273,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 int ch = intern_channel(channels, &channel_count, TF_COMPILE_MAX_CHANNELS, chan_buf);
                 if (ch < 0) return error_result(TF_COMPILE_TOO_MANY_CHANNELS, i, "too many distinct channels in this program");
                 node.channel2 = (uint16_t)ch;
+                has_channel2 = true;
                 out_graph->channel_is_input[ch] = true;
                 int edge2_idx = tf_json_object_get(js, toks, params_idx, "front2");
                 if (edge2_idx >= 0) {
@@ -359,11 +391,11 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
 
                 int duty_idx = tf_json_object_get(js, toks, params_idx, "duty");
                 if (duty_idx >= 0) {
-                    node.pwm_duty_pct = (uint16_t)tf_json_number(js, &toks[duty_idx]);
+                    node.pwm_duty_pct = (uint16_t)param_number(js, &toks[duty_idx]);
                 }
                 int freq_idx = tf_json_object_get(js, toks, params_idx, "freq");
                 if (freq_idx >= 0) {
-                    node.pwm_freq_hz = (uint32_t)tf_json_number(js, &toks[freq_idx]);
+                    node.pwm_freq_hz = (uint32_t)param_number(js, &toks[freq_idx]);
                 }
             }
 
@@ -403,10 +435,11 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
                 if (strcmp(mode_buf, "capture_digital") == 0) node.variable_mode = 0;
                 else if (strcmp(mode_buf, "capture_analog") == 0) node.variable_mode = 1;
                 else node.variable_mode = 2;
+                variable_capture = node.variable_mode != 2;
 
                 int value_idx = tf_json_object_get(js, toks, params_idx, "value");
                 if (value_idx >= 0) {
-                    node.variable_literal = (int32_t)tf_json_number(js, &toks[value_idx]);
+                    node.variable_literal = (int32_t)param_number(js, &toks[value_idx]);
                 }
             }
 
@@ -479,7 +512,7 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
             }
             int threshold_idx = tf_json_object_get(js, toks, params_idx, "threshold");
             if (threshold_idx >= 0) {
-                node.compare_value = (int32_t)tf_json_number(js, &toks[threshold_idx]);
+                node.compare_value = (int32_t)param_number(js, &toks[threshold_idx]);
             }
 
             /* LOGIC's free-form formula (2026-09-21, replaces the old
@@ -502,8 +535,15 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
             /* LOOP's target iteration count. */
             int count_idx = tf_json_object_get(js, toks, params_idx, "count");
             if (count_idx >= 0) {
-                node.repeat_count = (uint16_t)tf_json_number(js, &toks[count_idx]);
+                node.repeat_count = (uint16_t)param_number(js, &toks[count_idx]);
             }
+        }
+
+        if ((type_needs_channel(type_buf) || variable_capture) && !has_channel) {
+            return error_result(TF_COMPILE_MISSING_CHANNEL, i, "this block needs a \"channel\" param");
+        }
+        if (strcmp(type_buf, "CHRONO") == 0 && !has_channel2) {
+            return error_result(TF_COMPILE_MISSING_CHANNEL, i, "CHRONO needs a \"channel2\" param");
         }
 
         out_nodes[i] = node;

@@ -266,6 +266,12 @@ typedef struct Scheduler {
      * ready from the previous pass. Zeroed by scheduler_init() and
      * scheduler_stop_all(). */
     uint8_t logic_seen[TF_MAX_NODES];
+    /* A fan-out needed more contexts than TF_MAX_CONTEXTS (2026-11-12):
+     * that branch was not started. Set by the scheduler, read and acted on
+     * by the command layer (GET_STATUS stops the sequence and reports a
+     * fault) -- the branch used to be dropped in silence, leaving a join
+     * downstream waiting forever. Cleared by scheduler_init(). */
+    bool context_overflow;
     bool paused;             /* PAUSE/RESUME, decided 2026-09-16 */
     uint32_t paused_at_tick;
 } Scheduler;

@@ -4,11 +4,19 @@
 static tf_log_event_t g_buffer[TF_LOG_CAPACITY];
 static size_t g_head;  /* index of the oldest entry */
 static size_t g_count; /* number of valid entries, <= TF_LOG_CAPACITY */
+static uint32_t g_dropped; /* overwritten before being drained */
 
 void tf_log_reset(void) {
     memset(g_buffer, 0, sizeof(g_buffer));
     g_head = 0;
     g_count = 0;
+    g_dropped = 0;
+}
+
+uint32_t tf_log_take_dropped(void) {
+    uint32_t n = g_dropped;
+    g_dropped = 0;
+    return n;
 }
 
 void tf_log_push(tf_log_kind_t kind, uint32_t tick, uint16_t channel, uint32_t value) {
@@ -22,6 +30,7 @@ void tf_log_push(tf_log_kind_t kind, uint32_t tick, uint16_t channel, uint32_t v
         g_count++;
     } else {
         g_head = (g_head + 1) % TF_LOG_CAPACITY; /* overwrite oldest, drop it */
+        g_dropped++;
     }
 }
 

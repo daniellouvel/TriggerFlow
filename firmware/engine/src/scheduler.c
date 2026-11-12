@@ -116,7 +116,8 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
             for (uint8_t i = 1; i < node->out_edge_count; i++) {
                 ExecContext *branch = alloc_context(s);
                 if (branch == NULL) {
-                    continue; /* pool exhausted -- see alloc_context() note */
+                    s->context_overflow = true; /* pool exhausted: reported by GET_STATUS */
+                    continue;
                 }
                 branch->node_index = node->out_edges[i]; /* phase 0: fresh from alloc_context() */
                 branch->prev_node = ctx->node_index;
@@ -203,7 +204,10 @@ static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_t
     const NodeIR *node = &s->graph->nodes[wait_node];
     for (uint8_t i = 1; i < node->out_edge_count; i++) {
         ExecContext *branch = alloc_context(s);
-        if (branch == NULL) continue; /* pool exhausted -- see alloc_context() */
+        if (branch == NULL) {
+            s->context_overflow = true; /* pool exhausted: reported by GET_STATUS */
+            continue;
+        }
         branch->node_index = node->out_edges[i];
         branch->prev_node = wait_node;
         branch->ref_tick = ref_tick;

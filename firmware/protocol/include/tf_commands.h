@@ -45,6 +45,10 @@ typedef struct {
     uint16_t start_node;
     bool program_loaded;
     tf_engine_state_t state;
+    /* Why the last sequence was stopped by the device itself, NULL if it
+     * wasn't (2026-11-12). A short machine word ("branches"), sent as
+     * "fault" by GET_STATUS until the next START or UPLOAD_PROGRAM. */
+    const char *fault;
 
     /* Mise à jour firmware par USB (2026-11-06) : état de la mise à jour et
      * E/S vers la partition OTA, fournies par le HAL (tf_device_set_update_io). */

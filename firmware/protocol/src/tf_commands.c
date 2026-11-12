@@ -181,6 +181,15 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
          * matching this protocol's pull-only style (GET_LOG is the same:
          * nothing streams, the client polls). The editor already polls
          * GET_STATUS every second, so this surfaces within that window. */
+        if (dev->scheduler.context_overflow) {
+            /* A branch could not start (more than TF_MAX_CONTEXTS at once):
+             * the sequence is not doing what the program says. Stop it,
+             * outputs to their safe state, and say why (2026-11-12). */
+            scheduler_stop_all(&dev->scheduler);
+            dev->scheduler.context_overflow = false;
+            dev->state = TF_ENGINE_ERROR;
+            dev->fault = "branches";
+        }
         if (dev->state == TF_ENGINE_RUNNING && scheduler_active_context_count(&dev->scheduler) == 0) {
             dev->state = TF_ENGINE_IDLE;
         }
@@ -188,14 +197,24 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         if (dev->state == TF_ENGINE_RUNNING) state_name = "RUNNING";
         else if (dev->state == TF_ENGINE_PAUSED) state_name = "PAUSED";
         else if (dev->state == TF_ENGINE_ERROR) state_name = "ERROR";
-        char buf[160];
-        snprintf(buf, sizeof(buf), "{\"ok\":true,\"state\":\"%s\",\"program_loaded\":%s,\"waiting_input\":%s}",
-                 state_name, dev->program_loaded ? "true" : "false",
-                 scheduler_waiting_input_count(&dev->scheduler) > 0 ? "true" : "false");
+        char buf[192];
+        int n = snprintf(buf, sizeof(buf), "{\"ok\":true,\"state\":\"%s\",\"program_loaded\":%s,\"waiting_input\":%s",
+                         state_name, dev->program_loaded ? "true" : "false",
+                         scheduler_waiting_input_count(&dev->scheduler) > 0 ? "true" : "false");
+        if (dev->fault != NULL) {
+            n += snprintf(buf + n, sizeof(buf) - (size_t)n, ",\"fault\":\"%s\"", dev->fault);
+        }
+        snprintf(buf + n, sizeof(buf) - (size_t)n, "}");
         return respond(out_json, out_cap, buf);
     }
 
     if (strcmp(cmd, "UPLOAD_PROGRAM") == 0) {
+        if (dev->state == TF_ENGINE_RUNNING || dev->state == TF_ENGINE_PAUSED) {
+            /* Compiling writes over the nodes and the safe-state tables the
+             * running sequence is using: an output left on could no longer
+             * be brought back by STOP (2026-11-12). */
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"sequence active, stop it first\"}");
+        }
         int program_idx = tf_json_object_get(js, toks, 0, "program");
         if (program_idx < 0) {
             return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing program\"}");
@@ -223,6 +242,7 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         dev->raw_program_len = program_len;
         dev->program_loaded = true;
         dev->state = TF_ENGINE_IDLE;
+        dev->fault = NULL;
         scheduler_init(&dev->scheduler, &dev->graph);
         tf_log_reset();
         return respond(out_json, out_cap, "{\"ok\":true}");
@@ -250,6 +270,13 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
             return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
         }
         watch_end(dev); /* the program's own threshold back before it runs */
+        if (dev->state == TF_ENGINE_RUNNING || dev->state == TF_ENGINE_PAUSED) {
+            /* Restart: outputs back to their safe state and pulses cut
+             * first, as a STOP would (2026-11-12). They used to stay
+             * wherever the interrupted run had left them. */
+            scheduler_stop_all(&dev->scheduler);
+        }
+        dev->fault = NULL;
         scheduler_init(&dev->scheduler, &dev->graph);
         tf_log_reset();
         scheduler_start(&dev->scheduler, dev->start_node);
@@ -358,7 +385,13 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
                        (unsigned)events[i].tick, log_kind_name(events[i].kind), chan_name,
                        (unsigned)events[i].value);
         }
-        sb_append(&sb, "]}");
+        sb_append(&sb, "]");
+        uint32_t dropped = tf_log_take_dropped();
+        if (dropped > 0) {
+            /* Events overwritten before this drain: the journal has a hole. */
+            sb_append(&sb, ",\"dropped\":%u", (unsigned)dropped);
+        }
+        sb_append(&sb, "}");
         return sb.len;
     }
 

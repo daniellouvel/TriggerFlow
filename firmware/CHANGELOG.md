@@ -4,6 +4,27 @@ Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
 Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.4 — 2026-11-12
+
+### Changé
+- `UPLOAD_PROGRAM` est refusé pendant une séquence (en cours ou en pause) : « sequence active, stop it first ». La compilation écrasait les tables d'états sûrs utilisées par la séquence et par STOP.
+- `START` pendant une séquence : les sorties repassent d'abord à leur état sûr et les impulsions sont coupées, comme pour un STOP.
+- Durée négative ou supérieure à 30 minutes : programme refusé (`TF_COMPILE_BAD_DURATION`). Au-delà d'environ 35 minutes, un délai partait tout de suite. Les durées sont arrondies à la microseconde la plus proche au lieu d'être tronquées.
+- Bloc de sortie ou d'entrée sans paramètre `channel` (ou CHRONO sans `channel2`) : programme refusé (`TF_COMPILE_MISSING_CHANNEL`). Il prenait le canal 0.
+- Les nombres envoyés en texte (`"count":"3"`, durée, seuil, rapport cyclique, fréquence, valeur) sont lus comme des nombres. Ils valaient 0.
+
+### Ajouté
+- Plus de 16 branches en parallèle : `GET_STATUS` arrête la séquence (sorties à l'état sûr), passe en `ERROR` et renvoie `"fault":"branches"` jusqu'au prochain START ou envoi. La branche en trop était abandonnée sans message.
+- Journal porté de 64 à 256 événements. `GET_LOG` renvoie `"dropped":N` quand des événements ont été écrasés avant lecture.
+
+### Limites
+- Le dépassement de branches n'est traité qu'au `GET_STATUS` suivant : sans PC connecté, rien ne l'arrête.
+- Pile de la tâche moteur portée de 4 à 8 Ko (`main.c`) : non mesurée sur carte.
+
+### Vérification
+- Suite hôte : 529 vérifications, 0 échec (ajout de `test_hardening.c`).
+- Build ESP-IDF : non refait. Carte : non testé.
+
 ## 0.2.3 — 2026-11-12
 
 ### Corrigé

@@ -55,8 +55,20 @@ typedef enum {
     /* LOGIC's free-form formula (2026-09-21): missing, empty, or a syntax
      * error (unknown character, unbalanced parentheses, variable outside
      * a-d, or the RPN buffer would overflow -- see TF_LOGIC_MAX_RPN). */
-    TF_COMPILE_BAD_FORMULA
+    TF_COMPILE_BAD_FORMULA,
+    /* 2026-11-12: a duration that is negative or above TF_MAX_WAIT_US. */
+    TF_COMPILE_BAD_DURATION,
+    /* 2026-11-12: a block that drives or reads a channel has no "channel"
+     * param. It used to fall back to channel 0 in silence. */
+    TF_COMPILE_MISSING_CHANNEL
 } tf_compile_status_t;
+
+/* Longest duration a program may ask for (DELAY, CHRONO's maximum wait, a
+ * pulse): 30 minutes. The engine compares 32-bit microsecond ticks with a
+ * signed difference (tf_tick_reached(), scheduler.h), which is only right
+ * while a deadline is less than ~35.8 minutes ahead -- a longer DELAY was
+ * taken as already due and ended at once. */
+#define TF_MAX_WAIT_US 1800000000u
 
 typedef struct {
     tf_compile_status_t status;
