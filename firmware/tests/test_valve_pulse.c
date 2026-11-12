@@ -2,6 +2,7 @@
 #include "scheduler.h"
 #include "hal.h"
 #include "hal_mock.h"
+#include "tf_commands.h"
 #include "test_util.h"
 #include <stdio.h>
 #include <string.h>
@@ -160,4 +161,55 @@ void test_valve_pulse(TestResult *r) {
         uint32_t plain = mock_hal_pulse(mock_hal_pulse_count() - 1)->width_ticks;
         TF_CHECK(r, trimmed > plain);
     }
+}
+
+/*
+ * Pulse channels are prepared at UPLOAD_PROGRAM, and a pulse is journalled
+ * at the instant it starts, not after the HAL call returns (2026-11-12).
+ * Measured on the board: the first pulse on a pin blocked for 11-21 ms in
+ * channel setup, so the journal showed each pulse late and the second valve
+ * of a parallel pair started after the first one's setup.
+ */
+void test_pulse_prepare_and_stamp(TestResult *r) {
+    printf("test_pulse_prepare_and_stamp\n");
+
+    static const char *UPLOAD =
+        "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 1\",\"state\":\"pulse\",\"duration\":100,\"unit\":\"ms\"}},"
+        "{\"id\":3,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 2\",\"state\":\"on\"}},"
+        "{\"id\":4,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":3,\"port\":\"out\"},\"to\":{\"node\":4,\"port\":\"in\"}}]}}";
+    static const char *START = "{\"cmd\":\"START\"}";
+    static const char *GET_LOG = "{\"cmd\":\"GET_LOG\"}";
+
+    mock_hal_reset();
+    /* Each real pulse call blocks for 11 ms (the first-pulse setup cost). */
+    mock_hal_set_pulse_cost(11000);
+    mock_hal_advance_time(5000);
+
+    static tf_device_t dev;
+    tf_device_init(&dev);
+    char resp[1024];
+    tf_dispatch_command(&dev, UPLOAD, strlen(UPLOAD), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL);
+
+    int pulse_ch = -1, level_ch = -1;
+    for (uint16_t c = 0; c < dev.graph.channel_count; c++) {
+        if (strcmp(dev.graph.channel_names[c], "Vanne 1") == 0) pulse_ch = c;
+        if (strcmp(dev.graph.channel_names[c], "Vanne 2") == 0) level_ch = c;
+    }
+    TF_CHECK(r, pulse_ch >= 0 && level_ch >= 0);
+    /* Only the pulse channel gets prepared; a level output does not. */
+    TF_CHECK(r, mock_hal_pulse_prepare_count((uint16_t)pulse_ch) == 1);
+    TF_CHECK(r, mock_hal_pulse_prepare_count((uint16_t)level_ch) == 0);
+
+    tf_dispatch_command(&dev, START, strlen(START), resp, sizeof(resp));
+    tf_dispatch_command(&dev, GET_LOG, strlen(GET_LOG), resp, sizeof(resp));
+    /* The pulse started at tick 5000; the 11 ms the call took come after it. */
+    TF_CHECK(r, strstr(resp, "\"tick\":5000,\"kind\":\"pulse\",\"channel\":\"Vanne 1\"") != NULL);
+    TF_CHECK(r, strstr(resp, "\"tick\":16000,\"kind\":\"pulse\"") == NULL);
 }

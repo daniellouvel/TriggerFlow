@@ -50,6 +50,14 @@ uint16_t hal_analog_read(uint16_t channel);
  * scheduler's point of view the action is already done once armed. */
 void hal_pulse_output(uint16_t channel, uint32_t width_ticks);
 
+/* Prepares `channel` for pulses without emitting anything (2026-11-12).
+ * Called once per channel at UPLOAD_PROGRAM, outside any execution, so the
+ * first real pulse does not pay the cost of setting up its peripheral (on
+ * ESP32-S3 the first RMT transmission on a pin used to take 11-21 ms while
+ * the engine waited, delaying every branch behind it). Idempotent; a no-op
+ * on implementations that have nothing to prepare. */
+void hal_pulse_prepare(uint16_t channel);
+
 /* Cancels a pulse still in flight on `channel` and leaves the output at
  * rest (2026-09-18). Only meaningful since pulses became able to last
  * seconds rather than microseconds: a VALVE in "pulse" mode holds a real

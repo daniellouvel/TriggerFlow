@@ -42,6 +42,15 @@ const MockPulseEvent *mock_hal_pulse(int index);
  * long VALVE pulse short (see Graph.channel_is_pulse). */
 int mock_hal_pulse_abort_count(uint16_t channel);
 
+/* How many times hal_pulse_prepare() was called for `channel` (2026-11-12). */
+int mock_hal_pulse_prepare_count(uint16_t channel);
+
+/* Simulated cost, in ticks, of each hal_pulse_output() call: the clock
+ * advances by this much while the call "blocks" (as the real RMT setup
+ * does). Default 0. Lets a test check that logged pulse times are taken
+ * before the call, not after it. */
+void mock_hal_set_pulse_cost(uint32_t ticks);
+
 /* PWM state as last set by hal_pwm_write() -- duty/freq hold whatever
  * they were last set to even after being turned off (mirrors what a real
  * MCPWM operator register would still contain, for testability). */

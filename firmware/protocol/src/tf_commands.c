@@ -245,6 +245,13 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         dev->fault = NULL;
         scheduler_init(&dev->scheduler, &dev->graph);
         tf_log_reset();
+        /* Set up every pulse channel now, while nothing is running, so the
+         * first pulse of the sequence does not pay for it (2026-11-12). */
+        for (uint16_t c = 0; c < dev->graph.channel_count; c++) {
+            if (dev->graph.channel_is_pulse[c]) {
+                hal_pulse_prepare(c);
+            }
+        }
         return respond(out_json, out_cap, "{\"ok\":true}");
     }
 

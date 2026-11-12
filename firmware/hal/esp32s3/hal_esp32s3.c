@@ -648,6 +648,23 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
     }
 }
 
+/* Creates the RMT channel for `channel` now, at UPLOAD_PROGRAM time, instead of
+ * on its first pulse (2026-11-12). Measured on the board: the first pulse on a
+ * pin took 11-21 ms, all spent in channel setup inside the engine. The expander
+ * (V3 MCP23017) pulses and pins without a precise RMT channel have nothing to
+ * prepare -- ensure_rmt_configured() returns -1 and the soft path is used as
+ * before. */
+void hal_pulse_prepare(uint16_t channel) {
+    if (channel_expander_bit(channel) >= 0) {
+        return;
+    }
+    gpio_num_t gpio = channel_gpio(channel);
+    if (gpio == GPIO_NUM_NC) {
+        return;
+    }
+    (void)ensure_rmt_configured(gpio);
+}
+
 /* Cancel whatever is in flight and leave the output at rest. For RMT,
  * disable/enable is the driver's documented way to drop a pending
  * transmission (there is no per-transaction cancel), and it also clears

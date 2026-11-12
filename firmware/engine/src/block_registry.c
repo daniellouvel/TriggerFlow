@@ -164,8 +164,12 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
          * délai. Jamais en dessous de zéro. Une sortie ne peut pas partir plus tôt que son arrivée. */
         int64_t pulse = (int64_t)node->duration_ticks + node->trim_us;
         uint32_t ticks = pulse > 0 ? (uint32_t)pulse : 0u;
+        /* Stamped BEFORE the call: hal_pulse_output() can block while it sets
+         * up its peripheral, and the journal must show when the pulse started
+         * (2026-11-12). */
+        uint32_t started = hal_now_ticks();
         hal_pulse_output(node->channel, ticks);
-        tf_log_push(TF_LOG_PULSE, hal_now_ticks(), node->channel, ticks);
+        tf_log_push(TF_LOG_PULSE, started, node->channel, ticks);
         if (node->out_pulse_wait) {
             /* pulseWait "on": the graph waits for the impulsion to end, like
              * a DELAY of the same length (same ref_tick rule as exec_delay). */
@@ -248,8 +252,9 @@ static exec_result_t exec_chrono(Scheduler *s, ExecContext *ctx, const NodeIR *n
  * and forget" pattern from hal.h and docs/06-moteur-de-blocs.md §6.2. */
 static exec_result_t exec_pulse_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)s; (void)ctx;
+    uint32_t started = hal_now_ticks(); /* before the call: see exec_digital_output */
     hal_pulse_output(node->channel, node->duration_ticks);
-    tf_log_push(TF_LOG_PULSE, hal_now_ticks(), node->channel, node->duration_ticks);
+    tf_log_push(TF_LOG_PULSE, started, node->channel, node->duration_ticks);
     return EXEC_CONTINUE;
 }
 

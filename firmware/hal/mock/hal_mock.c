@@ -8,6 +8,8 @@ static uint16_t g_analog[TF_MOCK_MAX_CHANNELS];
 static MockPulseEvent g_pulses[TF_MOCK_MAX_PULSES];
 static int g_pulse_count;
 static int g_pulse_aborts[TF_MOCK_MAX_CHANNELS];
+static int g_pulse_prepares[TF_MOCK_MAX_CHANNELS];
+static uint32_t g_pulse_cost_ticks;
 static bool g_pwm_on[TF_MOCK_MAX_CHANNELS];
 static uint16_t g_pwm_duty[TF_MOCK_MAX_CHANNELS];
 static uint32_t g_pwm_freq[TF_MOCK_MAX_CHANNELS];
@@ -19,6 +21,8 @@ void mock_hal_reset(void) {
     memset(g_pulses, 0, sizeof(g_pulses));
     g_pulse_count = 0;
     memset(g_pulse_aborts, 0, sizeof(g_pulse_aborts));
+    memset(g_pulse_prepares, 0, sizeof(g_pulse_prepares));
+    g_pulse_cost_ticks = 0;
     memset(g_pwm_on, 0, sizeof(g_pwm_on));
     memset(g_pwm_duty, 0, sizeof(g_pwm_duty));
     memset(g_pwm_freq, 0, sizeof(g_pwm_freq));
@@ -46,6 +50,14 @@ const MockPulseEvent *mock_hal_pulse(int index) {
 
 int mock_hal_pulse_abort_count(uint16_t channel) {
     return (channel < TF_MOCK_MAX_CHANNELS) ? g_pulse_aborts[channel] : 0;
+}
+
+int mock_hal_pulse_prepare_count(uint16_t channel) {
+    return (channel < TF_MOCK_MAX_CHANNELS) ? g_pulse_prepares[channel] : 0;
+}
+
+void mock_hal_set_pulse_cost(uint32_t ticks) {
+    g_pulse_cost_ticks = ticks;
 }
 
 bool mock_hal_pwm_on(uint16_t channel) {
@@ -84,6 +96,14 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
         g_pulses[g_pulse_count].width_ticks = width_ticks;
         g_pulses[g_pulse_count].issued_at_tick = g_now_ticks;
         g_pulse_count++;
+    }
+    /* Like the real call, this can block for a while before returning. */
+    g_now_ticks += g_pulse_cost_ticks;
+}
+
+void hal_pulse_prepare(uint16_t channel) {
+    if (channel < TF_MOCK_MAX_CHANNELS) {
+        g_pulse_prepares[channel]++;
     }
 }
 

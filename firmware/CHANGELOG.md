@@ -4,6 +4,17 @@ Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
 Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.5 — 2026-11-12
+
+### Corrigé
+- Impulsions en parallèle décalées : la première impulsion sur une sortie prenait 11 à 21 ms (création du canal RMT pendant l'exécution), et les branches suivantes attendaient. Les canaux d'impulsion sont maintenant préparés à `UPLOAD_PROGRAM`, hors exécution (`hal_pulse_prepare`).
+- Journal : une impulsion est horodatée à son départ, et non après l'appel HAL (qui peut bloquer). Le chronogramme montre le vrai début.
+
+### Vérification
+- Suite hôte : 535 vérifications, 0 échec (nouveau test `test_pulse_prepare_and_stamp`).
+- Compilation ESP32-S3 (config V3) : réussie.
+- Non flashé ni mesuré sur la carte : le décalage de 11-21 ms reste à confirmer après flash.
+
 ## 0.2.4 — 2026-11-12
 
 ### Changé
