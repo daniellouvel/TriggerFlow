@@ -400,6 +400,8 @@ export const fr: Record<string, string> = {
   "chrono.zoom_in": "Agrandir le temps",
   "chrono.zoom_out": "Réduire le temps",
   "chrono.zoom_reset": "Taille normale",
+  "chrono.enlarge": "Agrandir la fenêtre",
+  "chrono.close": "Fermer",
 
   "settings.title": "Paramètres",
   "settings.blocks_hint": "Choisissez les blocs affichés dans la palette. Préférence locale à ce navigateur -- n'affecte pas le programme enregistré.",

@@ -632,3 +632,13 @@ svg.chrono { display: block; height: auto; }
 .chrono-level-off { stroke: var(--text-faint); stroke-width: 2; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
 .chrono-ticks { position: relative; height: 16px; margin-top: 2px; }
 .chrono-ticks .chrono-tick { position: absolute; top: 0; font-size: 10px; color: var(--text-dim); white-space: nowrap; }
+
+/* Fenêtre agrandie du chronogramme : recouvre l'éditeur, lignes plus hautes. */
+.chrono-panel.chrono-large {
+  position: fixed; inset: 5vh 4vw; z-index: 900; background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow);
+  padding: 14px; overflow: auto; display: flex; flex-direction: column;
+}
+.chrono-panel.chrono-large .chrono-body { flex: 1 1 auto; }
+.chrono-panel.chrono-large .chrono-labels { flex-basis: 150px; font-size: 13px; }
+.chrono-panel.chrono-large .chrono-ticks .chrono-tick { font-size: 12px; }

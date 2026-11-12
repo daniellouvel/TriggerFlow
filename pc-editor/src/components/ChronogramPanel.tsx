@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import { buildChronogram, type ChronoMark } from "../model/chronogram.ts";
 import type { LogEvent } from "./LogPanel.tsx";
 
 const ROW_H = 26;
+/* Hauteur d'une ligne dans la fenêtre agrandie (2026-11-12). */
+const ROW_H_LARGE = 46;
 /* Coordonnées internes du tracé, indépendantes de la taille à l'écran : le
  * SVG est étiré (preserveAspectRatio="none") et les traits gardent leur
  * épaisseur grâce à vector-effect (classe .chrono-axis, .chrono-level-*). */
@@ -13,9 +15,9 @@ const ZOOM_STEPS = [1, 2, 4, 8, 16, 32, 64];
 /** Position (0..1) d'un instant dans la durée totale. */
 const frac = (us: number, span: number) => us / span;
 
-function markShape(m: ChronoMark, span: number, y: number, key: number) {
-  const top = y + 6;
-  const h = ROW_H - 12;
+function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: number) {
+  const top = y + Math.round(rowH / 4);
+  const h = rowH - Math.round(rowH / 2);
   if (m.kind === "pulse") {
     const x = frac(m.start, span) * VIEW_W;
     const w = Math.max(3, frac(m.width, span) * VIEW_W);
@@ -28,7 +30,7 @@ function markShape(m: ChronoMark, span: number, y: number, key: number) {
   if (m.kind === "input") {
     const x = frac(m.at, span) * VIEW_W;
     return (
-      <polygon key={key} className="chrono-input" points={`${x - 6},${y + 3} ${x + 6},${y + 3} ${x},${y + ROW_H - 3}`}>
+      <polygon key={key} className="chrono-input" points={`${x - 6},${y + 3} ${x + 6},${y + 3} ${x},${y + rowH - 3}`}>
         <title>{`${(m.at / 1000).toFixed(2)} ms`}</title>
       </polygon>
     );
@@ -49,21 +51,37 @@ function markShape(m: ChronoMark, span: number, y: number, key: number) {
  * model/chronogram.ts. */
 export function ChronogramPanel({ events }: { events: LogEvent[] }) {
   const [zoomIndex, setZoomIndex] = useState(0);
+  const [large, setLarge] = useState(false);
   const zoom = ZOOM_STEPS[zoomIndex];
   const { rows, span } = buildChronogram(events);
+
+  /* Échap ferme la fenêtre agrandie. */
+  useEffect(() => {
+    if (!large) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLarge(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [large]);
+
   if (rows.length === 0) {
     return <p className="empty-hint">{t("chrono.empty")}</p>;
   }
 
-  const height = rows.length * ROW_H;
+  const rowH = large ? ROW_H_LARGE : ROW_H;
+  const height = rows.length * rowH;
   /* Graduations : un nombre croissant avec le zoom, réparties sur la durée. */
   const tickCount = Math.min(24, 4 * zoom);
   const ticks = Array.from({ length: tickCount + 1 }, (_, i) => (i / tickCount) * span);
   const decimals = span / tickCount < 1000 ? 2 : 1;
 
   return (
-    <div className="chrono-panel">
+    <div className={large ? "chrono-panel chrono-large" : "chrono-panel"}>
       <div className="chrono-toolbar">
+        <button className="tool-btn chrono-enlarge" onClick={() => setLarge(!large)} title={t(large ? "chrono.close" : "chrono.enlarge")}>
+          {large ? t("chrono.close") : t("chrono.enlarge")}
+        </button>
         <button className="tool-btn" onClick={() => setZoomIndex((i) => Math.max(0, i - 1))} disabled={zoomIndex === 0} title={t("chrono.zoom_out")}>
           −
         </button>
@@ -78,7 +96,7 @@ export function ChronogramPanel({ events }: { events: LogEvent[] }) {
       <div className="chrono-body">
         <div className="chrono-labels" style={{ height }}>
           {rows.map((row) => (
-            <div key={row.channel} className="chrono-label" style={{ height: ROW_H }}>
+            <div key={row.channel} className="chrono-label" style={{ height: rowH }}>
               {row.channel}
             </div>
           ))}
@@ -95,12 +113,12 @@ export function ChronogramPanel({ events }: { events: LogEvent[] }) {
               aria-label={t("chrono.title")}
             >
               {rows.map((row, i) => {
-                const y = i * ROW_H;
+                const y = i * rowH;
                 return (
                   <g key={row.channel}>
-                    <rect x={0} y={y} width={VIEW_W} height={ROW_H} className={i % 2 ? "chrono-band" : "chrono-band alt"} />
-                    <line x1={0} x2={VIEW_W} y1={y + ROW_H - 1} y2={y + ROW_H - 1} className="chrono-axis" />
-                    {row.marks.map((m, k) => markShape(m, span, y, k))}
+                    <rect x={0} y={y} width={VIEW_W} height={rowH} className={i % 2 ? "chrono-band" : "chrono-band alt"} />
+                    <line x1={0} x2={VIEW_W} y1={y + rowH - 1} y2={y + rowH - 1} className="chrono-axis" />
+                    {row.marks.map((m, k) => markShape(m, span, y, k, rowH))}
                   </g>
                 );
               })}
