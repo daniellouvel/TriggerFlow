@@ -103,6 +103,20 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
             }
         }
 
+        /* Pre-command wait (2026-11-12): a valve fed by a DELAY shared with a
+         * slower valve waits here first, so its command leaves at its own
+         * response-time point. The wait keeps this node as the context's
+         * position; on wake the same node is reached again with pre_waited
+         * set and runs its command. */
+        if (node->pre_wait_ticks > 0 && !ctx->pre_waited) {
+            ctx->pre_waited = true;
+            ctx->waited_node_index = ctx->node_index;
+            ctx->wait_until_tick = ctx->ref_tick + node->pre_wait_ticks;
+            ctx->state = CTX_WAITING_TIMER;
+            return;
+        }
+        ctx->pre_waited = false;
+
         ctx->state = CTX_RUNNING;
         tf_log_push(TF_LOG_NODE_EXEC, hal_now_ticks(), ctx->node_index, 0);
         exec_result_t r = node->descriptor->exec(s, ctx, node);

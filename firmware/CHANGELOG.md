@@ -7,10 +7,10 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 ## 0.2.6 — 2026-11-12
 
 ### Ajouté
-- Temps de réponse des vannes et des flashs (`latency_us`, écrit par l'éditeur depuis ses bibliothèques) : la commande part avant l'instant programmé, et la suite du programme attend le temps de réponse, pour que l'ouverture tombe à l'heure voulue. Le DELAY qui précède une vanne seule est raccourci d'autant. Sans DELAY devant (START, jonction), la séquence suivante est décalée du temps de réponse.
+- Temps de réponse des vannes et des flashs (`latency_us`, écrit par l'éditeur depuis ses bibliothèques) : la commande part avant l'instant programmé, et la suite du programme attend le temps de réponse, pour que l'ouverture tombe à l'heure voulue. Le DELAY qui précède une vanne seule est raccourci d'autant. Sans DELAY devant (START, jonction), la séquence suivante est décalée du temps de réponse. Quand un DELAY alimente plusieurs vannes de temps de réponse différents, il est raccourci du plus grand, et la vanne la plus rapide attend la différence avant sa commande : elles ouvrent ensemble. Nouvelle attente avant commande dans le moteur (`pre_wait_ticks`).
 
 ### Vérification
-- Suite hôte : 541 vérifications, 0 échec (nouveau test `test_response_time_compensation` : commande à 0,9 s, fin à 1,0 s pour un DELAY de 1 s et une vanne de 100 ms).
+- Suite hôte : 553 vérifications, 0 échec (tests `test_response_time_compensation` et `test_response_time_fanout` : deux vannes de 100 ms et 50 ms ouvrent ensemble à 1,0 s).
 - Non flashé ni mesuré sur la carte.
 
 ## 0.2.5 — 2026-11-12

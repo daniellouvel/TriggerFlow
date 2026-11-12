@@ -688,36 +688,38 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         }
     }
 
-    /* Response-time compensation (2026-11-12). A valve or flash with a
-     * latency fires its command early: when a single DELAY feeds it alone,
-     * that DELAY is shortened by the latency, so the command leaves
-     * latency earlier, and the node then holds for the same latency
-     * (exec_digital_output) before the graph continues -- everything after
-     * it keeps its programmed time. Without such a DELAY (START, a join) the
-     * arrival cannot move, so the node simply holds: the rest of the
-     * sequence shifts by the latency, the event stays where its own
-     * arrival puts it. */
+    /* Response-time compensation (2026-11-12). A valve or flash with a latency
+     * fires its command early and then holds for that latency, so the event
+     * lands on the programmed instant and everything after it keeps its time.
+     * The DELAY feeding such nodes is shortened by the largest latency among
+     * them; each node then waits (largest - its own latency) before its
+     * command, so the faster ones are not commanded too early. Applies only
+     * when the DELAY's every output is such a node: otherwise the DELAY is
+     * left alone and the nodes just hold (their arrival cannot move). */
     for (int i = 0; i < node_count; i++) {
-        NodeIR *v = &out_nodes[i];
-        if (v->latency_ticks == 0 || v->in_edge_count != 1) {
+        NodeIR *d = &out_nodes[i];
+        if (strcmp(d->descriptor->type_name, "DELAY") != 0 || d->out_edge_count == 0) {
             continue;
         }
-        for (int j = 0; j < node_count; j++) {
-            NodeIR *src = &out_nodes[j];
-            bool feeds = false;
-            for (uint8_t k = 0; k < src->out_edge_count; k++) {
-                if (src->out_edges[k] == i) {
-                    feeds = true;
-                }
+        uint32_t largest = 0;
+        bool all_compensable = true;
+        for (uint8_t k = 0; k < d->out_edge_count; k++) {
+            NodeIR *t = &out_nodes[d->out_edges[k]];
+            if (t->latency_ticks == 0 || t->in_edge_count != 1) {
+                all_compensable = false;
+                break;
             }
-            if (!feeds) {
-                continue;
+            if (t->latency_ticks > largest) {
+                largest = t->latency_ticks;
             }
-            if (strcmp(src->descriptor->type_name, "DELAY") == 0 &&
-                src->out_edge_count == 1 && src->duration_ticks >= v->latency_ticks) {
-                src->duration_ticks -= v->latency_ticks;
-            }
-            break;
+        }
+        if (!all_compensable || d->duration_ticks < largest) {
+            continue;
+        }
+        d->duration_ticks -= largest;
+        for (uint8_t k = 0; k < d->out_edge_count; k++) {
+            NodeIR *t = &out_nodes[d->out_edges[k]];
+            t->pre_wait_ticks = largest - t->latency_ticks;
         }
     }
 

@@ -19,6 +19,7 @@ void test_merge_join(TestResult *r);
 void test_valve_pulse(TestResult *r);
 void test_pulse_prepare_and_stamp(TestResult *r);
 void test_response_time_compensation(TestResult *r);
+void test_response_time_fanout(TestResult *r);
 void test_wait_fanout(TestResult *r);
 void test_pulse_wait(TestResult *r);
 void test_update(TestResult *r);
@@ -52,6 +53,7 @@ int main(void) {
     test_valve_pulse(&r);
     test_pulse_prepare_and_stamp(&r);
     test_response_time_compensation(&r);
+    test_response_time_fanout(&r);
     test_wait_fanout(&r);
     test_pulse_wait(&r);
     test_update(&r);
