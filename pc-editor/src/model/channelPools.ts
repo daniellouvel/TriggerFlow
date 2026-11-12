@@ -110,7 +110,7 @@ export function channelOptionsFor(blockType: string, params?: Record<string, unk
  * « Entrée n » ; seule son étiquette à l'écran change (2026-11-12). */
 const INPUT_JACK_GPIO = ["IO4", "IO5", "IO6", "IO7", "IO15", "IO16"];
 
-/** Étiquette affichée d'un canal : « Entrée 2 — RJ45 2 · IO5 » pour une prise
+/** Étiquette affichée d'un canal : « Entrée 2 — RJ45 2 » pour une prise
  * capteur, le nom tel quel sinon. La valeur enregistrée reste le nom. */
 export function channelLabel(name: string, labels: Record<string, string> = {}): string {
   const personal = labels[name]?.trim();
@@ -119,7 +119,7 @@ export function channelLabel(name: string, labels: Record<string, string> = {}):
   if (!m) return name;
   const index = Number(m[1]) - 1;
   const gpio = INPUT_JACK_GPIO[index];
-  return gpio ? `${name} — RJ45 ${m[1]} · ${gpio}` : name;
+  return gpio ? `${name} — RJ45 ${m[1]}` : name;
 }
 
 export function defaultChannelFor(blockType: string, fallback: string): string {
