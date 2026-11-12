@@ -596,3 +596,18 @@
 .menu-icon { width: 16px; display: inline-flex; justify-content: center; color: var(--text-faint); }
 .menu-label { flex: 1; text-align: left; white-space: nowrap; }
 .menu-shortcut { margin-left: 28px; font-size: 12px; white-space: nowrap; }
+
+/* Chronogramme (2026-11-12). Sans ces règles, les formes SVG prenaient le
+ * noir par défaut et le texte aussi : un pavé noir sur fond sombre. */
+.log-views { display: flex; gap: 4px; margin: 4px 0 6px; }
+.log-views .tool-btn.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+svg.chrono { display: block; color: var(--text); font-size: 11px; }
+.chrono-band { fill: transparent; }
+.chrono-band.alt { fill: var(--surface); }
+.chrono-label { fill: var(--text); font-size: 11px; font-family: inherit; }
+.chrono-tick { fill: var(--text-dim); font-size: 10px; font-family: inherit; }
+.chrono-axis { stroke: var(--border-strong); stroke-width: 1; }
+.chrono-pulse { fill: var(--cat-output); fill-opacity: 0.85; stroke: none; }
+.chrono-input { fill: var(--cat-input); stroke: none; }
+.chrono-level-on { stroke: var(--activity); stroke-width: 2; }
+.chrono-level-off { stroke: var(--text-faint); stroke-width: 2; stroke-dasharray: 3 2; }
