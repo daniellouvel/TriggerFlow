@@ -3,6 +3,15 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.6 — 2026-11-12
+
+### Corrigé
+- Électrovannes et flashs : le modèle ou le flash choisi entre dans le programme dès qu'il est affiché. Avant, le temps de réponse n'était envoyé à la carte qu'après un clic sur « Enregistrer dans la configuration », si bien qu'une vanne pouvait partir sans temps de réponse. Le bouton ne sert plus qu'à retirer un modèle ou à enregistrer un temps modifié à la main.
+
+### Vérification
+- `npm test` (39 tests), `npm run build`, `npm run lint` : verts.
+- Dans le navigateur : non vérifié à l'écran.
+
 ## 0.2.5 — 2026-11-12
 
 ### Ajouté

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import type { BlockNode } from "../model/graphAdapter";
 import { NO_VALVE, type ValveProfile } from "../model/valveLibrary";
@@ -48,6 +48,17 @@ export function ValvePanel({ node, library, table, draft, onDraftChange, onAssig
   const timeChanged = !!draftModel && draftMs !== currentMs;
   const modelChanged = draftId !== savedId;
   const canSave = (modelChanged || timeChanged) && (!draftModel || msValid);
+
+  /* Le modèle affiché entre dans le programme dès qu'il est choisi (2026-11-12) :
+   * sans cela, le temps de réponse n'était pas envoyé à la carte tant qu'on
+   * n'avait pas cliqué sur le bouton. Le bouton ne sert plus qu'à retirer le
+   * modèle, ou à enregistrer un temps modifié à la main. */
+  useEffect(() => {
+    if (!draftModel) return;
+    if (entry && entry.profileId === draftModel.id && entry.openMs === currentMs) return;
+    onAssign(output, { ...draftModel, openMs: currentMs });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftModel?.id, currentMs, entry?.profileId, entry?.openMs, output]);
 
   return (
     <div className="panel tuner">

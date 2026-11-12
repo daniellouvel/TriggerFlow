@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import type { BlockNode } from "../model/graphAdapter";
 import {
@@ -49,6 +49,17 @@ export function FlashTriggerPanel({ node, library, saved, onChange, onSave, onSa
     profileId !== NO_FLASH &&
     (!saved || saved.profileId !== profileId || saved.power !== power || saved.latencyUs !== draftUs);
   const canSave = profileId !== NO_FLASH && usValid && (timeChanged || choiceChanged);
+
+  /* Le choix du flash et de sa puissance entre dans le programme dès qu'il est
+   * fait (2026-11-12) : sans cela, le temps de réponse affiché n'était pas envoyé
+   * à la carte tant qu'on n'avait pas cliqué sur le bouton. Le bouton ne sert
+   * plus qu'à enregistrer un retard modifié à la main. */
+  useEffect(() => {
+    if (profileId === NO_FLASH || !profile) return;
+    if (saved && saved.profileId === profile.id && saved.power === power && saved.latencyUs === currentUs) return;
+    onSave(output, { profileId: profile.id, name: profile.name, power, latencyUs: currentUs, estimated: latency?.estimated ?? false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileId, power, currentUs, saved?.profileId, saved?.power, saved?.latencyUs]);
 
   const save = () => {
     if (!profile) return;
