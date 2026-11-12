@@ -4,6 +4,11 @@ Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
 Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.7 — 2026-11-12
+
+### Corrigé
+- Vannes d'un même DELAY : le binaire 0.2.6 flashé ne contenait pas l'attente avant commande. Cette version est celle à flasher pour cette correction (0.2.6.1 demandé, mais le numéro doit avoir trois chiffres).
+
 ## 0.2.6 — 2026-11-12
 
 ### Ajouté
