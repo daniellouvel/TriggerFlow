@@ -33,6 +33,7 @@ import { assignValve, isValveTable, syncValveTable, type ValveTable } from "./mo
 import { LogPanel, type LogEvent } from "./components/LogPanel";
 import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsPanel";
 import { CarnetPanel } from "./components/CarnetPanel";
+import { DisplayPanel } from "./components/SettingsPanel";
 import { CARNET_MAX, carnetMarkdown, loadCarnet, saveCarnet, sessionFromEvents, type SessionRecord } from "./model/carnet";
 import { FlashPanel } from "./components/FlashPanel";
 import { ShootingPanel } from "./components/ShootingPanel";
@@ -237,6 +238,13 @@ function Editor() {
    * (RUNNING -> IDLE), avec son journal et une note. */
   const [carnet, setCarnet] = useState<SessionRecord[]>(() => loadCarnet());
   const [carnetOpen, setCarnetOpen] = useState(false);
+  /* Mini-carte affichée ou non (Configuration → Affichage). */
+  const [showMiniMap, setShowMiniMap] = useState<boolean>(() => loadJSON<boolean>("showMiniMap") !== false);
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const toggleMiniMap = useCallback((on: boolean) => {
+    setShowMiniMap(on);
+    saveJSON("showMiniMap", on);
+  }, []);
   /* Références lues par le sondage (qui détecte la fin de séquence). */
   const logEventsRef = useRef<LogEvent[]>([]);
   const programNameRef = useRef("");
@@ -363,8 +371,11 @@ function Editor() {
           }
           /* Fin de séquence : une séance est gardée dans le carnet (2026-11-12). */
           if (previousEngineStateRef.current === "RUNNING" && nextState === "IDLE") {
-            const session = sessionFromEvents(logEventsRef.current, programNameRef.current);
-            if (session) setCarnet((c) => [session, ...c].slice(0, CARNET_MAX));
+            /* Un court délai : le dernier GET_LOG peut arriver juste après l'état IDLE. */
+            window.setTimeout(() => {
+              const session = sessionFromEvents(logEventsRef.current, programNameRef.current);
+              if (session) setCarnet((c) => [session, ...c].slice(0, CARNET_MAX));
+            }, 1500);
           }
           previousEngineStateRef.current = nextState;
           setEngineState(nextState);
@@ -889,9 +900,10 @@ function Editor() {
     [commit, setNodes, setEdges],
   );
 
-  const handleConnect = useCallback(async () => {
+  const handleConnect = useCallback(async (options?: { granted?: boolean }) => {
+    /* Reconnexion automatique (options.granted) : silencieuse, sans message d'erreur. */
     if (!isWebSerialSupported()) {
-      setDeviceMessage(t("error.web_serial_unsupported"));
+      if (!options?.granted) setDeviceMessage(t("error.web_serial_unsupported"));
       return;
     }
     setDeviceState("connecting");
@@ -904,7 +916,11 @@ function Editor() {
     try {
       const transport = transportRef.current ?? new SerialTransport();
       transportRef.current = transport;
-      await transport.connect();
+      const opened = await transport.connect({ granted: options?.granted });
+      if (!opened) {
+        setDeviceState("disconnected");
+        return;
+      }
 
       const connectReply = await transport.sendFrame(connectFrame());
       if (!connectReply.ok) {
@@ -928,6 +944,7 @@ function Editor() {
         return;
       }
       setDeviceState("connected");
+      saveJSON("autoReconnect", true);
     } catch (err) {
       /* Release the port on ANY failure here (requestPort, open,
        * CONNECT/GET_INFO timeout...), not just the version-mismatch
@@ -941,7 +958,15 @@ function Editor() {
     }
   }, []);
 
+  /* Au démarrage : reconnexion au port déjà autorisé, si la session précédente était connectée. */
+  useEffect(() => {
+    if (loadJSON<boolean>("autoReconnect") !== true) return;
+    const id = window.setTimeout(() => void handleConnect({ granted: true }), 0);
+    return () => window.clearTimeout(id);
+  }, [handleConnect]);
+
   const handleDisconnect = useCallback(async () => {
+    saveJSON("autoReconnect", false);
     await transportRef.current?.disconnect();
     setFirmwareVersion(null);
     setDeviceState("disconnected");
@@ -1379,6 +1404,7 @@ function Editor() {
     newProgram: () => void newProgram(),
     openExample: (file: string) => void openExample(file),
     openCarnet: () => setCarnetOpen(true),
+    openDisplay: () => setDisplayOpen(true),
     openProgram: () => void openProgram(),
     save: () => void handleExport(),
     undo,
@@ -1481,7 +1507,7 @@ function Editor() {
 
         <div className="tool-group">
           {deviceState === "disconnected" ? (
-            <button className="tool-btn" onClick={handleConnect}>{t("action.connect")}</button>
+            <button className="tool-btn" onClick={() => void handleConnect()}>{t("action.connect")}</button>
           ) : (
             // Jamais désactivé, y compris pendant "connecting" -- sinon un
             // handshake qui reste bloqué (aucune réponse du port choisi)
@@ -1623,7 +1649,7 @@ function Editor() {
             {/* Mini-carte : aperçu du programme entier, cliquable pour déplacer
              * la vue. Chaque bloc prend sa couleur de repérage, sinon celle de
              * sa catégorie. */}
-            <MiniMap
+            {showMiniMap && <MiniMap
               pannable
               zoomable
               nodeStrokeWidth={2}
@@ -1635,7 +1661,7 @@ function Editor() {
                 return cat ? `var(${CATEGORY_COLOR_VAR[cat]})` : "#94a3b8";
               }}
               ariaLabel={t("minimap.label")}
-            />
+            />}
           </ReactFlow>
         </div>
 
@@ -1768,6 +1794,9 @@ function Editor() {
         />
       )}
 
+      {displayOpen && (
+        <DisplayPanel showMiniMap={showMiniMap} onMiniMapChange={toggleMiniMap} onClose={() => setDisplayOpen(false)} />
+      )}
       {carnetOpen && (
         <CarnetPanel
           sessions={carnet}

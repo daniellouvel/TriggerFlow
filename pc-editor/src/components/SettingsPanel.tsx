@@ -99,3 +99,21 @@ export function BlockDefaultsPanel({ defaults, onChange, onReset, onClose }: Def
     </Modal>
   );
 }
+
+interface DisplayProps {
+  showMiniMap: boolean;
+  onMiniMapChange: (on: boolean) => void;
+  onClose: () => void;
+}
+
+/** Fenêtre « Affichage » (2026-11-12) : options d'affichage du canevas. */
+export function DisplayPanel({ showMiniMap, onMiniMapChange, onClose }: DisplayProps) {
+  return (
+    <Modal title={t("display.title")} onClose={onClose}>
+      <label className="settings-block-row">
+        <input type="checkbox" checked={showMiniMap} onChange={(e) => onMiniMapChange(e.target.checked)} />
+        {t("display.minimap")}
+      </label>
+    </Modal>
+  );
+}

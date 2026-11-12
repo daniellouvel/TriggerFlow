@@ -43,17 +43,29 @@ export class SerialTransport {
     return this.port !== null;
   }
 
-  async connect(): Promise<void> {
+  /** `granted` (2026-11-12) : ouvre un port déjà autorisé, sans geste de l'utilisateur
+   * (reconnexion au démarrage). Renvoie false s'il n'y en a pas. Sinon demande le port. */
+  async connect(options: { granted?: boolean } = {}): Promise<boolean> {
     if (!isWebSerialSupported()) {
       throw new Error("Web Serial n'est pas supporté par ce navigateur.");
     }
-    const port = await navigator.serial!.requestPort();
+    let port: SerialPort;
+    if (options.granted) {
+      const ports = await (navigator.serial as unknown as { getPorts: () => Promise<SerialPort[]> }).getPorts();
+      const esp = ports.find((p) => (p as unknown as { getInfo?: () => { usbVendorId?: number } }).getInfo?.().usbVendorId === 0x303a);
+      const chosen = esp ?? ports[0];
+      if (!chosen) return false;
+      port = chosen;
+    } else {
+      port = await navigator.serial!.requestPort();
+    }
     await port.open({ baudRate: 115200 });
     this.port = port;
     this.writer = port.writable!.getWriter();
     this.reader = port.readable!.getReader();
     this.buffer = new Uint8Array(0);
     this.readLoopPromise = this.readLoop();
+    return true;
   }
 
   async disconnect(): Promise<void> {

@@ -12,6 +12,7 @@ export type AppMenuActions = {
   /** Ouvre un programme type fourni avec l'éditeur (2026-11-12). */
   openExample: (file: string) => void;
   openCarnet: () => void;
+  openDisplay: () => void;
   save: () => void;
   undo: () => void;
   redo: () => void;
@@ -67,6 +68,7 @@ function buildAppMenus(a: AppMenuActions): MenuGroup[] {
         { label: t("action.block_defaults"), icon: <IconSettings />, onSelect: a.openBlockDefaults },
         { label: t("action.flashes"), icon: <IconFlash />, onSelect: a.openFlashes },
         { label: t("menu.carnet"), onSelect: a.openCarnet },
+        { label: t("menu.display"), onSelect: a.openDisplay },
         { label: t("action.valves"), icon: <IconChip />, onSelect: a.openValves },
         {
           label: t("firmware.button"),

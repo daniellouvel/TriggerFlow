@@ -3,6 +3,20 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.8 — 2026-11-12
+
+### Ajouté
+- Reconnexion automatique au démarrage : si la session précédente était connectée, l'éditeur rouvre le port déjà autorisé (sans geste). Silencieux en cas d'échec.
+- Configuration → Affichage : case pour afficher ou masquer la mini-carte (affichée par défaut).
+
+### Changé
+- Carnet de séance : la séance est gardée 1,5 s après la fin de la séquence, pour que le dernier relevé du journal soit inclus.
+- Le bouton « Ranger » s'appelle « Réorganiser ».
+
+### Vérification
+- `npm test` (42), `npm run build`, `npm run lint` : verts.
+- Dans le navigateur : non vérifié à l'écran.
+
 ## 0.2.7 — 2026-11-12
 
 ### Ajouté
