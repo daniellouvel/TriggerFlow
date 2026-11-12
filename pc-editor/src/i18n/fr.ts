@@ -397,6 +397,9 @@ export const fr: Record<string, string> = {
   "chrono.on": "allumé",
   "chrono.off": "éteint",
   "chrono.ms": "{ms} ms",
+  "chrono.zoom_in": "Agrandir le temps",
+  "chrono.zoom_out": "Réduire le temps",
+  "chrono.zoom_reset": "Taille normale",
 
   "settings.title": "Paramètres",
   "settings.blocks_hint": "Choisissez les blocs affichés dans la palette. Préférence locale à ce navigateur -- n'affecte pas le programme enregistré.",

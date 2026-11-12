@@ -1,78 +1,127 @@
+import { useState } from "react";
 import { t } from "../i18n";
 import { buildChronogram, type ChronoMark } from "../model/chronogram.ts";
 import type { LogEvent } from "./LogPanel.tsx";
 
-const LABEL_W = 110;
-const PLOT_W = 420;
 const ROW_H = 26;
-const PAD = 8;
+/* Coordonnées internes du tracé, indépendantes de la taille à l'écran : le
+ * SVG est étiré (preserveAspectRatio="none") et les traits gardent leur
+ * épaisseur grâce à vector-effect (classe .chrono-axis, .chrono-level-*). */
+const VIEW_W = 1000;
+const ZOOM_STEPS = [1, 2, 4, 8, 16, 32, 64];
 
-/** Position x (px dans la zone de tracé) d'un instant, en µs. */
-const xOf = (us: number, span: number) => (us / span) * PLOT_W;
+/** Position (0..1) d'un instant dans la durée totale. */
+const frac = (us: number, span: number) => us / span;
 
 function markShape(m: ChronoMark, span: number, y: number, key: number) {
   const top = y + 6;
   const h = ROW_H - 12;
   if (m.kind === "pulse") {
-    const x = xOf(m.start, span);
-    const w = Math.max(2, xOf(m.width, span));
+    const x = frac(m.start, span) * VIEW_W;
+    const w = Math.max(3, frac(m.width, span) * VIEW_W);
     return (
       <rect key={key} className="chrono-pulse" x={x} y={top} width={w} height={h} rx={2}>
-        <title>{`${(m.start / 1000).toFixed(1)} ms → ${((m.start + m.width) / 1000).toFixed(1)} ms`}</title>
+        <title>{`${(m.start / 1000).toFixed(2)} ms → ${((m.start + m.width) / 1000).toFixed(2)} ms`}</title>
       </rect>
     );
   }
   if (m.kind === "input") {
-    const x = xOf(m.at, span);
+    const x = frac(m.at, span) * VIEW_W;
     return (
-      <polygon key={key} className="chrono-input" points={`${x - 4},${y + 3} ${x + 4},${y + 3} ${x},${y + ROW_H - 3}`}>
-        <title>{`${(m.at / 1000).toFixed(1)} ms`}</title>
+      <polygon key={key} className="chrono-input" points={`${x - 6},${y + 3} ${x + 6},${y + 3} ${x},${y + ROW_H - 3}`}>
+        <title>{`${(m.at / 1000).toFixed(2)} ms`}</title>
       </polygon>
     );
   }
-  const x = xOf(m.at, span);
+  const x = frac(m.at, span) * VIEW_W;
   return (
     <line key={key} className={m.on ? "chrono-level-on" : "chrono-level-off"} x1={x} x2={x} y1={top - 3} y2={top + h + 3}>
-      <title>{`${(m.at / 1000).toFixed(1)} ms : ${m.on ? t("chrono.on") : t("chrono.off")}`}</title>
+      <title>{`${(m.at / 1000).toFixed(2)} ms : ${m.on ? t("chrono.on") : t("chrono.off")}`}</title>
     </line>
   );
 }
 
 /** Chronogramme de la dernière séquence : une ligne par canal, les impulsions
  * en barres, les changements de niveau en traits, les entrées en triangles.
- * Les instants viennent du firmware (µs depuis le démarrage), voir
+ * Zoom horizontal (2026-11-12) : « + » et « − » multiplient la largeur du
+ * tracé, qui défile ; les noms des canaux restent fixes à gauche. Les
+ * instants viennent du firmware (µs depuis le démarrage), voir
  * model/chronogram.ts. */
 export function ChronogramPanel({ events }: { events: LogEvent[] }) {
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const zoom = ZOOM_STEPS[zoomIndex];
   const { rows, span } = buildChronogram(events);
   if (rows.length === 0) {
     return <p className="empty-hint">{t("chrono.empty")}</p>;
   }
-  const width = LABEL_W + PLOT_W + PAD * 2;
-  const height = rows.length * ROW_H + 26;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * span);
+
+  const height = rows.length * ROW_H;
+  /* Graduations : un nombre croissant avec le zoom, réparties sur la durée. */
+  const tickCount = Math.min(24, 4 * zoom);
+  const ticks = Array.from({ length: tickCount + 1 }, (_, i) => (i / tickCount) * span);
+  const decimals = span / tickCount < 1000 ? 2 : 1;
+
   return (
-    <svg className="chrono" viewBox={`0 0 ${width} ${height}`} width="100%" role="img" aria-label={t("chrono.title")}>
-      {rows.map((row, i) => {
-        const y = i * ROW_H;
-        return (
-          <g key={row.channel}>
-            <rect x={0} y={y} width={width} height={ROW_H} className={i % 2 ? "chrono-band" : "chrono-band alt"} />
-            <text x={PAD} y={y + ROW_H / 2 + 4} className="chrono-label">{row.channel}</text>
-            <line x1={LABEL_W} x2={LABEL_W + PLOT_W} y1={y + ROW_H - 1} y2={y + ROW_H - 1} className="chrono-axis" />
-            <g transform={`translate(${LABEL_W},0)`}>
-              {row.marks.map((m, k) => markShape(m, span, y, k))}
-            </g>
-          </g>
-        );
-      })}
-      {ticks.map((us, i) => (
-        <g key={i} transform={`translate(${LABEL_W + xOf(us, span)},${rows.length * ROW_H})`}>
-          <line y2={4} className="chrono-axis" />
-          <text y={16} className="chrono-tick" textAnchor={i === 0 ? "start" : i === 4 ? "end" : "middle"}>
-            {t("chrono.ms", { ms: (us / 1000).toFixed(1) })}
-          </text>
-        </g>
-      ))}
-    </svg>
+    <div className="chrono-panel">
+      <div className="chrono-toolbar">
+        <button className="tool-btn" onClick={() => setZoomIndex((i) => Math.max(0, i - 1))} disabled={zoomIndex === 0} title={t("chrono.zoom_out")}>
+          −
+        </button>
+        <button className="tool-btn" onClick={() => setZoomIndex(0)} disabled={zoomIndex === 0} title={t("chrono.zoom_reset")}>
+          1:1
+        </button>
+        <button className="tool-btn" onClick={() => setZoomIndex((i) => Math.min(ZOOM_STEPS.length - 1, i + 1))} disabled={zoomIndex === ZOOM_STEPS.length - 1} title={t("chrono.zoom_in")}>
+          +
+        </button>
+        <span className="chrono-zoom-readout mono">× {zoom}</span>
+      </div>
+      <div className="chrono-body">
+        <div className="chrono-labels" style={{ height }}>
+          {rows.map((row) => (
+            <div key={row.channel} className="chrono-label" style={{ height: ROW_H }}>
+              {row.channel}
+            </div>
+          ))}
+        </div>
+        <div className="chrono-scroll">
+          <div className="chrono-inner" style={{ width: `${zoom * 100}%` }}>
+            <svg
+              className="chrono"
+              viewBox={`0 0 ${VIEW_W} ${height}`}
+              preserveAspectRatio="none"
+              width="100%"
+              height={height}
+              role="img"
+              aria-label={t("chrono.title")}
+            >
+              {rows.map((row, i) => {
+                const y = i * ROW_H;
+                return (
+                  <g key={row.channel}>
+                    <rect x={0} y={y} width={VIEW_W} height={ROW_H} className={i % 2 ? "chrono-band" : "chrono-band alt"} />
+                    <line x1={0} x2={VIEW_W} y1={y + ROW_H - 1} y2={y + ROW_H - 1} className="chrono-axis" />
+                    {row.marks.map((m, k) => markShape(m, span, y, k))}
+                  </g>
+                );
+              })}
+              {ticks.map((us, i) => (
+                <line key={i} x1={frac(us, span) * VIEW_W} x2={frac(us, span) * VIEW_W} y1={0} y2={height} className="chrono-grid" />
+              ))}
+            </svg>
+            <div className="chrono-ticks">
+              {ticks.map((us, i) => (
+                <span
+                  key={i}
+                  className="chrono-tick"
+                  style={{ left: `${frac(us, span) * 100}%`, transform: i === 0 ? "none" : i === ticks.length - 1 ? "translateX(-100%)" : "translateX(-50%)" }}
+                >
+                  {t("chrono.ms", { ms: (us / 1000).toFixed(decimals) })}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
