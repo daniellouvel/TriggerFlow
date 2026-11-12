@@ -17,6 +17,9 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 - Plus de 16 branches en parallèle : `GET_STATUS` arrête la séquence (sorties à l'état sûr), passe en `ERROR` et renvoie `"fault":"branches"` jusqu'au prochain START ou envoi. La branche en trop était abandonnée sans message.
 - Journal porté de 64 à 256 événements. `GET_LOG` renvoie `"dropped":N` quand des événements ont été écrasés avant lecture.
 
+### Outillage
+- `tools/tf_validate.c` nomme les deux nouveaux refus (`BAD_DURATION`, `MISSING_CHANNEL`).
+
 ### Limites
 - Le dépassement de branches n'est traité qu'au `GET_STATUS` suivant : sans PC connecté, rien ne l'arrête.
 - Pile de la tâche moteur portée de 4 à 8 Ko (`main.c`) : non mesurée sur carte.
