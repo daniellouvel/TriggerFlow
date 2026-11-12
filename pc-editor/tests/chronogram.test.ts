@@ -69,6 +69,18 @@ test("un DELAY apparaît sur sa ligne, de son node_exec sur sa durée", () => {
   assert.equal(span, 600);
 });
 
+test("couleur de bloc : la ligne d'un canal prend la couleur choisie pour ce canal", () => {
+  const events: LogEvent[] = [
+    { tick: 0, kind: "start" },
+    { tick: 10, kind: "pulse", channel: "Déclencheur", value: 5 },
+    { tick: 20, kind: "pulse", channel: "Vanne 1", value: 5 },
+  ];
+  const colors = new Map([["Déclencheur", "#3e63dd"]]);
+  const { rows } = buildChronogram(events, new Map(), colors);
+  assert.equal(rows.find((r) => r.channel === "Déclencheur")?.color, "#3e63dd");
+  assert.equal(rows.find((r) => r.channel === "Vanne 1")?.color, undefined);
+});
+
 test("sans marqueur de démarrage, tout le journal est pris ; vide donne une échelle de 1 µs", () => {
   const chrono = buildChronogram([{ tick: 5, kind: "output", channel: "Relais", value: 1 }]);
   assert.deepEqual(chrono.rows[0].marks, [{ kind: "high", start: 5, end: 5 }]);

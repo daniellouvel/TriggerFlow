@@ -15,16 +15,18 @@ const ZOOM_STEPS = [1, 2, 4, 8, 16, 32, 64];
 /** Position (0..1) d'un instant dans la durée totale. */
 const frac = (us: number, span: number) => us / span;
 
-function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: number) {
+function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: number, color?: string) {
   const top = y + Math.round(rowH / 4);
   const h = rowH - Math.round(rowH / 2);
+  /* Couleur du bloc (2026-11-12) : remplace la couleur par défaut de la classe. */
+  const fill = color ? { fill: color } : undefined;
   if (m.kind === "pulse") {
     const x = frac(m.start, span) * VIEW_W;
     /* Largeur minimale : une impulsion de quelques ms ne doit pas disparaître
      * à l'échelle de la durée totale (voir le zoom pour le détail). */
     const w = Math.max(8, frac(m.width, span) * VIEW_W);
     return (
-      <rect key={key} className="chrono-pulse" x={x} y={top} width={w} height={h} rx={2}>
+      <rect key={key} className="chrono-pulse" style={fill} x={x} y={top} width={w} height={h} rx={2}>
         <title>{`${(m.start / 1000).toFixed(2)} ms → ${((m.start + m.width) / 1000).toFixed(2)} ms`}</title>
       </rect>
     );
@@ -32,7 +34,7 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
   if (m.kind === "input") {
     const x = frac(m.at, span) * VIEW_W;
     return (
-      <polygon key={key} className="chrono-input" points={`${x - 6},${y + 3} ${x + 6},${y + 3} ${x},${y + rowH - 3}`}>
+      <polygon key={key} className="chrono-input" style={fill} points={`${x - 6},${y + 3} ${x + 6},${y + 3} ${x},${y + rowH - 3}`}>
         <title>{`${(m.at / 1000).toFixed(2)} ms`}</title>
       </polygon>
     );
@@ -41,14 +43,14 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
   if (m.kind === "delay") {
     const w = Math.max(2, frac(m.end - m.start, span) * VIEW_W);
     return (
-      <rect key={key} className="chrono-delay" x={x} y={top} width={w} height={h} rx={1}>
+      <rect key={key} className="chrono-delay" style={fill} x={x} y={top} width={w} height={h} rx={1}>
         <title>{`${(m.start / 1000).toFixed(2)} ms → ${(m.end / 1000).toFixed(2)} ms`}</title>
       </rect>
     );
   }
   const w = Math.max(2, frac(m.end - m.start, span) * VIEW_W);
   return (
-    <rect key={key} className="chrono-high" x={x} y={top} width={w} height={h} rx={1}>
+    <rect key={key} className="chrono-high" style={fill} x={x} y={top} width={w} height={h} rx={1}>
       <title>{`${(m.start / 1000).toFixed(2)} ms → ${(m.end / 1000).toFixed(2)} ms : ${t("chrono.on")}`}</title>
     </rect>
   );
@@ -60,11 +62,19 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
  * tracé, qui défile ; les noms des canaux restent fixes à gauche. Les
  * instants viennent du firmware (µs depuis le démarrage), voir
  * model/chronogram.ts. */
-export function ChronogramPanel({ events, delays }: { events: LogEvent[]; delays?: Map<number, DelayInfo> }) {
+export function ChronogramPanel({
+  events,
+  delays,
+  channelColors,
+}: {
+  events: LogEvent[];
+  delays?: Map<number, DelayInfo>;
+  channelColors?: Map<string, string>;
+}) {
   const [zoomIndex, setZoomIndex] = useState(0);
   const [large, setLarge] = useState(false);
   const zoom = ZOOM_STEPS[zoomIndex];
-  const { rows, span } = buildChronogram(events, delays);
+  const { rows, span } = buildChronogram(events, delays, channelColors);
 
   /* Échap ferme la fenêtre agrandie. */
   useEffect(() => {
@@ -107,7 +117,7 @@ export function ChronogramPanel({ events, delays }: { events: LogEvent[]; delays
       <div className="chrono-body">
         <div className="chrono-labels" style={{ height }}>
           {rows.map((row) => (
-            <div key={row.channel} className="chrono-label" style={{ height: rowH }}>
+            <div key={row.channel} className="chrono-label" style={{ height: rowH, borderLeft: row.color ? `4px solid ${row.color}` : undefined }}>
               {row.channel}
             </div>
           ))}
@@ -129,7 +139,7 @@ export function ChronogramPanel({ events, delays }: { events: LogEvent[]; delays
                   <g key={row.channel}>
                     <rect x={0} y={y} width={VIEW_W} height={rowH} className={i % 2 ? "chrono-band" : "chrono-band alt"} />
                     <line x1={0} x2={VIEW_W} y1={y + rowH - 1} y2={y + rowH - 1} className="chrono-axis" />
-                    {row.marks.map((m, k) => markShape(m, span, y, k, rowH))}
+                    {row.marks.map((m, k) => markShape(m, span, y, k, rowH, row.color))}
                   </g>
                 );
               })}

@@ -25,11 +25,15 @@ export type ChronoMark =
 export interface DelayInfo {
   label: string;
   durationUs: number;
+  /** Couleur de repérage du bloc (hex), si l'utilisateur en a mis une. */
+  color?: string;
 }
 
 export interface ChronoRow {
   channel: string;
   marks: ChronoMark[];
+  /** Couleur de la ligne (celle du bloc qui pilote ce canal ou du DELAY). */
+  color?: string;
 }
 
 export interface Chronogram {
@@ -41,7 +45,11 @@ export interface Chronogram {
 /* `delays` associe l'index compilé d'un bloc DELAY (node_index) à sa ligne.
  * Un DELAY n'a pas d'action sur une broche : seul son node_exec le signale,
  * donc sans cette table il n'apparaît pas dans le chronogramme. */
-export function buildChronogram(events: LogEvent[], delays: Map<number, DelayInfo> = new Map()): Chronogram {
+export function buildChronogram(
+  events: LogEvent[],
+  delays: Map<number, DelayInfo> = new Map(),
+  channelColors: Map<string, string> = new Map(),
+): Chronogram {
   // Dernière séquence seulement : on repart du dernier marqueur "start".
   const lastStart = events.map((e) => e.kind).lastIndexOf("start");
   const run = lastStart >= 0 ? events.slice(lastStart) : events;
@@ -64,7 +72,9 @@ export function buildChronogram(events: LogEvent[], delays: Map<number, DelayInf
       const d = e.node_index !== undefined ? delays.get(e.node_index) : undefined;
       if (d) {
         const at = e.tick - base;
-        rowFor(d.label).marks.push({ kind: "delay", start: at, end: at + d.durationUs });
+        const row = rowFor(d.label);
+        row.color = d.color;
+        row.marks.push({ kind: "delay", start: at, end: at + d.durationUs });
         span = Math.max(span, at + d.durationUs);
       }
       continue;
@@ -99,5 +109,11 @@ export function buildChronogram(events: LogEvent[], delays: Map<number, DelayInf
     });
   }
 
+  /* Couleur de canal : tous les blocs qui pilotent un même canal partagent la
+   * couleur de ce canal (choisie sur l'un d'eux), comme dans le canevas. */
+  for (const row of rows.values()) {
+    const color = channelColors.get(row.channel);
+    if (row.color === undefined && color !== undefined) row.color = color;
+  }
   return { rows: [...rows.values()], span };
 }

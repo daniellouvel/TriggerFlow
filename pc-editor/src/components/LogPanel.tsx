@@ -19,6 +19,8 @@ interface Props {
   describe?: (e: LogEvent) => string | null;
   /** Blocs DELAY du programme envoyé, pour le chronogramme (App.tsx). */
   delays?: Map<number, DelayInfo>;
+  /** Couleur de repérage par canal (App.tsx), pour le chronogramme. */
+  channelColors?: Map<string, string>;
 }
 
 /** Execution log (docs/mockups/block-editor-preview.html's "Journal
@@ -37,7 +39,7 @@ interface Props {
  * comme une ligne d'événement ordinaire ("start · undefined ·
  * undefined", channel/value n'ayant aucun sens pour ce genre -- voir
  * tf_event_log.h) ; affiché ici comme un séparateur visuel distinct. */
-export function LogPanel({ connected, events, onRefresh, onClear, describe, delays }: Props) {
+export function LogPanel({ connected, events, onRefresh, onClear, describe, delays, channelColors }: Props) {
   const [onlyLastRun, setOnlyLastRun] = useState(true);
   /* Vue du journal ou chronogramme de la dernière séquence (2026-11-12). */
   const [view, setView] = useState<"journal" | "chrono">("journal");
@@ -84,7 +86,7 @@ export function LogPanel({ connected, events, onRefresh, onClear, describe, dela
       </div>
       {view === "chrono" ? (
         <div className="log-lines">
-          <ChronogramPanel events={events} delays={delays} />
+          <ChronogramPanel events={events} delays={delays} channelColors={channelColors} />
         </div>
       ) : (
       <div className="log-lines">

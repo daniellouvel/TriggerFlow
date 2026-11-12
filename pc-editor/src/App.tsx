@@ -1154,9 +1154,21 @@ function Editor() {
       if (node.type !== "DELAY") return;
       const durationUs = durationMicros(node.params);
       if (durationUs === null) return;
-      table.set(index, { label: t("chrono.delay_row", { id: node.id }), durationUs });
+      table.set(index, { label: t("chrono.delay_row", { id: node.id }), durationUs, color: blockColorHex(node.ui?.color) });
     });
     return table;
+  }, [uploadedNodes]);
+
+  /* Couleur par canal : tous les blocs qui pilotent un même canal prennent la
+   * couleur choisie sur l'un d'eux (2026-11-12). Le premier bloc coloré gagne. */
+  const channelColors = useMemo(() => {
+    const colors = new Map<string, string>();
+    for (const node of uploadedNodes) {
+      const channel = node.params.channel;
+      const hex = blockColorHex(node.ui?.color);
+      if (typeof channel === "string" && hex && !colors.has(channel)) colors.set(channel, hex);
+    }
+    return colors;
   }, [uploadedNodes]);
 
   const unsavedTrims = Object.values(trims).some((st) => pendingTrim(st) !== 0);
@@ -1633,6 +1645,7 @@ function Editor() {
             onClear={() => setLogEvents([])}
             describe={describeLogEvent}
             delays={delayTable}
+            channelColors={channelColors}
           />
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
         </div>
