@@ -147,8 +147,10 @@ export function PropertiesPanel({ node, onChange, onUiChange, plugs }: Props) {
             <div className="field" key={field.key}>
               <label>{t(field.labelKey)}</label>
               <select className="select-input" value={current} onChange={(e) => onChange(node.id, field.key, e.target.value)}>
+                {/* Option vide explicite : sans elle, une prise non choisie s'affiche
+                 * comme la première de la liste, et la choisir ne déclenche rien. */}
+                <option value="">{plugs.length === 0 ? t("field.plug_none") : t("field.plug_choose")}</option>
                 {current !== "" && !plugs.some((p) => p.name === current) && <option value={current}>{current}</option>}
-                {plugs.length === 0 && <option value="">{t("field.plug_none")}</option>}
                 {plugs.map((p) => (
                   <option key={p.id} value={p.name}>
                     {p.name}

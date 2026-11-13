@@ -142,6 +142,7 @@ export const fr: Record<string, string> = {
   "block.SMART_PLUG": "Prise connectée",
   "field.plug": "Prise",
   "field.plug_none": "Aucune prise définie",
+  "field.plug_choose": "Choisir une prise…",
   "field.plug_empty_hint": "Ajoutez les prises dans Configuration → Prises connectées.",
   "field.plug_address": "Adresse de la prise (IP)",
   "plug.title": "Prises connectées",

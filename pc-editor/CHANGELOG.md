@@ -3,6 +3,11 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.13 — 2026-11-13
+
+### Corrigé
+- Bloc Prise connectée : une prise non choisie s'affichait comme la première de la liste, et la choisir ne l'enregistrait pas (adresse vide, « adresse manquante » à l'envoi). Le champ commence maintenant par « Choisir une prise… ».
+
 ## 0.2.12 — 2026-11-13
 
 ### Ajouté
