@@ -168,6 +168,15 @@ typedef struct NodeIR {
  * (zeroed) means "automatic", i.e. chosen by the board from the
  * identification of the sensor that is plugged in. Last writer wins if
  * two INPUT nodes disagree on the same channel. */
+/* One smart plug of the program's plug table (2026-11-13). */
+#define TF_MAX_PLUGS 4
+typedef struct {
+    char name[24];
+    char address[40];
+    bool stop_set;  /* put the plug in stop_on when STOP stops the sequence */
+    bool stop_on;
+} TfPlug;
+
 typedef struct {
     const NodeIR *nodes;
     uint16_t node_count;
@@ -184,6 +193,12 @@ typedef struct {
     uint16_t channel_input_threshold_mv[TF_MAX_CHANNELS];
     bool channel_input_pullup[TF_MAX_CHANNELS];
     uint16_t channel_count;
+    /* Smart plugs of the program (2026-11-13): the plug table, as written in the
+     * program file. Each plug has the state it takes when STOP stops the sequence
+     * (stop_set false = leave it alone). Filled by tf_compile_program(), read by
+     * the STOP command in the communication task, never by the engine. */
+    TfPlug plugs[TF_MAX_PLUGS];
+    uint8_t plug_count;
 } Graph;
 
 typedef enum { CTX_FREE, CTX_RUNNING, CTX_WAITING_TIMER, CTX_WAITING_INPUT } ctx_state_t;

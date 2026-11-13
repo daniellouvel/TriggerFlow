@@ -13,7 +13,9 @@ idf_component_register(
         "${TF_ROOT}/protocol/src/tf_commands.c"
         "${TF_ROOT}/protocol/src/tf_input_test.c"
         "${TF_ROOT}/protocol/src/tf_update.c"
+        "${TF_ROOT}/protocol/src/tf_http_guard.c"
         "${TF_ROOT}/hal/esp32s3/hal_esp32s3.c"
+        "${TF_ROOT}/hal/esp32s3/http_server.c"
         "${TF_ROOT}/hal/esp32s3/board_pins.c"
         "${TF_ROOT}/hal/esp32s3/board_v3.c"
         "${TF_ROOT}/hal/esp32s3/usb_transport.c"
@@ -36,4 +38,12 @@ idf_component_register(
         esp_rom
         esp_tinyusb
         app_update
+        nvs_flash
+        esp_wifi
+        esp_netif
+        esp_event
+        esp_http_client
+        esp_http_server
+    EMBED_TXTFILES
+        "${TF_ROOT}/hal/esp32s3/web/index.html"
 )

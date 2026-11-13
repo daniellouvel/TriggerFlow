@@ -31,6 +31,18 @@ typedef struct {
     uint32_t issued_at_tick;
 } MockPlugCall;
 int mock_hal_plug_count(void);
+
+/* Last Wi-Fi credentials stored by hal_wifi_store() (2026-11-13). */
+const char *mock_hal_wifi_ssid(void);
+const char *mock_hal_wifi_password(void);
+/* HTTP requests sent to plugs by hal_plug_http() (2026-11-13), in order. */
+int mock_hal_plug_http_count(void);
+const char *mock_hal_plug_http_path(int i);
+void mock_hal_set_plug_http_ok(bool ok);
+/* Simulates a plug command that was not acknowledged (2026-11-13). */
+void mock_hal_plug_failure(const char *address);
+const char *mock_hal_wifi_ip(void);
+const char *mock_hal_wifi_mask(void);
 const MockPlugCall *mock_hal_plug(int index);
 
 /* Advances the simulated tick counter (the mock stand-in for the single

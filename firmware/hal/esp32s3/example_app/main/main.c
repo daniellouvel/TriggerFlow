@@ -11,6 +11,7 @@
 #include "hal_esp32s3.h"
 #include "board_v3.h"
 #include "usb_transport.h"
+#include "http_server.h"
 
 /*
  * Real integration of the ESP32-S3 HAL: a dedicated engine task on Core 1
@@ -129,6 +130,13 @@ static bool on_gptimer_alarm(gptimer_handle_t timer, const gptimer_alarm_event_d
  * no-op, leaving no stale alarm armed for a program that moved on. */
 static bool rearm_next_alarm_locked(void) {
     uint32_t next_tick;
+    /* En pause, scheduler_on_timer_tick() ne fait rien : une échéance déjà
+     * passée resterait « à traiter » pour toujours et engine_task tournerait
+     * en boucle, watchdog compris (bug trouvé 2026-11-13). Pas d'alarme en
+     * pause ; RESUME réarme (after_dispatch). */
+    if (dev.scheduler.paused) {
+        return false;
+    }
     if (!scheduler_next_wakeup(&dev.scheduler, &next_tick)) {
         return false;
     }
@@ -354,6 +362,7 @@ static void board_task(void *arg) {
 
 void app_main(void) {
     hal_esp32s3_init();
+    hal_plug_init();
     tf_device_init(&dev);
     fw_update_init(&dev);
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
@@ -379,6 +388,8 @@ void app_main(void) {
         .ctx = NULL,
     };
     usb_transport_init(&dev, &hooks);
+    /* Page web de pilotage sur le Wi-Fi de la carte (2026-11-13), même verrous. */
+    http_server_start(&dev, &hooks);
 
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
     /* No boot demo on the real board (2026-11-01): it would drive a real

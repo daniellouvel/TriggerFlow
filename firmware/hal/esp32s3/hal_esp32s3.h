@@ -69,6 +69,12 @@
 
 void hal_esp32s3_init(void);
 
+/* Wi-Fi and the smart-plug sender (2026-11-13). Starts the Wi-Fi station from the
+ * credentials stored by SET_WIFI and a task on the communication core that
+ * sends the plug requests. Does nothing when no network is stored. Call once
+ * from app_main(), after hal_esp32s3_init(). */
+void hal_plug_init(void);
+
 /* Points `channel` at its physical pin (2026-11-01). Call for every
  * channel of the loaded program after each command, as main.c's
  * sync_channel_bindings_locked() does, and with name == NULL for indexes

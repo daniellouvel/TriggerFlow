@@ -11,6 +11,16 @@ static int g_pulse_aborts[TF_MOCK_MAX_CHANNELS];
 static int g_pulse_prepares[TF_MOCK_MAX_CHANNELS];
 static MockPlugCall g_plugs[TF_MOCK_MAX_PLUG_CALLS];
 static int g_plug_count;
+static hal_plug_failure_t g_plug_fails[TF_PLUG_FAIL_MAX];
+static size_t g_plug_fail_count;
+#define TF_MOCK_MAX_HTTP 8
+static char g_http_paths[TF_MOCK_MAX_HTTP][160];
+static int g_http_count;
+static bool g_http_ok = true;
+static char g_wifi_ssid[40];
+static char g_wifi_password[72];
+static char g_wifi_ip[16];
+static char g_wifi_mask[16];
 static uint32_t g_pulse_cost_ticks;
 static bool g_pwm_on[TF_MOCK_MAX_CHANNELS];
 static uint16_t g_pwm_duty[TF_MOCK_MAX_CHANNELS];
@@ -26,6 +36,14 @@ void mock_hal_reset(void) {
     memset(g_pulse_prepares, 0, sizeof(g_pulse_prepares));
     memset(g_plugs, 0, sizeof(g_plugs));
     g_plug_count = 0;
+    memset(g_http_paths, 0, sizeof(g_http_paths));
+    g_plug_fail_count = 0;
+    g_http_count = 0;
+    g_http_ok = true;
+    memset(g_wifi_ssid, 0, sizeof(g_wifi_ssid));
+    memset(g_wifi_password, 0, sizeof(g_wifi_password));
+    memset(g_wifi_ip, 0, sizeof(g_wifi_ip));
+    memset(g_wifi_mask, 0, sizeof(g_wifi_mask));
     g_pulse_cost_ticks = 0;
     memset(g_pwm_on, 0, sizeof(g_pwm_on));
     memset(g_pwm_duty, 0, sizeof(g_pwm_duty));
@@ -140,4 +158,83 @@ void hal_plug_set(const char *address, bool on) {
         g_plugs[g_plug_count].issued_at_tick = g_now_ticks;
         g_plug_count++;
     }
+}
+
+const char *mock_hal_wifi_ssid(void) {
+    return g_wifi_ssid;
+}
+
+const char *mock_hal_wifi_password(void) {
+    return g_wifi_password;
+}
+
+const char *mock_hal_wifi_ip(void) {
+    return g_wifi_ip;
+}
+
+const char *mock_hal_wifi_mask(void) {
+    return g_wifi_mask;
+}
+
+bool hal_plug_http(const char *address, const char *path) {
+    (void)address;
+    if (g_http_count < TF_MOCK_MAX_HTTP) {
+        strncpy(g_http_paths[g_http_count], path, sizeof(g_http_paths[0]) - 1);
+    }
+    g_http_count++;
+    return g_http_ok;
+}
+
+int mock_hal_plug_http_count(void) {
+    return g_http_count;
+}
+
+const char *mock_hal_plug_http_path(int i) {
+    return g_http_paths[i];
+}
+
+void mock_hal_set_plug_http_ok(bool ok) {
+    g_http_ok = ok;
+}
+
+void mock_hal_plug_failure(const char *address) {
+    if (g_plug_fail_count < TF_PLUG_FAIL_MAX) {
+        hal_plug_failure_t *f = &g_plug_fails[g_plug_fail_count++];
+        f->tick = 0;
+        strncpy(f->address, address, sizeof(f->address) - 1);
+        f->address[sizeof(f->address) - 1] = '\0';
+    }
+}
+
+size_t hal_plug_failures_take(hal_plug_failure_t *out, size_t max) {
+    size_t n = g_plug_fail_count < max ? g_plug_fail_count : max;
+    for (size_t i = 0; i < n; i++) {
+        out[i] = g_plug_fails[i];
+    }
+    g_plug_fail_count = 0;
+    return n;
+}
+
+void hal_wifi_status(hal_wifi_status_t *out) {
+    out->active = g_wifi_ssid[0] != '\0';
+    out->clients = 0;
+    out->plug_acks = 0;
+    out->plug_failures = 0;
+}
+
+bool hal_wifi_read(char *ssid, size_t ssid_cap, char *ip, size_t ip_cap) {
+    if (g_wifi_ssid[0] == '\0') return false;
+    strncpy(ssid, g_wifi_ssid, ssid_cap - 1);
+    ssid[ssid_cap - 1] = '\0';
+    strncpy(ip, g_wifi_ip, ip_cap - 1);
+    ip[ip_cap - 1] = '\0';
+    return true;
+}
+
+bool hal_wifi_store(const char *ssid, const char *password, const char *ip, const char *mask) {
+    strncpy(g_wifi_ssid, ssid, sizeof(g_wifi_ssid) - 1);
+    strncpy(g_wifi_password, password, sizeof(g_wifi_password) - 1);
+    strncpy(g_wifi_ip, ip, sizeof(g_wifi_ip) - 1);
+    strncpy(g_wifi_mask, mask, sizeof(g_wifi_mask) - 1);
+    return true;
 }

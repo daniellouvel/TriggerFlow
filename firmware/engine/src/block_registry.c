@@ -209,9 +209,12 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
  * in the engine waits for the network, so the sequence keeps its time even
  * when the plug does not answer. */
 static exec_result_t exec_smart_plug(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)s; (void)ctx;
+    (void)s;
     hal_plug_set(node->plug_address, node->plug_on);
-    tf_log_push(TF_LOG_PLUG, hal_now_ticks(), 0, node->plug_on ? 1u : 0u);
+    /* The node index goes in the channel field, like TF_LOG_MEASURE: the editor
+     * maps it back to the block and its plug (2026-11-13). Logged after the call,
+     * as before, so this adds no latency to the command. */
+    tf_log_push(TF_LOG_PLUG, hal_now_ticks(), ctx->node_index, node->plug_on ? 1u : 0u);
     return EXEC_CONTINUE;
 }
 

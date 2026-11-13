@@ -36,6 +36,10 @@
  * 16 bytes per entry, 4 KB of static RAM. */
 #define TF_LOG_CAPACITY 256
 
+/* Derniers événements gardés pour PEEK_LOG (page web), indépendants du
+ * drain de GET_LOG (2026-11-14) : 32 entrées, 512 octets de RAM statique. */
+#define TF_LOG_RECENT_CAPACITY 32
+
 typedef enum {
     TF_LOG_START,
     TF_LOG_OUTPUT_WRITE,
@@ -61,6 +65,11 @@ void tf_log_push(tf_log_kind_t kind, uint32_t tick, uint16_t channel, uint32_t v
  * those from the buffer. Entries beyond `max` stay for the next call
  * (this is a drain, not a peek: nothing re-reads the same entry twice). */
 size_t tf_log_drain(tf_log_event_t *out, size_t max);
+
+/* Copies up to `max` of the NEWEST entries into `out`, oldest-first, and
+ * removes nothing (2026-11-14, for the phone page's live view: the editor's
+ * GET_LOG drain must not lose what the page looked at). Returns the count. */
+size_t tf_log_peek_recent(tf_log_event_t *out, size_t max);
 
 /* Entries overwritten before anything drained them, since the last call
  * (or tf_log_reset()). Reading it resets it. */

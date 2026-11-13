@@ -160,6 +160,17 @@ static bool parse_formula(const char *f, uint8_t *rpn, uint8_t *out_len) {
     return true;
 }
 
+/* A plug address is an IP or a local name: nothing that could change the request
+ * path (2026-11-13). Same rule as the HAL and PLUG_CONFIG. */
+static bool plug_text_ok(const char *text) {
+    for (const char *p = text; *p != '\0'; p++) {
+        bool ok = (*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'z') ||
+                  (*p >= 'A' && *p <= 'Z') || *p == '.' || *p == '-';
+        if (!ok) return false;
+    }
+    return true;
+}
+
 tf_compile_result_t tf_compile_program(const char *js, size_t len,
                                         NodeIR *out_nodes, uint16_t max_nodes,
                                         Graph *out_graph, uint16_t *start_node_index) {
@@ -581,6 +592,50 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         }
 
         out_nodes[i] = node;
+    }
+
+    /* Plug table of the program (2026-11-13): name, address, and the state a plug
+     * takes when STOP stops the sequence ("none", "on" or "off"). Optional. */
+    int plugs_idx = tf_json_object_get(js, toks, 0, "plugs");
+    if (plugs_idx >= 0) {
+        if (toks[plugs_idx].type != TF_JSON_ARRAY || toks[plugs_idx].size > TF_MAX_PLUGS) {
+            return error_result(TF_COMPILE_BAD_PLUG, -1, "plug table must be an array of at most 4 plugs");
+        }
+        for (int p = 0; p < toks[plugs_idx].size; p++) {
+            int el = tf_json_array_get(toks, plugs_idx, p);
+            if (el < 0 || toks[el].type != TF_JSON_OBJECT) {
+                return error_result(TF_COMPILE_BAD_PLUG, -1, "plug table entries must be objects");
+            }
+            TfPlug *plug = &out_graph->plugs[out_graph->plug_count];
+            int name_idx = tf_json_object_get(js, toks, el, "name");
+            int addr_idx = tf_json_object_get(js, toks, el, "address");
+            int stop_idx = tf_json_object_get(js, toks, el, "stop");
+            char addr_buf[48] = "";
+            if (name_idx >= 0) {
+                tf_json_string(js, &toks[name_idx], plug->name, sizeof(plug->name));
+            }
+            if (addr_idx >= 0) {
+                tf_json_string(js, &toks[addr_idx], addr_buf, sizeof(addr_buf));
+            }
+            if (addr_buf[0] == '\0' || strlen(addr_buf) >= sizeof(plug->address) || !plug_text_ok(addr_buf)) {
+                return error_result(TF_COMPILE_BAD_PLUG, -1, "plug table: address must be an IP or a local name under 40 characters");
+            }
+            strcpy(plug->address, addr_buf);
+            if (stop_idx >= 0) {
+                char stop_buf[8] = "";
+                tf_json_string(js, &toks[stop_idx], stop_buf, sizeof(stop_buf));
+                if (strcmp(stop_buf, "on") == 0) {
+                    plug->stop_set = true;
+                    plug->stop_on = true;
+                } else if (strcmp(stop_buf, "off") == 0) {
+                    plug->stop_set = true;
+                    plug->stop_on = false;
+                } else if (stop_buf[0] != '\0' && strcmp(stop_buf, "none") != 0) {
+                    return error_result(TF_COMPILE_BAD_PLUG, -1, "plug table: stop must be none, on or off");
+                }
+            }
+            out_graph->plug_count++;
+        }
     }
 
     int conns_idx = tf_json_object_get(js, toks, 0, "connections");

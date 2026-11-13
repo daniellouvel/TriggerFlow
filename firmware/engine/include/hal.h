@@ -1,6 +1,7 @@
 #ifndef TF_HAL_H
 #define TF_HAL_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -82,5 +83,45 @@ void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_h
  * waits for it, so an unreachable plug cannot stall a sequence. Not for
  * anything timed -- the network latency is not bounded. */
 void hal_plug_set(const char *address, bool on);
+
+/* One HTTP GET to a smart plug, for PLUG_CONFIG (2026-11-13). The path is built by
+ * the protocol layer from validated values only. Communication side, never the
+ * engine. Returns true when the plug answered with HTTP 200. */
+bool hal_plug_http(const char *address, const char *path);
+
+/* A plug command that was not acknowledged (2026-11-13), kept so GET_LOG can
+ * show it in the journal. Written by the plug task (communication core), taken
+ * by GET_LOG; never by the engine. */
+#define TF_PLUG_FAIL_MAX 8
+typedef struct {
+    uint32_t tick;
+    char address[40];
+} hal_plug_failure_t;
+
+/* Copies up to `max` recorded failures, oldest first, and clears them. */
+size_t hal_plug_failures_take(hal_plug_failure_t *out, size_t max);
+
+/* Keeps the Wi-Fi settings of the network the board creates in non-volatile
+ * memory (2026-11-13), for SET_WIFI: its name, password, and the board's own
+ * IPv4 address and mask on that network. They never travel in a program.
+ * Returns false if they could not be stored. */
+bool hal_wifi_store(const char *ssid, const char *password, const char *ip, const char *mask);
+
+/* Reads back the name and the board's address stored by hal_wifi_store()
+ * (2026-11-13, GET_WIFI). The password is never read back. Returns false when
+ * nothing is stored. */
+bool hal_wifi_read(char *ssid, size_t ssid_cap, char *ip, size_t ip_cap);
+
+/* Live state of the board's network, for GET_WIFI (2026-11-13): whether it is
+ * up, how many devices are connected to it, and how many plug commands were
+ * acknowledged or failed since boot. Read by the communication side only. */
+typedef struct {
+    bool active;
+    uint32_t clients;
+    uint32_t plug_acks;
+    uint32_t plug_failures;
+} hal_wifi_status_t;
+
+void hal_wifi_status(hal_wifi_status_t *out);
 
 #endif /* TF_HAL_H */

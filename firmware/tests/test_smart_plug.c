@@ -2,6 +2,8 @@
 #include "scheduler.h"
 #include "hal.h"
 #include "hal_mock.h"
+#include "tf_commands.h"
+#include "tf_event_log.h"
 #include "test_util.h"
 #include <stdio.h>
 #include <string.h>
@@ -57,6 +59,19 @@ void test_smart_plug(TestResult *r) {
     TF_CHECK(r, mock_hal_plug(1)->on == true);
     TF_CHECK(r, mock_hal_plug(1)->issued_at_tick == 1000000u);
     TF_CHECK(r, scheduler_active_context_count(&s) == 0);      /* END at 1.0 s */
+
+    /* The journal names each command's block (2026-11-13): node index in
+     * channel, value 0 = off, 1 = on. The editor draws the chronogram from it. */
+    tf_log_event_t ev[64];
+    size_t n = tf_log_drain(ev, 64);
+    int off_at_block = 0;
+    int on_at_block = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (ev[i].kind == TF_LOG_PLUG && ev[i].channel == 1 && ev[i].value == 0) off_at_block = 1;
+        if (ev[i].kind == TF_LOG_PLUG && ev[i].channel == 3 && ev[i].value == 1) on_at_block = 1;
+    }
+    TF_CHECK(r, off_at_block == 1);
+    TF_CHECK(r, on_at_block == 1);
 }
 
 void test_smart_plug_rejects_bad_params(TestResult *r) {
@@ -78,4 +93,191 @@ void test_smart_plug_rejects_bad_params(TestResult *r) {
     TF_CHECK(r, res.status == TF_COMPILE_BAD_PLUG);
     res = tf_compile_program(BAD_ACTION, strlen(BAD_ACTION), nodes, 8, &g, &start);
     TF_CHECK(r, res.status == TF_COMPILE_BAD_PLUG);
+
+    /* The reply must stay valid JSON: the message quotes "address", so the
+     * quotes are escaped (2026-11-13). */
+    static tf_device_t dev;
+    static char resp[512];
+    char cmd[1024];
+    tf_device_init(&dev);
+    snprintf(cmd, sizeof(cmd), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", NO_ADDRESS);
+    tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
+    TF_CHECK(r, strstr(resp, "\\\"address\\\"") != NULL);
+}
+
+/* PLUG_CONFIG (2026-11-13): the board builds the plug's request paths itself, from
+ * checked values only. */
+void test_plug_config(TestResult *r) {
+    printf("test_plug_config\n");
+    static tf_device_t dev;
+    static char resp[256];
+    static const char *OK_CMD =
+        "{\"cmd\":\"PLUG_CONFIG\",\"address\":\"192.168.4.50\",\"driver\":\"shelly_gen1\","
+        "\"settings\":{\"led_status_disable\":true,\"led_power_disable\":false,\"default_state\":\"on\"}}";
+    mock_hal_reset();
+    tf_device_init(&dev);
+    tf_dispatch_command(&dev, OK_CMD, strlen(OK_CMD), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL);
+    TF_CHECK(r, mock_hal_plug_http_count() == 2);
+    TF_CHECK(r, strcmp(mock_hal_plug_http_path(0), "/settings?led_status_disable=true&led_power_disable=false") == 0);
+    TF_CHECK(r, strcmp(mock_hal_plug_http_path(1), "/settings/relay/0?default_state=on") == 0);
+
+    static const char *BAD_DRIVER =
+        "{\"cmd\":\"PLUG_CONFIG\",\"address\":\"192.168.4.50\",\"driver\":\"other\",\"settings\":{\"default_state\":\"off\"}}";
+    tf_dispatch_command(&dev, BAD_DRIVER, strlen(BAD_DRIVER), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
+
+    static const char *BAD_STATE =
+        "{\"cmd\":\"PLUG_CONFIG\",\"address\":\"192.168.4.50\",\"driver\":\"shelly_gen1\",\"settings\":{\"default_state\":\"auto\"}}";
+    tf_dispatch_command(&dev, BAD_STATE, strlen(BAD_STATE), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
+
+    static const char *BAD_ADDRESS =
+        "{\"cmd\":\"PLUG_CONFIG\",\"address\":\"192.168.4.50/x\",\"driver\":\"shelly_gen1\",\"settings\":{\"default_state\":\"off\"}}";
+    tf_dispatch_command(&dev, BAD_ADDRESS, strlen(BAD_ADDRESS), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
+    TF_CHECK(r, mock_hal_plug_http_count() == 2);   /* refused requests sent nothing */
+
+    /* A sequence that ended on its own does not block the next upload, even when
+     * nobody polled GET_STATUS in between (2026-11-13, found on the real board). */
+    static const char *ENDS_ALONE =
+        "{\"version\":1,\"nodes\":[{\"id\":1,\"type\":\"START\",\"params\":{}},{\"id\":2,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}]}";
+    char upload[1024];
+    snprintf(upload, sizeof(upload), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", ENDS_ALONE);
+    tf_dispatch_command(&dev, upload, strlen(upload), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL);
+    static const char *START_CMD = "{\"cmd\":\"START\"}";
+    tf_dispatch_command(&dev, START_CMD, strlen(START_CMD), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL);
+    tf_dispatch_command(&dev, upload, strlen(upload), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL);
+
+    mock_hal_set_plug_http_ok(false);
+    static const char *SILENT =
+        "{\"cmd\":\"PLUG_CONFIG\",\"address\":\"192.168.4.50\",\"driver\":\"shelly_gen1\",\"settings\":{\"default_state\":\"off\"}}";
+    tf_dispatch_command(&dev, SILENT, strlen(SILENT), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "did not answer") != NULL);
+}
+
+/* Plug table in the program, STOP puts the plugs in their stop state, PING_PLUG
+ * (2026-11-13). */
+void test_plug_table(TestResult *r) {
+    printf("test_plug_table\n");
+    static const char *WITH_PLUGS =
+        "{\"version\":1,\"plugs\":[{\"name\":\"Lampe\",\"address\":\"192.168.4.50\",\"stop\":\"off\"},"
+        "{\"name\":\"Chauffage\",\"address\":\"192.168.4.60\"}],"
+        "\"nodes\":[{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"DELAY\",\"params\":{\"duration\":5,\"unit\":\"s\"}},{\"id\":3,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}}]}";
+    NodeIR nodes[8];
+    Graph g;
+    uint16_t start;
+    tf_compile_result_t res = tf_compile_program(WITH_PLUGS, strlen(WITH_PLUGS), nodes, 8, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_OK);
+    TF_CHECK(r, g.plug_count == 2);
+    TF_CHECK(r, strcmp(g.plugs[0].name, "Lampe") == 0 && g.plugs[0].stop_set && !g.plugs[0].stop_on);
+    TF_CHECK(r, !g.plugs[1].stop_set);   /* no stop state given: left alone */
+
+    static const char *BAD_ADDR =
+        "{\"version\":1,\"plugs\":[{\"name\":\"X\",\"address\":\"a/b\"}],"
+        "\"nodes\":[{\"id\":1,\"type\":\"START\",\"params\":{}},{\"id\":2,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}]}";
+    res = tf_compile_program(BAD_ADDR, strlen(BAD_ADDR), nodes, 8, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_BAD_PLUG);
+
+    static tf_device_t dev;
+    static char resp[512];
+    char upload[1024];
+    mock_hal_reset();
+    tf_device_init(&dev);
+    snprintf(upload, sizeof(upload), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", WITH_PLUGS);
+    tf_dispatch_command(&dev, upload, strlen(upload), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL);
+    static const char *START_CMD = "{\"cmd\":\"START\"}";
+    tf_dispatch_command(&dev, START_CMD, strlen(START_CMD), resp, sizeof(resp));
+    int before = mock_hal_plug_count();
+    static const char *STOP_CMD = "{\"cmd\":\"STOP\"}";
+    tf_dispatch_command(&dev, STOP_CMD, strlen(STOP_CMD), resp, sizeof(resp));
+    /* Only the plug with a stop state is commanded: Lampe goes off. */
+    TF_CHECK(r, mock_hal_plug_count() == before + 1);
+    TF_CHECK(r, mock_hal_plug(mock_hal_plug_count() - 1)->on == false);
+
+    static const char *PING =
+        "{\"cmd\":\"PING_PLUG\",\"address\":\"192.168.4.50\"}";
+    int http_before = mock_hal_plug_http_count();
+    tf_dispatch_command(&dev, PING, strlen(PING), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"answered\":true") != NULL);
+    TF_CHECK(r, mock_hal_plug_http_count() == http_before + 1);
+    TF_CHECK(r, strcmp(mock_hal_plug_http_path(http_before), "/relay/0") == 0);
+
+    /* A plug command that was not acknowledged shows in the journal once (2026-11-13). */
+    mock_hal_plug_failure("192.168.4.99");
+    static const char *GET_LOG_CMD = "{\"cmd\":\"GET_LOG\"}";
+    tf_dispatch_command(&dev, GET_LOG_CMD, strlen(GET_LOG_CMD), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"kind\":\"plug_fail\",\"address\":\"192.168.4.99\"") != NULL);
+    tf_dispatch_command(&dev, GET_LOG_CMD, strlen(GET_LOG_CMD), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "plug_fail") == NULL);
+}
+
+/* SET_WIFI (2026-11-13): credentials are checked, stored, never echoed back. */
+void test_set_wifi(TestResult *r) {
+    printf("test_set_wifi\n");
+    static tf_device_t dev;
+    char resp[256];
+    mock_hal_reset();
+    tf_device_init(&dev);
+
+    static const char *OK_CMD =
+        "{\"cmd\":\"SET_WIFI\",\"ssid\":\"Maison\",\"password\":\"motdepasse\"}";
+    tf_dispatch_command(&dev, OK_CMD, strlen(OK_CMD), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL);
+    TF_CHECK(r, strcmp(mock_hal_wifi_ssid(), "Maison") == 0);
+    TF_CHECK(r, strcmp(mock_hal_wifi_password(), "motdepasse") == 0);
+    TF_CHECK(r, strstr(resp, "motdepasse") == NULL);
+
+    static const char *SHORT_PASS =
+        "{\"cmd\":\"SET_WIFI\",\"ssid\":\"Maison\",\"password\":\"court\"}";
+    tf_dispatch_command(&dev, SHORT_PASS, strlen(SHORT_PASS), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
+    TF_CHECK(r, strcmp(mock_hal_wifi_password(), "motdepasse") == 0);
+
+    static const char *NO_SSID =
+        "{\"cmd\":\"SET_WIFI\",\"password\":\"motdepasse\"}";
+    tf_dispatch_command(&dev, NO_SSID, strlen(NO_SSID), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
+
+    /* The board's own address and mask (2026-11-13): defaults when absent. */
+    TF_CHECK(r, strcmp(mock_hal_wifi_ip(), "192.168.4.1") == 0);
+    TF_CHECK(r, strcmp(mock_hal_wifi_mask(), "255.255.255.0") == 0);
+
+    static const char *WITH_IP =
+        "{\"cmd\":\"SET_WIFI\",\"ssid\":\"Maison\",\"password\":\"motdepasse\","
+        "\"ip\":\"10.0.0.1\",\"mask\":\"255.255.0.0\"}";
+    tf_dispatch_command(&dev, WITH_IP, strlen(WITH_IP), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL);
+    TF_CHECK(r, strcmp(mock_hal_wifi_ip(), "10.0.0.1") == 0);
+    TF_CHECK(r, strcmp(mock_hal_wifi_mask(), "255.255.0.0") == 0);
+
+    /* GET_WIFI reads the name and address back, never the password (2026-11-13). */
+    static const char *GET_WIFI_CMD = "{\"cmd\":\"GET_WIFI\"}";
+    tf_dispatch_command(&dev, GET_WIFI_CMD, strlen(GET_WIFI_CMD), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ssid\":\"Maison\"") != NULL);
+    TF_CHECK(r, strstr(resp, "\"ip\":\"10.0.0.1\"") != NULL);
+    TF_CHECK(r, strstr(resp, "\"active\":true") != NULL);
+    TF_CHECK(r, strstr(resp, "\"plug_acks\":0") != NULL);
+    TF_CHECK(r, strstr(resp, "motdepasse") == NULL);
+
+    static const char *BAD_IP =
+        "{\"cmd\":\"SET_WIFI\",\"ssid\":\"Maison\",\"password\":\"motdepasse\",\"ip\":\"10.0.0\"}";
+    tf_dispatch_command(&dev, BAD_IP, strlen(BAD_IP), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
+    TF_CHECK(r, strcmp(mock_hal_wifi_ip(), "10.0.0.1") == 0);
+
+    static const char *BAD_MASK =
+        "{\"cmd\":\"SET_WIFI\",\"ssid\":\"Maison\",\"password\":\"motdepasse\",\"mask\":\"255.255.255.300\"}";
+    tf_dispatch_command(&dev, BAD_MASK, strlen(BAD_MASK), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
 }

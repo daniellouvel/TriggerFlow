@@ -14,6 +14,8 @@
 #include "freertos/task.h"
 #include "soc/soc_caps.h"
 #include "sdkconfig.h"
+#include "nvs_flash.h"
+#include "nvs.h"
 #include <inttypes.h>
 #include <string.h>
 
@@ -858,8 +860,258 @@ void hal_esp32s3_release_input(uint16_t channel) {
     detach_input_isr(channel_gpio(channel));
 }
 
-/* Wi-Fi smart plugs (2026-11-13): not implemented on the board yet. The request
- * is dropped and the monitor says so; the sequence itself is not affected. */
+
+/* Wi-Fi credentials for the smart plugs (2026-11-13), kept in the NVS partition
+ * under their own namespace. They are written once by SET_WIFI and read back by
+ * the Wi-Fi code when it is added. */
+bool hal_wifi_store(const char *ssid, const char *password, const char *ip, const char *mask) {
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_INVALID_STATE) {
+        err = ESP_OK; /* already initialised by another component */
+    }
+    if (err != ESP_OK) {
+        return false;
+    }
+    nvs_handle_t handle;
+    if (nvs_open("wifi", NVS_READWRITE, &handle) != ESP_OK) {
+        return false;
+    }
+    bool ok = nvs_set_str(handle, "ssid", ssid) == ESP_OK &&
+              nvs_set_str(handle, "password", password) == ESP_OK &&
+              nvs_set_str(handle, "ip", ip) == ESP_OK &&
+              nvs_set_str(handle, "mask", mask) == ESP_OK &&
+              nvs_commit(handle) == ESP_OK;
+    nvs_close(handle);
+    return ok;
+}
+
+/* Name and address of the network the board creates, for GET_WIFI (2026-11-13).
+ * The password is deliberately not read back. */
+bool hal_wifi_read(char *ssid, size_t ssid_cap, char *ip, size_t ip_cap) {
+    nvs_handle_t handle;
+    if (nvs_open("wifi", NVS_READONLY, &handle) != ESP_OK) return false;
+    size_t ssid_len = ssid_cap;
+    size_t ip_len = ip_cap;
+    bool ok = nvs_get_str(handle, "ssid", ssid, &ssid_len) == ESP_OK && ssid[0] != '\0';
+    if (nvs_get_str(handle, "ip", ip, &ip_len) != ESP_OK) {
+        strncpy(ip, "192.168.4.1", ip_cap - 1);
+        ip[ip_cap - 1] = '\0';
+    }
+    nvs_close(handle);
+    return ok;
+}
+
+/* ---- Smart plugs over Wi-Fi (2026-11-13) ----------------------------------
+ * The engine calls hal_plug_set() and returns at once. The request goes into a
+ * small queue; a task on the communication core sends it over HTTP to the plug
+ * (Shelly Plug S Gen1: GET /relay/0?turn=on|off). Nothing here touches the
+ * scheduler, and a full queue or an unreachable plug only loses that command. */
+#include "esp_wifi.h"
+#include "esp_netif.h"
+#include "esp_event.h"
+#include "esp_http_client.h"
+#include "freertos/queue.h"
+
+#define TF_PLUG_QUEUE_LEN 8
+#define TF_PLUG_TIMEOUT_MS 2000
+
+typedef struct {
+    char address[40];
+    bool on;
+} plug_request_t;
+
+static QueueHandle_t s_plug_queue;
+static bool s_wifi_started;
+
+/* A plug address is an IP or a local host name: anything else (a slash, a
+ * space) could change the path of the request, so it is refused here. */
+static bool plug_address_ok(const char *address) {
+    if (address[0] == '\0') return false;
+    for (const char *p = address; *p != '\0'; p++) {
+        bool ok = (*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'z') ||
+                  (*p >= 'A' && *p <= 'Z') || *p == '.' || *p == '-';
+        if (!ok) return false;
+    }
+    return true;
+}
+
+static bool wifi_start_from_nvs(void) {
+    char ssid[40] = "";
+    char password[72] = "";
+    nvs_handle_t handle;
+    /* At boot nothing else has initialised NVS, the network stack or the default
+     * event loop yet (only hal_wifi_store() did, and only after a SET_WIFI).
+     * Without these calls nvs_open() fails and the Wi-Fi never starts (2026-11-13). */
+    esp_err_t init_err = nvs_flash_init();
+    if (init_err == ESP_ERR_NVS_NO_FREE_PAGES || init_err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        if (nvs_flash_erase() == ESP_OK) init_err = nvs_flash_init();
+    }
+    if (init_err != ESP_OK && init_err != ESP_ERR_INVALID_STATE) return false;
+    if (esp_netif_init() != ESP_OK) return false;
+    esp_err_t loop_err = esp_event_loop_create_default(); /* ESP_ERR_INVALID_STATE: already created, fine */
+    if (loop_err != ESP_OK && loop_err != ESP_ERR_INVALID_STATE) return false;
+    if (nvs_open("wifi", NVS_READONLY, &handle) != ESP_OK) return false;
+    size_t ssid_len = sizeof(ssid);
+    size_t pass_len = sizeof(password);
+    bool have = nvs_get_str(handle, "ssid", ssid, &ssid_len) == ESP_OK &&
+                nvs_get_str(handle, "password", password, &pass_len) == ESP_OK;
+    nvs_close(handle);
+    if (!have || ssid[0] == '\0') return false;
+
+    /* The board's own address and mask on that network (2026-11-13). They were
+     * checked by SET_WIFI; the defaults apply when they were never stored. */
+    char ip[16] = "192.168.4.1";
+    char mask[16] = "255.255.255.0";
+    size_t ip_len = sizeof(ip);
+    size_t mask_len = sizeof(mask);
+    if (nvs_open("wifi", NVS_READONLY, &handle) == ESP_OK) {
+        nvs_get_str(handle, "ip", ip, &ip_len);
+        nvs_get_str(handle, "mask", mask, &mask_len);
+        nvs_close(handle);
+    }
+
+    /* The board creates its own network (access point), so it works away from
+     * home: the plugs join this network, not the owner's home Wi-Fi (2026-11-13).
+     * The SET_WIFI name and password become this network's name and password. */
+    esp_netif_t *netif = esp_netif_create_default_wifi_ap();
+    if (netif == NULL) return false;
+    esp_netif_ip_info_t info = {0};
+    if (esp_netif_str_to_ip4(ip, &info.ip) != ESP_OK || esp_netif_str_to_ip4(mask, &info.netmask) != ESP_OK) return false;
+    info.gw = info.ip;
+    esp_netif_dhcps_stop(netif);
+    if (esp_netif_set_ip_info(netif, &info) != ESP_OK) return false;
+    esp_netif_dhcps_start(netif);
+    wifi_init_config_t init_cfg = WIFI_INIT_CONFIG_DEFAULT();
+    if (esp_wifi_init(&init_cfg) != ESP_OK) return false;
+    wifi_config_t cfg = {0};
+    strncpy((char *)cfg.ap.ssid, ssid, sizeof(cfg.ap.ssid) - 1);
+    cfg.ap.ssid_len = strlen(ssid);
+    strncpy((char *)cfg.ap.password, password, sizeof(cfg.ap.password) - 1);
+    cfg.ap.max_connection = 4;
+    cfg.ap.authmode = (password[0] == '\0') ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+    if (esp_wifi_set_mode(WIFI_MODE_AP) != ESP_OK) return false;
+    if (esp_wifi_set_config(WIFI_IF_AP, &cfg) != ESP_OK) return false;
+    return esp_wifi_start() == ESP_OK;
+}
+
+/* Plug commands acknowledged / failed since boot (2026-11-13). Written only by
+ * the plug task, read by GET_WIFI through hal_wifi_status(). */
+static volatile uint32_t s_plug_acks;
+static volatile uint32_t s_plug_failures;
+
+/* Recent failures for GET_LOG (2026-11-13): a small ring, written by the plug task,
+ * emptied by GET_LOG, both under one short critical section. */
+#define TF_PLUG_FAIL_RING 8
+static hal_plug_failure_t s_fail_ring[TF_PLUG_FAIL_RING];
+static uint8_t s_fail_head;
+static uint8_t s_fail_count;
+static portMUX_TYPE s_fail_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static void record_plug_failure(const char *address) {
+    portENTER_CRITICAL(&s_fail_mux);
+    hal_plug_failure_t *slot = &s_fail_ring[s_fail_head];
+    slot->tick = hal_now_ticks();
+    strncpy(slot->address, address, sizeof(slot->address) - 1);
+    slot->address[sizeof(slot->address) - 1] = '\0';
+    s_fail_head = (uint8_t)((s_fail_head + 1) % TF_PLUG_FAIL_RING);
+    if (s_fail_count < TF_PLUG_FAIL_RING) s_fail_count++;
+    portEXIT_CRITICAL(&s_fail_mux);
+}
+
+size_t hal_plug_failures_take(hal_plug_failure_t *out, size_t max) {
+    size_t n = 0;
+    portENTER_CRITICAL(&s_fail_mux);
+    uint8_t start = (uint8_t)((s_fail_head + TF_PLUG_FAIL_RING - s_fail_count) % TF_PLUG_FAIL_RING);
+    while (n < s_fail_count && n < max) {
+        out[n] = s_fail_ring[(start + n) % TF_PLUG_FAIL_RING];
+        n++;
+    }
+    s_fail_count = 0;
+    portEXIT_CRITICAL(&s_fail_mux);
+    return n;
+}
+
+void hal_wifi_status(hal_wifi_status_t *out) {
+    out->active = s_wifi_started;
+    out->clients = 0;
+    wifi_sta_list_t list;
+    if (s_wifi_started && esp_wifi_ap_get_sta_list(&list) == ESP_OK) {
+        out->clients = list.num;
+    }
+    out->plug_acks = s_plug_acks;
+    out->plug_failures = s_plug_failures;
+}
+
+static void plug_send(const plug_request_t *req) {
+    if (!plug_address_ok(req->address)) {
+        ESP_LOGW(TAG, "smart plug address refused: %s", req->address);
+        s_plug_failures++;
+        record_plug_failure(req->address);
+        return;
+    }
+    char url[96];
+    snprintf(url, sizeof(url), "http://%s/relay/0?turn=%s", req->address, req->on ? "on" : "off");
+    esp_http_client_config_t cfg = { .url = url, .timeout_ms = TF_PLUG_TIMEOUT_MS };
+    esp_http_client_handle_t client = esp_http_client_init(&cfg);
+    if (client == NULL) {
+        s_plug_failures++;
+        record_plug_failure(req->address);
+        return;
+    }
+    esp_err_t err = esp_http_client_perform(client);
+    int status = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+    if (err == ESP_OK && status == 200) {
+        s_plug_acks++;
+        ESP_LOGI(TAG, "smart plug %s acknowledged", req->address);
+    } else {
+        s_plug_failures++;
+        record_plug_failure(req->address);
+        ESP_LOGW(TAG, "smart plug %s did not acknowledge (%s, HTTP %d)", req->address, esp_err_to_name(err), status);
+    }
+}
+
+static void plug_task(void *arg) {
+    (void)arg;
+    plug_request_t req;
+    for (;;) {
+        if (xQueueReceive(s_plug_queue, &req, portMAX_DELAY) == pdTRUE) {
+            plug_send(&req);
+        }
+    }
+}
+
+bool hal_plug_http(const char *address, const char *path) {
+    if (!plug_address_ok(address)) return false;
+    char url[160];
+    snprintf(url, sizeof(url), "http://%s%s", address, path);
+    esp_http_client_config_t cfg = { .url = url, .timeout_ms = TF_PLUG_TIMEOUT_MS };
+    esp_http_client_handle_t client = esp_http_client_init(&cfg);
+    if (client == NULL) return false;
+    esp_err_t err = esp_http_client_perform(client);
+    int status = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+    return err == ESP_OK && status == 200;
+}
+
+void hal_plug_init(void) {
+    s_plug_queue = xQueueCreate(TF_PLUG_QUEUE_LEN, sizeof(plug_request_t));
+    if (s_plug_queue == NULL) return;
+    s_wifi_started = wifi_start_from_nvs();
+    if (!s_wifi_started) {
+        ESP_LOGW(TAG, "no Wi-Fi stored (SET_WIFI): smart plugs will not be commanded");
+    }
+    xTaskCreatePinnedToCore(plug_task, "tf_plug", 6144, NULL, 3, NULL, 0);
+}
+
 void hal_plug_set(const char *address, bool on) {
-    ESP_LOGW(TAG, "smart plug %s -> %s dropped: Wi-Fi plugs not implemented yet", address, on ? "on" : "off");
+    if (s_plug_queue == NULL) return;
+    plug_request_t req;
+    strncpy(req.address, address, sizeof(req.address) - 1);
+    req.address[sizeof(req.address) - 1] = '\0';
+    req.on = on;
+    /* Never waits: a full queue drops the command rather than stall the engine. */
+    if (xQueueSend(s_plug_queue, &req, 0) != pdTRUE) {
+        ESP_LOGW(TAG, "smart plug queue full: command to %s dropped", address);
+    }
 }

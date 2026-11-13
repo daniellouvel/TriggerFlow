@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TriggerFlow</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2330; --muted: #5d6676;
+    --line: #d9dde5; --ok: #1f7a3a; --warn: #a15c00; --bad: #b3261e; --accent: #2d5bd1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14171d; --card: #1e232c; --text: #e8ecf2; --muted: #9aa4b2;
+      --line: #323a47; --ok: #5fcf85; --warn: #f0b04a; --bad: #ff8a80; --accent: #7ea6ff;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14171d; --card: #1e232c; --text: #e8ecf2; --muted: #9aa4b2;
+    --line: #323a47; --ok: #5fcf85; --warn: #f0b04a; --bad: #ff8a80; --accent: #7ea6ff;
+  }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 16px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0 12px; }
+  h1 { font-size: 20px; margin: 0; }
+  .top .state { font-size: 16px; text-align: right; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .state { font-size: 20px; font-weight: 600; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .bad { color: var(--bad); }
+  .ok { color: var(--ok); }
+  .warn { color: var(--warn); }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  button {
+    font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); cursor: pointer; min-height: 36px;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .note { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+  button.armed { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .log { font-size: 13px; max-height: 200px; overflow-y: auto; }
+  .log > div { padding: 2px 0; border-bottom: 1px solid var(--line); }
+  .delay { border-top: 1px solid var(--line); padding: 8px 0; }
+  .delay:first-of-type { border-top: 0; }
+  .delay-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  input[type="number"] {
+    font: inherit; padding: 8px; border-radius: 8px; border: 2px solid var(--line); color: var(--text);
+    background: var(--bg); color: var(--text); width: 100%; box-sizing: border-box;
+  }
+  .small { min-width: 96px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>TriggerFlow</h1>
+    <div class="state" id="state" aria-live="polite">Connexion…</div>
+  </div>
+
+  <section class="card">
+    <div class="muted" id="detail"></div>
+    <div class="buttons">
+      <button class="primary" id="btn-start">Démarrer</button>
+      <button id="btn-stop">Arrêter</button>
+      <button id="btn-pause">Pause</button>
+      <button id="btn-resume">Reprendre</button>
+    </div>
+    <div class="buttons">
+      <button id="btn-reload">Actualiser la liste</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Délais et impulsions</h2>
+    <div id="delays"></div>
+    <p class="note hidden" id="delays-empty">Aucun programme chargé.</p>
+  </section>
+
+  <section class="card">
+    <h2>Derniers événements</h2>
+    <div class="log" id="log" aria-live="polite"></div>
+  </section>
+
+  <p class="note foot">Décalage ajouté à la durée (délai ou impulsion de vanne ou de flash), en microsecondes. Il est perdu au prochain envoi du programme depuis l'éditeur.</p>
+</main>
+
+<script>
+  const STATE_LABELS = { IDLE: "Arrêté", RUNNING: "En cours", PAUSED: "En pause", ERROR: "Arrêté (erreur)" };
+  const FAULT_LABELS = { branches: "Trop de branches en parallèle : séquence arrêtée." };
+  const TRIM_MAX = 1000000;
+  /* Mêmes teintes que pc-editor/src/model/blockColors.ts. */
+  const BLOCK_COLOR_HEX = {
+    red: "#e5484d", orange: "#f76b15", yellow: "#f5c400", green: "#30a46c",
+    teal: "#12a594", blue: "#3e63dd", purple: "#8e4ec6", pink: "#d6409f",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  let programLoaded = false;
+  let programNodes = [];
+  /* index de bloc -> { input, msg } : sert à afficher le décalage actuel. */
+  const rowsByNode = new Map();
+
+  async function api(obj) {
+    const r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj) });
+    const data = await r.json();
+    if (!r.ok || data.ok === false) throw new Error(data.error || "erreur " + r.status);
+    return data;
+  }
+
+  function setButtons(state) {
+    const canStart = programLoaded && (state === "IDLE" || state === "ERROR");
+    $("btn-start").disabled = !canStart;
+    if (!canStart && typeof disarmStart === "function") disarmStart();
+    $("btn-stop").disabled = !(state === "RUNNING" || state === "PAUSED");
+    $("btn-pause").disabled = state !== "RUNNING";
+    $("btn-resume").disabled = state !== "PAUSED";
+  }
+
+  async function refreshStatus() {
+    try {
+      const s = await api({ cmd: "GET_STATUS" });
+      const state = s.state;
+      $("state").textContent = STATE_LABELS[state] || state;
+      $("state").className = "state " + (state === "ERROR" ? "bad" : state === "RUNNING" ? "ok" : "");
+      const notes = [];
+      if (s.fault) notes.push(FAULT_LABELS[s.fault] || ("Faute : " + s.fault));
+      if (!s.program_loaded) notes.push("Aucun programme chargé : envoyez-le depuis l'éditeur.");
+      $("detail").textContent = notes.join(" ");
+      $("detail").className = "muted " + (s.fault ? "bad" : "");
+      const wasLoaded = programLoaded;
+      programLoaded = !!s.program_loaded;
+      setButtons(state);
+      if (programLoaded && !wasLoaded) loadProgram();
+    } catch (e) {
+      $("state").textContent = "Hors ligne";
+      $("state").className = "state bad";
+      $("detail").textContent = "Impossible de joindre la carte. Vérifiez le Wi-Fi « TriggerFlow ».";
+      $("detail").className = "muted bad";
+      setButtons(null);
+    }
+  }
+
+  async function loadProgram() {
+    const box = $("delays");
+    box.textContent = "";
+    rowsByNode.clear();
+    try {
+      const data = await api({ cmd: "DOWNLOAD_PROGRAM" });
+      const nodes = (data.program && data.program.nodes) || [];
+      programNodes = nodes;
+      let count = 0;
+      /* Ordre de l'écran de l'éditeur : de haut en bas, puis de gauche à droite.
+       * L'index d'origine (position dans le tableau des blocs) reste celui que
+       * SET_TRIM attend. */
+      const ordered = nodes.map((node, index) => ({ node, index }));
+      ordered.sort((a, b) => {
+        const pa = a.node.position || {}, pb = b.node.position || {};
+        return ((pa.y ?? 1e9) - (pb.y ?? 1e9)) || ((pa.x ?? 1e9) - (pb.x ?? 1e9));
+      });
+      ordered.forEach(({ node, index }) => {
+        /* Réglables : les délais, et les sorties en impulsion (vanne ou flash en
+         * mode « pulse », comme le firmware le vérifie dans SET_TRIM). */
+        const p = node.params || {};
+        const isDelay = node.type === "DELAY" || node.type === "DELAY_CALC";
+        const isPulse = (node.type === "VALVE" || node.type === "DIGITAL_OUTPUT") && p.state === "pulse" ||
+                        (node.type === "FLASH_TRIGGER" || node.type === "CAMERA_TRIGGER") && (p.state === undefined || p.state === "pulse");
+        if (!isDelay && !isPulse) return;
+        count++;
+        const row = document.createElement("div");
+        row.className = "delay";
+        /* Couleur du bloc dans l'éditeur (ui.color, clé stable). Seules les clés
+         * connues ont un effet ; une autre valeur ne change rien. */
+        const colorKey = node.ui && node.ui.color;
+        const colorHex = Object.prototype.hasOwnProperty.call(BLOCK_COLOR_HEX, colorKey) ? BLOCK_COLOR_HEX[colorKey] : null;
+        if (colorHex) {
+          row.style.borderLeft = "6px solid " + colorHex;
+          row.style.paddingLeft = "10px";
+        }
+        /* Le nom est celui du canevas de l'éditeur (ui.label). Sans nom, on
+         * affiche le type et son rang. */
+        const TYPE_NAMES = { VALVE: "EV", DIGITAL_OUTPUT: "sortie", FLASH_TRIGGER: "flash", CAMERA_TRIGGER: "caméra" };
+        const fallback = isDelay ? "Délai" : "Impulsion " + (TYPE_NAMES[node.type] || "");
+        const name = (node.ui && node.ui.label && String(node.ui.label).trim()) || fallback.trim();
+        const title = document.createElement("div");
+        title.textContent = name + " — " + (isDelay ? "durée " : "impulsion ") +
+          (p.duration !== undefined ? p.duration : "?") + " " + (p.unit || "");
+        const sub = document.createElement("div");
+        sub.className = "muted";
+        sub.textContent = "Bloc n° " + index;
+        const line = document.createElement("div");
+        line.className = "delay-row";
+        const input = document.createElement("input");
+        input.type = "number";
+        input.step = "1";
+        input.min = String(-TRIM_MAX);
+        input.max = String(TRIM_MAX);
+        input.value = "0";
+        input.setAttribute("aria-label", "Décalage en microsecondes");
+        const apply = document.createElement("button");
+        apply.textContent = "Appliquer";
+        apply.className = "small";
+        if (colorHex) {
+          input.style.borderColor = colorHex;
+          input.style.background = colorHex + "26"; /* teinte légère, texte lisible */
+          apply.style.borderColor = colorHex;
+        }
+        const msg = document.createElement("div");
+        msg.className = "muted";
+        apply.onclick = async () => {
+          const v = Math.round(Number(input.value));
+          if (!Number.isFinite(v) || Math.abs(v) > TRIM_MAX) {
+            msg.textContent = "Valeur hors limite (±" + TRIM_MAX + " µs).";
+            msg.className = "muted bad";
+            return;
+          }
+          try {
+            const r = await api({ cmd: "SET_TRIM", node: index, trim_us: v });
+            msg.textContent = "Décalage appliqué : " + r.trim_us + " µs.";
+            msg.className = "muted ok";
+          } catch (e) {
+            msg.textContent = e.message;
+            msg.className = "muted bad";
+          }
+        };
+        line.append(input, apply);
+        row.append(title, sub, line, msg);
+        box.append(row);
+        rowsByNode.set(index, { input, msg });
+      });
+      $("delays-empty").classList.toggle("hidden", count > 0);
+      refreshTrims();
+      if (count === 0) {
+        $("delays-empty").textContent = "Ce programme ne contient aucun délai.";
+      }
+    } catch (e) {
+      $("delays-empty").textContent = e.message;
+      $("delays-empty").classList.remove("hidden");
+    }
+  }
+
+  /* Décalage réglé sur la carte : affiché dans la case et sous chaque bloc. */
+  async function refreshTrims() {
+    try {
+      const d = await api({ cmd: "GET_TRIMS" });
+      (d.trims || []).forEach((t) => {
+        const row = rowsByNode.get(t.node);
+        if (!row) return;
+        row.input.value = String(t.trim_us);
+        row.msg.textContent = "Décalage actuel : " + t.trim_us + " µs.";
+        row.msg.className = "muted";
+      });
+    } catch (e) {
+      /* Sans programme ou hors ligne : rien à afficher, la liste reste vide. */
+    }
+  }
+
+  /* Journal en direct : PEEK_LOG ne vide pas le journal de l'éditeur. */
+  function describeEvent(e) {
+    const node = (i) => {
+      const n = programNodes[i];
+      if (!n) return "Bloc n° " + i;
+      const label = n.ui && n.ui.label && String(n.ui.label).trim();
+      return (label || n.type) + " (bloc n° " + i + ")";
+    };
+    switch (e.kind) {
+      case "node_exec": return "Bloc exécuté : " + node(e.node_index);
+      case "start": return "Séquence démarrée";
+      case "output": return "Sortie " + e.channel + " : " + (e.value ? "on" : "off");
+      case "pulse": return "Impulsion " + e.channel + " : " + e.value + " µs";
+      case "input": return "Entrée " + e.channel;
+      case "plug": return "Prise : " + (e.value ? "allumer" : "éteindre") + " (bloc n° " + e.node_index + ")";
+      case "plug_fail": return "Prise injoignable : " + e.address;
+      default: return e.kind;
+    }
+  }
+
+  async function refreshLog() {
+    const box = $("log");
+    try {
+      const d = await api({ cmd: "PEEK_LOG" });
+      const events = (d.events || []).slice().reverse();
+      box.textContent = "";
+      if (events.length === 0) {
+        box.textContent = "Aucun événement pour l'instant.";
+        return;
+      }
+      events.forEach((e) => {
+        const line = document.createElement("div");
+        const t = document.createElement("span");
+        t.className = "muted";
+        t.textContent = (typeof e.tick === "number" ? (e.tick / 1e6).toFixed(3) + " s  " : "");
+        line.append(t, document.createTextNode(describeEvent(e)));
+        box.append(line);
+      });
+    } catch (e) {
+      box.textContent = "Journal indisponible.";
+    }
+  }
+
+  async function send(cmd) {
+    try {
+      await api({ cmd });
+    } catch (e) {
+      $("detail").textContent = e.message;
+      $("detail").className = "muted bad";
+    }
+    refreshStatus();
+  }
+
+  /* Démarrer en deux temps : un appui arme le bouton pendant 3 s, un second
+   * appui lance la séquence. Pas de boîte de dialogue. */
+  let startArmed = null;
+  function disarmStart() {
+    if (startArmed) clearTimeout(startArmed);
+    startArmed = null;
+    $("btn-start").textContent = "Démarrer";
+    $("btn-start").classList.remove("armed");
+  }
+  $("btn-start").onclick = () => {
+    if (startArmed) {
+      disarmStart();
+      send("START");
+      return;
+    }
+    $("btn-start").textContent = "Confirmer ?";
+    $("btn-start").classList.add("armed");
+    startArmed = setTimeout(disarmStart, 3000);
+  };
+  $("btn-stop").onclick = () => send("STOP");
+  $("btn-pause").onclick = () => send("PAUSE");
+  $("btn-resume").onclick = () => send("RESUME");
+  $("btn-reload").onclick = () => loadProgram();
+
+  refreshStatus();
+  setInterval(refreshStatus, 1000);
+  refreshLog();
+  setInterval(refreshLog, 2000);
+</script>
+</body>
+</html>

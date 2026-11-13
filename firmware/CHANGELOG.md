@@ -4,18 +4,45 @@ Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
 Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
-## 0.3.0 — 2026-11-13
+Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
+
+## 0.3.0 — 2026-11-14
+
+Version actuelle du firmware. Regroupe tout ce qui a été fait depuis la 0.3.0 d'origine (les sections 0.3.1 à 0.3.16 ont été fusionnées ici ; le détail par version reste dans `git log`).
 
 ### Ajouté
-- Bloc `SMART_PLUG` (« Prise connectée ») : commande une prise Wi-Fi (adresse IP et action on/off). La commande est confiée à la couche HAL sans attente : la séquence ne s'arrête jamais pour la prise, et son temps ne s'ajoute pas au programme. Événement de journal `plug`.
-- Erreur de compilation `BAD_PLUG` : adresse absente ou trop longue, ou action autre que on/off.
+- Bloc `SMART_PLUG` (« Prise connectée ») : commande une prise Wi-Fi (adresse IP et action on/off). La commande est confiée à la couche HAL sans attente : la séquence ne s'arrête jamais pour la prise, et son temps ne s'ajoute pas au programme. Événement de journal `plug`. Erreur de compilation `BAD_PLUG` si l'adresse est absente ou trop longue, ou si l'action n'est ni on ni off.
+- Commande `SET_WIFI` (USB) : nom du réseau (1 à 32 caractères) et mot de passe (8 à 63), avec `ip` et `mask` (défaut 192.168.4.1 / 255.255.255.0). Enregistrés dans la mémoire non volatile (partition `nvs`, espace `wifi`). Jamais renvoyés, jamais dans un programme.
+- La carte crée son propre réseau Wi-Fi (point d'accès « TriggerFlow ») : les prises s'y connectent, la séquence fonctionne hors domicile.
+- Envoi des commandes aux prises : une tâche sur le cœur des communications envoie `GET http://<adresse>/relay/0?turn=on|off` (délai 2 s). La file est bornée : une commande en trop est perdue, jamais le moteur. Adresse refusée si elle contient autre chose qu'une IP ou un nom.
+- Commande `PLUG_CONFIG` : réglages d'une prise (pilote `shelly_gen1`) : voyant Wi-Fi, voyant d'alimentation, état au démarrage. Le chemin HTTP est construit par la carte à partir de valeurs vérifiées.
+- Table des prises dans le programme (`plugs`, jusqu'à 4), état au STOP et RESET par prise, commande `PING_PLUG` (lecture seule).
+- `GET_WIFI` : nom et adresse du réseau, état en direct (actif, appareils connectés, accusés et échecs des prises). Le mot de passe n'est jamais renvoyé.
+- Journal : événements des prises (`node_index`, valeur 1 allumer / 0 éteindre), et échecs de commande (`plug_fail`) gardés dans un tampon de 8 entrées.
+- Commande `PEEK_LOG` (lecture seule) : les 20 derniers événements, sans vider le journal (l'éditeur continue de lire `GET_LOG`). La page web affiche ce journal en direct.
+- Commande `GET_TRIMS` (lecture seule) : décalage actuel de chaque délai et impulsion. La page l'affiche au chargement.
+- Page web de pilotage servie par la carte (`http://192.168.4.1/`) : statut, démarrer, arrêter, pause, reprendre, et décalage des délais et des impulsions de vanne ou de flash (`SET_TRIM`). Liste dans l'ordre de l'écran de l'éditeur, avec le nom et la couleur de chaque bloc. Passe par `POST /api`, qui n'accepte qu'une liste fermée de commandes (`tf_http_command_allowed`, `firmware/protocol/src/tf_http_guard.c`) : upload, mise à jour, Wi-Fi et sorties sont refusés. GET_LOG est exclue (elle vide le journal de l'éditeur).
 
-### Non encore fait
-- La carte n'envoie pas encore la commande : `hal_plug_set` est une coquille qui journalise « Wi-Fi not implemented yet ». Le Wi-Fi, le client HTTP et l'enregistrement des identifiants restent à faire.
+### Corrigé
+- Une séquence terminée seule restait « en cours » tant que personne n'avait demandé `GET_STATUS` : l'envoi, la sortie manuelle et la mise à jour étaient refusés à tort. Chaque vérification recalcule maintenant l'état.
+- Au démarrage, la mémoire (NVS), la pile réseau et la boucle d'événements sont initialisées avant la lecture des identifiants Wi-Fi. Sans cela le Wi-Fi ne démarrait jamais.
+- Un programme refusé à la compilation renvoyait une réponse JSON invalide (guillemets non échappés) : l'éditeur affichait « Échec de la communication ».
+- Une pause pouvait bloquer la carte : pendant une pause, le moteur ne consomme pas les échéances, l'alarme restait « à traiter » et la tâche du moteur tournait sans fin (watchdog, plus de réponse USB ni Wi-Fi). Pas d'alarme armée pendant une pause ; la reprise la réarme.
+- Build V3 : `sdkconfig.board_v3` doit être combiné avec `sdkconfig.defaults` (`-DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.board_v3"`). Avec la seule configuration DevKit, la carte démarre un programme de démonstration à chaque mise sous tension.
 
-### Vérification
-- Suite hôte : 586 vérifications, 0 échec (nouveau test `test_smart_plug` : la fin de la séquence reste à 1,0 s, les deux commandes sont à leur instant).
-- Compilation ESP32-S3 (V3) : réussie.
+### Modifié
+- Arrêter sur la page ne demande plus de confirmation. Démarrer se fait en deux appuis : le bouton devient « Confirmer ? » pendant 3 s.
+- Page : nom du bloc tel qu'il est dans l'éditeur (`ui.label`), sans nom « Délai n° » ou « Impulsion EV/flash » ; couleur du bloc en barre et en bordure ; texte d'information en pied de page ; statut à droite du titre ; boutons et lignes plus compacts.
+
+### Vérifié
+- Suite hôte `firmware/tests/run.sh` : 657 vérifications, 0 échec (dont le filtre de la page).
+- Sur carte (V3) : Wi-Fi et page depuis un téléphone, démarrage depuis la page, pause et reprise, fin de programme, décalage réglé puis remis à 0, bouton « Appliquer » du téléphone. Relevé de temps : un décalage de +500 µs donne +465 à +498 µs sur les horodatages.
+- Prises : la prise 192.168.4.50 a répondu après avoir été alimentée (non acquittée auparavant).
+
+### Non vérifié
+- Effet réel d'un décalage sur une impulsion de vanne ou de flash (seul un délai a été mesuré).
+- Démarrage et arrêt depuis la page pendant une séquence avec prises.
+- Mise en page finale : la version avec le texte en pied de page et le statut à droite n'est pas encore flashée au moment de cette version.
 
 ## 0.2.9 — 2026-11-12
 
