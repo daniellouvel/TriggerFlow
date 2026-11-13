@@ -13,6 +13,7 @@ export type AppMenuActions = {
   openExample: (file: string) => void;
   openCarnet: () => void;
   openDisplay: () => void;
+  openWifi: () => void;
   save: () => void;
   undo: () => void;
   redo: () => void;
@@ -69,6 +70,7 @@ function buildAppMenus(a: AppMenuActions): MenuGroup[] {
           ? { label: t("action.disconnect"), icon: <IconPlug />, onSelect: a.disconnect }
           : { label: t("action.connect"), icon: <IconPlug />, onSelect: a.connect },
         { label: t("firmware.button"), icon: <IconChip />, onSelect: a.requestFirmwareUpdate, disabled: a.firmwareBusy, separatorBefore: true },
+        { label: t("menu.wifi"), onSelect: a.openWifi },
         /* Bibliothèques de matériel (flashs, électrovannes). */
         { label: t("action.flashes"), icon: <IconFlash />, onSelect: a.openFlashes, separatorBefore: true },
         { label: t("action.valves"), icon: <IconChip />, onSelect: a.openValves },

@@ -135,6 +135,12 @@ export function flashTestFrame(o: {
  * acceptée même pendant une séquence. `node` = position du bloc dans le
  * programme envoyé (même index que node_index de GET_LOG). Perdue au
  * prochain envoi du programme. */
+/** Identifiants Wi-Fi de la carte, pour les prises connectées (2026-11-13). Le mot de passe
+ * n'est jamais renvoyé par la carte. */
+export function setWifiFrame(ssid: string, password: string): Uint8Array {
+  return jsonFrame({ cmd: "SET_WIFI", ssid, password });
+}
+
 export function setTrimFrame(node: number, trimUs: number): Uint8Array {
   return jsonFrame({ cmd: "SET_TRIM", node, trim_us: trimUs });
 }

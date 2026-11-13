@@ -1,5 +1,6 @@
 import { CATEGORY_ORDER, CATEGORY_COLOR_VAR, CATEGORY_LABEL_KEY, blocksByCategory, BLOCKS } from "../model/blocks";
 import { configurableFields, type BlockDefaults } from "../model/blockDefaults";
+import { useState } from "react";
 import { t } from "../i18n";
 
 /* Chaque réglage a sa propre fenêtre (2026-11-12) : elles partagent cette
@@ -114,6 +115,48 @@ export function DisplayPanel({ showMiniMap, onMiniMapChange, onClose }: DisplayP
         <input type="checkbox" checked={showMiniMap} onChange={(e) => onMiniMapChange(e.target.checked)} />
         {t("display.minimap")}
       </label>
+    </Modal>
+  );
+}
+
+interface WifiProps {
+  connected: boolean;
+  onSave: (ssid: string, password: string) => Promise<string | null>;
+  onClose: () => void;
+}
+
+/** Fenêtre « Wi-Fi de la carte » (2026-11-13) : identifiants pour les prises connectées. */
+export function WifiPanel({ connected, onSave, onClose }: WifiProps) {
+  const [ssid, setSsid] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  return (
+    <Modal title={t("wifi.title")} onClose={onClose}>
+      <p className="empty-hint">{t("wifi.hint")}</p>
+      <div className="flash-form">
+        <label>
+          {t("wifi.ssid")}
+          <input className="select-input" value={ssid} onChange={(e) => setSsid(e.target.value)} />
+        </label>
+        <label>
+          {t("wifi.password")}
+          <input className="select-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+      </div>
+      {!connected && <p className="empty-hint">{t("wifi.not_connected")}</p>}
+      {message && <p className="empty-hint">{message}</p>}
+      <div className="modal-actions">
+        <button
+          className="tool-btn"
+          disabled={!connected || ssid === ""}
+          onClick={async () => {
+            const error = await onSave(ssid, password);
+            setMessage(error ?? t("wifi.saved"));
+          }}
+        >
+          {t("wifi.save")}
+        </button>
+      </div>
     </Modal>
   );
 }

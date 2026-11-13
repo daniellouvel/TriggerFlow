@@ -33,7 +33,7 @@ import { assignValve, isValveTable, syncValveTable, type ValveTable } from "./mo
 import { LogPanel, type LogEvent } from "./components/LogPanel";
 import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsPanel";
 import { CarnetPanel } from "./components/CarnetPanel";
-import { DisplayPanel } from "./components/SettingsPanel";
+import { DisplayPanel, WifiPanel } from "./components/SettingsPanel";
 import { CARNET_MAX, carnetMarkdown, loadCarnet, saveCarnet, sessionFromEvents, type SessionRecord } from "./model/carnet";
 import { FlashPanel } from "./components/FlashPanel";
 import { ShootingPanel } from "./components/ShootingPanel";
@@ -79,6 +79,7 @@ import {
   getStatusFrame,
   getLogFrame,
   setTrimFrame,
+  setWifiFrame,
   EXPECTED_PROTOCOL_VERSION,
 } from "./protocol/commands";
 import {
@@ -241,6 +242,15 @@ function Editor() {
   /* Mini-carte affichée ou non (Configuration → Affichage). */
   const [showMiniMap, setShowMiniMap] = useState<boolean>(() => loadJSON<boolean>("showMiniMap") !== false);
   const [displayOpen, setDisplayOpen] = useState(false);
+  const [wifiOpen, setWifiOpen] = useState(false);
+  /* Identifiants Wi-Fi envoyés à la carte (2026-11-13). Le mot de passe n'est jamais journalisé. */
+  const saveWifi = useCallback(async (ssid: string, password: string): Promise<string | null> => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return t("wifi.not_connected");
+    const reply = await transport.sendFrame(setWifiFrame(ssid, password));
+    if (reply.ok) return null;
+    return refusal(reply.error);
+  }, []);
   const toggleMiniMap = useCallback((on: boolean) => {
     setShowMiniMap(on);
     saveJSON("showMiniMap", on);
@@ -1405,6 +1415,7 @@ function Editor() {
     openExample: (file: string) => void openExample(file),
     openCarnet: () => setCarnetOpen(true),
     openDisplay: () => setDisplayOpen(true),
+    openWifi: () => setWifiOpen(true),
     openProgram: () => void openProgram(),
     save: () => void handleExport(),
     undo,
@@ -1794,6 +1805,9 @@ function Editor() {
         />
       )}
 
+      {wifiOpen && (
+        <WifiPanel connected={deviceState === "connected"} onSave={saveWifi} onClose={() => setWifiOpen(false)} />
+      )}
       {displayOpen && (
         <DisplayPanel showMiniMap={showMiniMap} onMiniMapChange={toggleMiniMap} onClose={() => setDisplayOpen(false)} />
       )}
