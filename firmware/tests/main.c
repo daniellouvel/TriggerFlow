@@ -22,6 +22,8 @@ void test_response_time_compensation(TestResult *r);
 void test_response_time_fanout(TestResult *r);
 void test_response_time_mixed_fanout(TestResult *r);
 void test_pulse_response_time_command(TestResult *r);
+void test_smart_plug(TestResult *r);
+void test_smart_plug_rejects_bad_params(TestResult *r);
 void test_wait_fanout(TestResult *r);
 void test_pulse_wait(TestResult *r);
 void test_update(TestResult *r);
@@ -58,6 +60,8 @@ int main(void) {
     test_response_time_fanout(&r);
     test_response_time_mixed_fanout(&r);
     test_pulse_response_time_command(&r);
+    test_smart_plug(&r);
+    test_smart_plug_rejects_bad_params(&r);
     test_wait_fanout(&r);
     test_pulse_wait(&r);
     test_update(&r);

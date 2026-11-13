@@ -857,3 +857,9 @@ void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_inp
 void hal_esp32s3_release_input(uint16_t channel) {
     detach_input_isr(channel_gpio(channel));
 }
+
+/* Wi-Fi smart plugs (2026-11-13): not implemented on the board yet. The request
+ * is dropped and the monitor says so; the sequence itself is not affected. */
+void hal_plug_set(const char *address, bool on) {
+    ESP_LOGW(TAG, "smart plug %s -> %s dropped: Wi-Fi plugs not implemented yet", address, on ? "on" : "off");
+}

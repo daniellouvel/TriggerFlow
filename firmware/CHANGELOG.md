@@ -4,6 +4,19 @@ Version affichée par `GET_INFO` et dans le menu Aide de l'éditeur : `firmware/
 Le .bin généré porte la version dans son nom : `triggerflow_v<maj>_<min>_<patch>_esp32s3_poc.bin`.
 Règle : la version firmware évolue indépendamment de la version éditeur (`pc-editor/package.json`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.3.0 — 2026-11-13
+
+### Ajouté
+- Bloc `SMART_PLUG` (« Prise connectée ») : commande une prise Wi-Fi (adresse IP et action on/off). La commande est confiée à la couche HAL sans attente : la séquence ne s'arrête jamais pour la prise, et son temps ne s'ajoute pas au programme. Événement de journal `plug`.
+- Erreur de compilation `BAD_PLUG` : adresse absente ou trop longue, ou action autre que on/off.
+
+### Non encore fait
+- La carte n'envoie pas encore la commande : `hal_plug_set` est une coquille qui journalise « Wi-Fi not implemented yet ». Le Wi-Fi, le client HTTP et l'enregistrement des identifiants restent à faire.
+
+### Vérification
+- Suite hôte : 586 vérifications, 0 échec (nouveau test `test_smart_plug` : la fin de la séquence reste à 1,0 s, les deux commandes sont à leur instant).
+- Compilation ESP32-S3 (V3) : réussie.
+
 ## 0.2.9 — 2026-11-12
 
 ### Corrigé

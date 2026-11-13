@@ -30,6 +30,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_variable.c \
     test_merge_join.c \
     test_valve_pulse.c \
+    test_smart_plug.c \
     test_wait_fanout.c \
     test_pulse_wait.c \
     test_update.c \

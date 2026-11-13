@@ -39,6 +39,8 @@ const KEY_BY_MESSAGE: Record<string, string> = {
   "too many distinct channels in this program": "fw.too_many_channels",
   "duration must be between 0 and 30 minutes": "fw.bad_duration",
   'this block needs a "channel" param': "fw.missing_channel",
+  'smart plug needs an "address" under 40 characters': "fw.bad_plug",
+  'smart plug needs an "action" of on or off': "fw.bad_plug",
   'CHRONO needs a "channel2" param': "fw.missing_channel",
   "unknown COMPARE operator": "fw.bad_program",
   'LOGIC requires a "formula" param': "fw.bad_formula",

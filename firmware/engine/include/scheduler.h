@@ -65,6 +65,8 @@ typedef struct NodeIR {
     uint16_t channel;                      /* IO / OUTPUT / SPECIALIZED blocks; VARIABLE's capture source */
     uint8_t  out_state;                    /* OUTPUT-category: level to write */
     bool     out_pulse_wait;               /* pulseWait "on": hold the graph for duration_ticks after firing (out_pulse only) */
+    char     plug_address[40];             /* SMART_PLUG (2026-11-13): IP or name of the plug on the local network */
+    bool     plug_on;                      /* SMART_PLUG: requested state */
     uint32_t pre_wait_ticks;               /* 2026-11-12: a valve sharing its DELAY with a slower valve waits this long BEFORE its command (see compiler post-pass) */
     uint32_t latency_ticks;                /* VALVE/FLASH_TRIGGER response time (2026-11-12): the command fires early by this much (the preceding DELAY is shortened at compile time) and the graph then holds this long, so the real event lands on the programmed instant */
     bool     out_pulse;                     /* VALVE/DIGITAL_OUTPUT: state=="pulse" -- fire via hal_pulse_output(duration_ticks) instead of holding out_state as a level */

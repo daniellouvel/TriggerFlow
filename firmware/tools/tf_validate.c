@@ -38,6 +38,7 @@ static const char *status_name(tf_compile_status_t s) {
         case TF_COMPILE_BAD_FORMULA: return "BAD_FORMULA";
         case TF_COMPILE_BAD_DURATION: return "BAD_DURATION";
         case TF_COMPILE_MISSING_CHANNEL: return "MISSING_CHANNEL";
+        case TF_COMPILE_BAD_PLUG: return "BAD_PLUG";
         default: return "?";
     }
 }

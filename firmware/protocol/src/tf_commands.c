@@ -124,6 +124,7 @@ static const char *log_kind_name(tf_log_kind_t k) {
     switch (k) {
         case TF_LOG_START: return "start";
         case TF_LOG_OUTPUT_WRITE: return "output";
+        case TF_LOG_PLUG: return "plug";
         case TF_LOG_PULSE: return "pulse";
         case TF_LOG_INPUT_EVENT: return "input";
         case TF_LOG_NODE_EXEC: return "node_exec";

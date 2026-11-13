@@ -332,6 +332,7 @@ export const BLOCKS: BlockDescriptor[] = [
   ] },
 
   // ---- Sortie ----
+  { typeName: "SMART_PLUG", category: "output", labelKey: "block.SMART_PLUG", ins: 1, outs: 1, joinCapable: true, defaultParams: { address: "192.168.1.50", action: "off" }, fields: [{ key: "address", labelKey: "field.plug_address", kind: "text" }, { key: "action", labelKey: "field.plug_action", kind: "select", options: [{ value: "off", labelKey: "field.plug_action.off" }, { value: "on", labelKey: "field.plug_action.on" }] }] },
   { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Relais", state: "on", safeState: "off", duration: 100, unit: "ms", pulseWait: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
   { typeName: "PULSE_OUTPUT", category: "output", labelKey: "block.PULSE_OUTPUT", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Sortie réserve", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
   { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Servo", state: "on", duty: 50, freq: 1000, safeState: "off" }, fields: [channel(), stateField(), { key: "duty", labelKey: "field.duty", kind: "number" }, { key: "freq", labelKey: "field.freq", kind: "number" }, safeStateField()] },

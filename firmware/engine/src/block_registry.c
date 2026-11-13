@@ -204,6 +204,17 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
  * safe state) rather than exec_pulse_output. out_state selects on/off;
  * duty/freq are only meaningful when on. Also records its own on/off
  * state as a value, same reasoning as exec_digital_output above. */
+/* SMART_PLUG (2026-11-13): a Wi-Fi plug (lights, heaters -- slow loads only).
+ * The command is handed to the HAL and the graph continues at once: nothing
+ * in the engine waits for the network, so the sequence keeps its time even
+ * when the plug does not answer. */
+static exec_result_t exec_smart_plug(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
+    (void)s; (void)ctx;
+    hal_plug_set(node->plug_address, node->plug_on);
+    tf_log_push(TF_LOG_PLUG, hal_now_ticks(), 0, node->plug_on ? 1u : 0u);
+    return EXEC_CONTINUE;
+}
+
 static exec_result_t exec_pwm(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)ctx;
     bool on = node->out_state != 0;
@@ -502,6 +513,7 @@ static const BlockDescriptor REGISTRY[] = {
     { "DELAY_CALC",      exec_delay_calc,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 1,  true,  false, { NULL, NULL, NULL, NULL } },
 
     { "DIGITAL_OUTPUT",  exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
+    { "SMART_PLUG",      exec_smart_plug,     1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  false, false, { NULL, NULL, NULL, NULL } },
     { "VALVE",           exec_digital_output, 1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
     { "PWM",             exec_pwm,            1, 1, { "out", NULL, NULL, NULL },             true,  false, 0,  true,  false, { NULL, NULL, NULL, NULL } },
 

@@ -23,6 +23,16 @@ typedef struct {
 
 void mock_hal_reset(void);
 
+/* Smart plug commands handed to hal_plug_set() (2026-11-13), in order. */
+#define TF_MOCK_MAX_PLUG_CALLS 16
+typedef struct {
+    char address[40];
+    bool on;
+    uint32_t issued_at_tick;
+} MockPlugCall;
+int mock_hal_plug_count(void);
+const MockPlugCall *mock_hal_plug(int index);
+
 /* Advances the simulated tick counter (the mock stand-in for the single
  * GPTimer/esp_timer reference from docs/07-timing-esp32s3.md §7.7). Tests
  * then call scheduler_on_timer_tick(&s, hal_now_ticks()) themselves --

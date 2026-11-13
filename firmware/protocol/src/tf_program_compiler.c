@@ -553,6 +553,29 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
         if ((type_needs_channel(type_buf) || variable_capture) && !has_channel) {
             return error_result(TF_COMPILE_MISSING_CHANNEL, i, "this block needs a \"channel\" param");
         }
+        /* SMART_PLUG (2026-11-13): an address (IP or name on the local network,
+         * under 40 characters) and an action "on" or "off". No default action:
+         * a plug that switches a load must be told what to do explicitly. */
+        if (strcmp(type_buf, "SMART_PLUG") == 0) {
+            int addr_idx = tf_json_object_get(js, toks, params_idx, "address");
+            int act_idx = tf_json_object_get(js, toks, params_idx, "action");
+            char addr_buf[48] = "";
+            char act_buf[8] = "";
+            if (addr_idx >= 0) {
+                tf_json_string(js, &toks[addr_idx], addr_buf, sizeof(addr_buf));
+            }
+            if (act_idx >= 0) {
+                tf_json_string(js, &toks[act_idx], act_buf, sizeof(act_buf));
+            }
+            if (addr_buf[0] == '\0' || strlen(addr_buf) >= sizeof(out_nodes[i].plug_address)) {
+                return error_result(TF_COMPILE_BAD_PLUG, i, "smart plug needs an \"address\" under 40 characters");
+            }
+            if (strcmp(act_buf, "on") != 0 && strcmp(act_buf, "off") != 0) {
+                return error_result(TF_COMPILE_BAD_PLUG, i, "smart plug needs an \"action\" of on or off");
+            }
+            strcpy(node.plug_address, addr_buf);
+            node.plug_on = (strcmp(act_buf, "on") == 0);
+        }
         if (strcmp(type_buf, "CHRONO") == 0 && !has_channel2) {
             return error_result(TF_COMPILE_MISSING_CHANNEL, i, "CHRONO needs a \"channel2\" param");
         }

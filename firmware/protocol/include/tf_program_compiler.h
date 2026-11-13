@@ -60,7 +60,8 @@ typedef enum {
     TF_COMPILE_BAD_DURATION,
     /* 2026-11-12: a block that drives or reads a channel has no "channel"
      * param. It used to fall back to channel 0 in silence. */
-    TF_COMPILE_MISSING_CHANNEL
+    TF_COMPILE_MISSING_CHANNEL,
+    TF_COMPILE_BAD_PLUG  /* SMART_PLUG without a usable address, or action not on/off (2026-11-13) */
 } tf_compile_status_t;
 
 /* Longest duration a program may ask for (DELAY, CHRONO's maximum wait, a

@@ -77,4 +77,10 @@ void hal_pulse_abort(uint16_t channel);
  * when `on` is false. */
 void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz);
 
+/* Commands a Wi-Fi smart plug on the local network (2026-11-13). Returns at
+ * once: the request is handed to the communication side and the graph never
+ * waits for it, so an unreachable plug cannot stall a sequence. Not for
+ * anything timed -- the network latency is not bounded. */
+void hal_plug_set(const char *address, bool on);
+
 #endif /* TF_HAL_H */

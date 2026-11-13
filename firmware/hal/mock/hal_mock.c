@@ -9,6 +9,8 @@ static MockPulseEvent g_pulses[TF_MOCK_MAX_PULSES];
 static int g_pulse_count;
 static int g_pulse_aborts[TF_MOCK_MAX_CHANNELS];
 static int g_pulse_prepares[TF_MOCK_MAX_CHANNELS];
+static MockPlugCall g_plugs[TF_MOCK_MAX_PLUG_CALLS];
+static int g_plug_count;
 static uint32_t g_pulse_cost_ticks;
 static bool g_pwm_on[TF_MOCK_MAX_CHANNELS];
 static uint16_t g_pwm_duty[TF_MOCK_MAX_CHANNELS];
@@ -22,6 +24,8 @@ void mock_hal_reset(void) {
     g_pulse_count = 0;
     memset(g_pulse_aborts, 0, sizeof(g_pulse_aborts));
     memset(g_pulse_prepares, 0, sizeof(g_pulse_prepares));
+    memset(g_plugs, 0, sizeof(g_plugs));
+    g_plug_count = 0;
     g_pulse_cost_ticks = 0;
     memset(g_pwm_on, 0, sizeof(g_pwm_on));
     memset(g_pwm_duty, 0, sizeof(g_pwm_duty));
@@ -118,5 +122,22 @@ void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_h
     if (on) {
         g_pwm_duty[channel] = duty_pct;
         g_pwm_freq[channel] = freq_hz;
+    }
+}
+
+int mock_hal_plug_count(void) {
+    return g_plug_count;
+}
+
+const MockPlugCall *mock_hal_plug(int index) {
+    return &g_plugs[index];
+}
+
+void hal_plug_set(const char *address, bool on) {
+    if (g_plug_count < TF_MOCK_MAX_PLUG_CALLS) {
+        strncpy(g_plugs[g_plug_count].address, address, sizeof(g_plugs[0].address) - 1);
+        g_plugs[g_plug_count].on = on;
+        g_plugs[g_plug_count].issued_at_tick = g_now_ticks;
+        g_plug_count++;
     }
 }
