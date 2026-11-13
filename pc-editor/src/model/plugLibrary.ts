@@ -42,6 +42,18 @@ export function isIpv4(text: string): boolean {
   return parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
 }
 
+/** Pour chaque ancien nom de prise, la prise après modification (même identifiant).
+ * Calculé au moment de la frappe, à partir de la liste d'avant : la mise à jour des
+ * blocs n'a pas à relire une liste qui peut déjà avoir changé (2026-11-13). */
+export function renamedPlugs(prev: PlugEntry[], next: PlugEntry[]): Map<string, PlugEntry> {
+  const byOldName = new Map<string, PlugEntry>();
+  for (const old of prev) {
+    const after = next.find((p) => p.id === old.id);
+    if (after) byOldName.set(old.name, after);
+  }
+  return byOldName;
+}
+
 /** Adresse de la prise nommée, ou null si elle n'est pas dans la liste. */
 export function plugAddressFor(list: PlugEntry[], name: string): string | null {
   return list.find((p) => p.name === name)?.address ?? null;

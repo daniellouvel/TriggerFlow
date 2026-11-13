@@ -35,7 +35,7 @@ import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsP
 import { CarnetPanel } from "./components/CarnetPanel";
 import { DisplayPanel, WifiPanel, type WifiState } from "./components/SettingsPanel";
 import { PlugPanel } from "./components/PlugPanel";
-import { loadPlugs, plugAddressFor, plugAddressOk, savePlugs, type PlugEntry } from "./model/plugLibrary";
+import { loadPlugs, plugAddressFor, plugAddressOk, renamedPlugs, savePlugs, type PlugEntry } from "./model/plugLibrary";
 import { CARNET_MAX, carnetMarkdown, loadCarnet, saveCarnet, sessionFromEvents, type SessionRecord } from "./model/carnet";
 import { FlashPanel } from "./components/FlashPanel";
 import { ShootingPanel } from "./components/ShootingPanel";
@@ -257,13 +257,14 @@ function Editor() {
    * nom et son adresse (repérés par l'identifiant de la prise, pour suivre un renommage). */
   const onPlugsChange = useCallback(
     (next: PlugEntry[]) => {
+      /* Correspondance calculée tout de suite, pas dans la mise à jour des blocs (voir renamedPlugs). */
+      const renamed = renamedPlugs(plugsRef.current, next);
+      plugsRef.current = next;
       setPlugs(next);
       setNodes((ns) =>
         ns.map((n) => {
           if (n.data.blockType !== "SMART_PLUG") return n;
-          const current = String(n.data.params.plug ?? "");
-          const before = plugsRef.current.find((p) => p.name === current);
-          const after = before ? next.find((p) => p.id === before.id) : undefined;
+          const after = renamed.get(String(n.data.params.plug ?? ""));
           if (!after) return n;
           const address = plugAddressOk(after.address) ? after.address : String(n.data.params.address ?? "");
           return { ...n, data: { ...n.data, params: { ...n.data.params, plug: after.name, address } } };
@@ -862,7 +863,7 @@ function Editor() {
       setNodes((ns) => {
         /* Couleur partagée (2026-11-12) : choisir une couleur sur un bloc la
          * donne à tous les blocs qui pilotent le même canal (Caméra ON et
-         * Caméra OFF, par exemple). Le nom reste propre à chaque bloc. */
+         * Caméra OFF, par exemple). Le nom est partagé de la même façon (2026-11-13). */
         /* Une Prise connectée se regroupe par prise (2026-11-13) : ses blocs ON et OFF
          * pilotent la même prise, comme deux blocs qui pilotent le même canal. */
         const channelOf = (n: (typeof ns)[number]) => {
@@ -870,13 +871,20 @@ function Editor() {
           if (typeof key !== "string" || key === "") return undefined;
           return n.data.blockType === "SMART_PLUG" ? `prise:${key}` : key;
         };
+        /* Nom sur le canevas partagé comme la couleur (2026-11-13) : nommer un bloc
+         * nomme tous les blocs du même canal ou de la même prise. Seuls les champs
+         * présents dans le changement sont recopiés (un changement de nom ne touche
+         * pas la couleur des autres blocs). */
         const target = ns.find((n) => n.id === nodeId);
         const channel = target ? channelOf(target) : undefined;
-        const shareColor = "color" in patch && channel !== undefined;
+        const shareable: ProgramNodeUi = {};
+        if ("color" in patch) shareable.color = patch.color;
+        if ("label" in patch) shareable.label = patch.label;
+        const shareSome = Object.keys(shareable).length > 0 && channel !== undefined;
         return ns.map((n) => {
-          const sameChannel = shareColor && channelOf(n) === channel;
+          const sameChannel = shareSome && channelOf(n) === channel;
           if (n.id !== nodeId && !sameChannel) return n;
-          const applied = n.id === nodeId ? patch : { color: patch.color };
+          const applied = n.id === nodeId ? patch : shareable;
           return { ...n, data: { ...n.data, ui: { ...n.data.ui, ...applied } } };
         });
       });

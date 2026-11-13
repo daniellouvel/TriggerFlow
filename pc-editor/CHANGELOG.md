@@ -3,6 +3,20 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.21 — 2026-11-13
+
+### Modifié
+- « Nom sur le canevas » est partagé comme la couleur : nommer un bloc nomme tous les blocs du même canal (vannes, flashs, caméra…) ou de la même prise. La couleur et le nom restent indépendants l'un de l'autre.
+
+### Corrigé
+- Deux prises avec le même nom : renommer l'une ne renommait pas les blocs, car ils se retrouvaient par nom. « Ajouter une prise » propose maintenant le premier numéro libre, et la fenêtre signale un nom vide ou déjà utilisé.
+- Renommer une prise : la correspondance avec les blocs est calculée au moment de la frappe.
+
+## 0.2.20 — 2026-11-13
+
+### Corrigé
+- Renommer une prise dans « Prises connectées » ne renommait pas toujours les blocs qui la pointent. La correspondance se calcule maintenant au moment de la frappe, et non plus au moment où React applique la mise à jour.
+
 ## 0.2.19 — 2026-11-13
 
 ### Corrigé

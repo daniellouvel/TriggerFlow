@@ -26,3 +26,13 @@ test("un paramètre changé est détecté", () => {
   };
   assert.notEqual(programFingerprint(changed), programFingerprint(base));
 });
+
+import { renamedPlugs } from "../src/model/plugLibrary.ts";
+
+test("un renommage garde l'identifiant : l'ancien nom retrouve la prise renommée", () => {
+  const prev = [{ id: "a", name: "Prise 1", address: "192.168.4.50" }];
+  const next = [{ id: "a", name: "Lumiere", address: "192.168.4.50" }];
+  const map = renamedPlugs(prev, next);
+  assert.equal(map.get("Prise 1")?.name, "Lumiere");
+  assert.equal(map.get("Nom inconnu"), undefined);
+});

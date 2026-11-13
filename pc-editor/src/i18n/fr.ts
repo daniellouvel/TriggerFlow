@@ -155,6 +155,8 @@ export const fr: Record<string, string> = {
   "plug.default_name": "Prise {n}",
   "plug.add": "Ajouter une prise",
   "plug.ok": "OK",
+  "plug.name_empty": "Donnez un nom à la prise.",
+  "plug.name_duplicate": "Ce nom existe déjà : chaque prise doit avoir un nom unique.",
   "chrono.plug_row": "Prise connectée #{id}",
   "plug.delete": "Supprimer",
   "action.plugs": "Prises connectées",

@@ -7,6 +7,15 @@ interface Props {
   onClose: () => void;
 }
 
+/** Premier numéro libre pour « Prise N » : deux prises ne doivent jamais porter le même nom
+ * (sinon un renommage ne sait plus quels blocs suivre, 2026-11-13). */
+function freeNumber(plugs: PlugEntry[]): number {
+  const used = new Set(plugs.map((p) => p.name.trim()));
+  let n = 1;
+  while (used.has(t("plug.default_name", { n }))) n++;
+  return n;
+}
+
 /** Fenêtre « Prises connectées » (2026-11-13) : nom et adresse de chaque
  * prise. Les blocs Prise connectée choisissent une prise par son nom ; les
  * adresses restent ici et sont recopiées dans les blocs (voir App.tsx). */
@@ -47,6 +56,10 @@ export function PlugPanel({ plugs, onChange, onClose }: Props) {
                   {t("plug.delete")}
                 </button>
                 {!addressValid && <p className="io-error">{t("plug.address_invalid")}</p>}
+                {p.name.trim() === "" && <p className="io-error">{t("plug.name_empty")}</p>}
+                {p.name.trim() !== "" && plugs.some((q) => q.id !== p.id && q.name.trim() === p.name.trim()) && (
+                  <p className="io-error">{t("plug.name_duplicate")}</p>
+                )}
               </div>
             );
           })}
@@ -54,7 +67,7 @@ export function PlugPanel({ plugs, onChange, onClose }: Props) {
         <div className="modal-actions">
           <button
             className="tool-btn"
-            onClick={() => onChange([...plugs, { id: newPlugId(), name: t("plug.default_name", { n: plugs.length + 1 }), address: "" }])}
+            onClick={() => onChange([...plugs, { id: newPlugId(), name: t("plug.default_name", { n: freeNumber(plugs) }), address: "" }])}
           >
             {t("plug.add")}
           </button>
