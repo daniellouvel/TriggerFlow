@@ -48,7 +48,9 @@ export function useFirmwareUpdate(opts: {
     try {
       await runFirmwareUpdate(
         image,
-        (frame) => transport.sendFrame(frame),
+        /* 30 s par trame (2026-11-13) : l'effacement de la partition de destination au début
+         * de la mise à jour dépasse les 3 s par défaut pour une image de près de 1 Mo. */
+        (frame) => transport.sendFrame(frame, 30000),
         (done, total) => setProgress(Math.round((done * 100) / total)),
       );
       /* La carte redémarre : le port USB disparaît, l'ancienne liaison n'est
