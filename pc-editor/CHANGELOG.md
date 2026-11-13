@@ -3,6 +3,11 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.26 — 2026-11-13
+
+### Corrigé
+- Les points verts (blocs exécutés) ne se réarmaient pas quand la séquence était lancée depuis la page web de la carte : l'éditeur ne les effaçait qu'à son propre START. Il les efface maintenant dès que la carte passe de l'arrêt à « en cours » (une reprise après pause ne compte pas).
+
 ## 0.2.25 — 2026-11-13
 
 ### Modifié

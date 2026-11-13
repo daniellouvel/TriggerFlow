@@ -469,6 +469,12 @@ function Editor() {
           if (nextState !== previousEngineStateRef.current) {
             setDeviceMessage(null);
           }
+          /* Nouvelle séquence lancée d'ailleurs (page web, bouton physique) : les
+           * points verts de la précédente s'effacent. Une reprise après pause
+           * (PAUSED -> RUNNING) ne compte pas comme une nouvelle séquence (2026-11-13). */
+          if (nextState === "RUNNING" && previousEngineStateRef.current !== "RUNNING" && previousEngineStateRef.current !== "PAUSED") {
+            setExecutedNodeIds(new Set());
+          }
           /* Fin de séquence : une séance est gardée dans le carnet (2026-11-12). */
           if (previousEngineStateRef.current === "RUNNING" && nextState === "IDLE") {
             /* Un court délai : le dernier GET_LOG peut arriver juste après l'état IDLE. */
