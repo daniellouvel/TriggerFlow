@@ -10,10 +10,22 @@ import { loadJSON, saveJSON } from "../storage.ts";
  * navigateur (localStorage).
  */
 
+/** Types de prise connus. Chaque type a son pilote côté carte (firmware PLUG_CONFIG) :
+ * seules les options qu'il sait régler sont proposées (2026-11-13). */
+export const PLUG_TYPES = [{ value: "shelly_gen1", labelKey: "plug.type.shelly_gen1" }] as const;
+export type PlugType = (typeof PLUG_TYPES)[number]["value"];
+export type PlugDefaultState = "on" | "off" | "last";
+
 export interface PlugEntry {
   id: string;
   name: string;
   address: string;
+  /** Type de prise (pilote côté carte). Absent = Shelly Gen1. */
+  type?: PlugType;
+  /** Réglages de la prise, appliqués sur demande (« Appliquer à la prise »). */
+  ledWifiOff?: boolean;
+  ledPowerOff?: boolean;
+  defaultState?: PlugDefaultState;
 }
 
 const STORAGE_KEY = "plugList";
@@ -23,6 +35,15 @@ export function loadPlugs(): PlugEntry[] {
   return Array.isArray(list)
     ? list.filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && typeof p.address === "string")
     : [];
+}
+
+/** Réglages d'une prise tels que la carte les attend (PLUG_CONFIG, settings). */
+export function plugSettingsFor(p: PlugEntry): Record<string, boolean | string> {
+  return {
+    led_status_disable: p.ledWifiOff === true,
+    led_power_disable: p.ledPowerOff === true,
+    default_state: p.defaultState ?? "off",
+  };
 }
 
 export function savePlugs(list: PlugEntry[]): void {

@@ -141,6 +141,11 @@ export function setWifiFrame(ssid: string, password: string, ip: string, mask: s
   return jsonFrame({ cmd: "SET_WIFI", ssid, password, ip, mask });
 }
 
+/** Réglages d'une prise connectée, envoyés par la carte sur son réseau (2026-11-13). */
+export function plugConfigFrame(address: string, driver: string, settings: Record<string, boolean | string>): Uint8Array {
+  return jsonFrame({ cmd: "PLUG_CONFIG", address, driver, settings });
+}
+
 /** Nom du réseau et adresse de la carte, pour pré-remplir « Wi-Fi de la carte » (2026-11-13). */
 export function getWifiFrame(): Uint8Array {
   return jsonFrame({ cmd: "GET_WIFI" });

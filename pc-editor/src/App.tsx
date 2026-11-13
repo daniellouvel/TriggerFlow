@@ -35,7 +35,7 @@ import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsP
 import { CarnetPanel } from "./components/CarnetPanel";
 import { DisplayPanel, WifiPanel, type WifiState } from "./components/SettingsPanel";
 import { PlugPanel } from "./components/PlugPanel";
-import { loadPlugs, plugAddressFor, plugAddressOk, renamedPlugs, savePlugs, type PlugEntry } from "./model/plugLibrary";
+import { loadPlugs, plugAddressFor, plugAddressOk, plugSettingsFor, renamedPlugs, savePlugs, type PlugEntry } from "./model/plugLibrary";
 import { CARNET_MAX, carnetMarkdown, loadCarnet, saveCarnet, sessionFromEvents, type SessionRecord } from "./model/carnet";
 import { FlashPanel } from "./components/FlashPanel";
 import { ShootingPanel } from "./components/ShootingPanel";
@@ -84,6 +84,7 @@ import {
   setTrimFrame,
   setWifiFrame,
   getWifiFrame,
+  plugConfigFrame,
   EXPECTED_PROTOCOL_VERSION,
 } from "./protocol/commands";
 import {
@@ -274,6 +275,15 @@ function Editor() {
     [setNodes],
   );
   /* Identifiants Wi-Fi envoyés à la carte (2026-11-13). Le mot de passe n'est jamais journalisé. */
+  /* Réglages d'une prise (voyants, état au démarrage) envoyés par la carte (2026-11-13). */
+  const applyPlug = useCallback(async (plug: PlugEntry): Promise<string | null> => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return t("plug.needs_connection");
+    const reply = await transport.sendFrame(plugConfigFrame(plug.address, plug.type ?? "shelly_gen1", plugSettingsFor(plug)));
+    if (reply.ok) return null;
+    return refusal(reply.error);
+  }, []);
+
   /* Réseau actuel de la carte, pour pré-remplir la fenêtre (2026-11-13). Null si rien n'est enregistré. */
   const loadWifi = useCallback(async (): Promise<WifiState | null> => {
     const transport = transportRef.current;
@@ -1917,7 +1927,15 @@ function Editor() {
         />
       )}
 
-      {plugOpen && <PlugPanel plugs={plugs} onChange={onPlugsChange} onClose={() => setPlugOpen(false)} />}
+      {plugOpen && (
+        <PlugPanel
+          plugs={plugs}
+          onChange={onPlugsChange}
+          connected={deviceState === "connected"}
+          onApply={applyPlug}
+          onClose={() => setPlugOpen(false)}
+        />
+      )}
 
       {wifiOpen && (
         <WifiPanel
