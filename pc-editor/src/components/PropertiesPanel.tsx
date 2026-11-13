@@ -4,17 +4,20 @@ import { BLOCK_COLORS } from "../model/blockColors";
 import { t } from "../i18n";
 import type { BlockNode } from "../model/graphAdapter";
 import type { ProgramNodeUi } from "../model/program";
+import type { PlugEntry } from "../model/plugLibrary";
 
 interface Props {
   node: BlockNode | null;
   onChange: (nodeId: string, key: string, value: string | number) => void;
   onUiChange: (nodeId: string, patch: ProgramNodeUi) => void;
+  /** Prises connectées de l'éditeur, pour le champ « prise » (2026-11-13). */
+  plugs: PlugEntry[];
 }
 
 /** Panneau de propriétés -- champs générés depuis le schéma du bloc
  * sélectionné (docs/06-moteur-de-blocs.md §6.4), jamais codés en dur par
  * type de nœud. */
-export function PropertiesPanel({ node, onChange, onUiChange }: Props) {
+export function PropertiesPanel({ node, onChange, onUiChange, plugs }: Props) {
   if (!node) {
     return (
       <div className="panel">
@@ -135,6 +138,24 @@ export function PropertiesPanel({ node, onChange, onUiChange }: Props) {
                   </option>
                 ))}
               </select>
+            </div>
+          );
+        }
+        if (field.kind === "plug") {
+          const current = String(value ?? "");
+          return (
+            <div className="field" key={field.key}>
+              <label>{t(field.labelKey)}</label>
+              <select className="select-input" value={current} onChange={(e) => onChange(node.id, field.key, e.target.value)}>
+                {current !== "" && !plugs.some((p) => p.name === current) && <option value={current}>{current}</option>}
+                {plugs.length === 0 && <option value="">{t("field.plug_none")}</option>}
+                {plugs.map((p) => (
+                  <option key={p.id} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              {plugs.length === 0 && <div className="faint">{t("field.plug_empty_hint")}</div>}
             </div>
           );
         }

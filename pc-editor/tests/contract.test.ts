@@ -125,7 +125,10 @@ test("chaque bloc avec ses réglages par défaut : accepté par le compilateur d
       previous = 2;
     }
     const id = previous + 1;
-    nodes.push(withParams(id, block.typeName));
+    // Une Prise connectée neuve n'a pas encore de prise : le firmware la refuse
+    // (BAD_PLUG) à dessein. On teste donc ce bloc avec une adresse renseignée.
+    const plugged = block.typeName === "SMART_PLUG" ? { ...BLOCK_BY_TYPE[block.typeName].defaultParams, plug: "Test", address: "192.168.4.50" } : null;
+    nodes.push(plugged ? { ...withParams(id, block.typeName), params: plugged } : withParams(id, block.typeName));
     const fromPort = BLOCK_BY_TYPE[nodes[previous - 1].type].outPorts?.[0] ?? "out";
     connections.push(connect(previous, fromPort, id, block.valuePortNames?.[0] ?? "in"));
 

@@ -42,6 +42,7 @@ const KEY_BY_MESSAGE: Record<string, string> = {
   'smart plug needs an "address" under 40 characters': "fw.bad_plug",
   "ssid must be 1 to 32 characters": "fw.wifi_ssid",
   "password must be 8 to 63 characters": "fw.wifi_password",
+  "ip and mask must be IPv4 addresses": "fw.wifi_ip",
   "could not store the Wi-Fi settings": "fw.wifi_store",
   "missing ssid/password": "fw.wifi_missing",
   'smart plug needs an "action" of on or off': "fw.bad_plug",

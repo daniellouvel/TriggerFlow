@@ -137,8 +137,8 @@ export function flashTestFrame(o: {
  * prochain envoi du programme. */
 /** Identifiants Wi-Fi de la carte, pour les prises connectées (2026-11-13). Le mot de passe
  * n'est jamais renvoyé par la carte. */
-export function setWifiFrame(ssid: string, password: string): Uint8Array {
-  return jsonFrame({ cmd: "SET_WIFI", ssid, password });
+export function setWifiFrame(ssid: string, password: string, ip: string, mask: string): Uint8Array {
+  return jsonFrame({ cmd: "SET_WIFI", ssid, password, ip, mask });
 }
 
 export function setTrimFrame(node: number, trimUs: number): Uint8Array {

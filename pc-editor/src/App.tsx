@@ -34,6 +34,8 @@ import { LogPanel, type LogEvent } from "./components/LogPanel";
 import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsPanel";
 import { CarnetPanel } from "./components/CarnetPanel";
 import { DisplayPanel, WifiPanel } from "./components/SettingsPanel";
+import { PlugPanel } from "./components/PlugPanel";
+import { loadPlugs, plugAddressFor, plugAddressOk, savePlugs, type PlugEntry } from "./model/plugLibrary";
 import { CARNET_MAX, carnetMarkdown, loadCarnet, saveCarnet, sessionFromEvents, type SessionRecord } from "./model/carnet";
 import { FlashPanel } from "./components/FlashPanel";
 import { ShootingPanel } from "./components/ShootingPanel";
@@ -243,11 +245,36 @@ function Editor() {
   const [showMiniMap, setShowMiniMap] = useState<boolean>(() => loadJSON<boolean>("showMiniMap") !== false);
   const [displayOpen, setDisplayOpen] = useState(false);
   const [wifiOpen, setWifiOpen] = useState(false);
+  /* Prises connectées de l'éditeur (2026-11-13) : nom et adresse, voir plugLibrary.ts. */
+  const [plugs, setPlugs] = useState<PlugEntry[]>(() => loadPlugs());
+  const [plugOpen, setPlugOpen] = useState(false);
+  const plugsRef = useRef(plugs);
+  useEffect(() => { plugsRef.current = plugs; }, [plugs]);
+  useEffect(() => { savePlugs(plugs); }, [plugs]);
+  /* Modifier la liste des prises : chaque bloc qui pointe une prise reprend son
+   * nom et son adresse (repérés par l'identifiant de la prise, pour suivre un renommage). */
+  const onPlugsChange = useCallback(
+    (next: PlugEntry[]) => {
+      setPlugs(next);
+      setNodes((ns) =>
+        ns.map((n) => {
+          if (n.data.blockType !== "SMART_PLUG") return n;
+          const current = String(n.data.params.plug ?? "");
+          const before = plugsRef.current.find((p) => p.name === current);
+          const after = before ? next.find((p) => p.id === before.id) : undefined;
+          if (!after) return n;
+          const address = plugAddressOk(after.address) ? after.address : String(n.data.params.address ?? "");
+          return { ...n, data: { ...n.data, params: { ...n.data.params, plug: after.name, address } } };
+        }),
+      );
+    },
+    [setNodes],
+  );
   /* Identifiants Wi-Fi envoyés à la carte (2026-11-13). Le mot de passe n'est jamais journalisé. */
-  const saveWifi = useCallback(async (ssid: string, password: string): Promise<string | null> => {
+  const saveWifi = useCallback(async (ssid: string, password: string, ip: string, mask: string): Promise<string | null> => {
     const transport = transportRef.current;
     if (!transport?.connected) return t("wifi.not_connected");
-    const reply = await transport.sendFrame(setWifiFrame(ssid, password));
+    const reply = await transport.sendFrame(setWifiFrame(ssid, password, ip, mask));
     if (reply.ok) return null;
     return refusal(reply.error);
   }, []);
@@ -790,9 +817,12 @@ function Editor() {
        * puissance) depuis la table du programme (2026-11-06). */
       const isFlashTrigger = nodesRef.current.find((n) => n.id === nodeId)?.data.blockType === "FLASH_TRIGGER";
       const fromTable = key === "channel" && isFlashTrigger ? flashParamsFor(String(value), flashTableRef.current) : {};
+      /* Choisir une prise reprend son adresse dans la liste (2026-11-13). */
+      const isSmartPlug = current?.data.blockType === "SMART_PLUG";
+      const fromPlug: Record<string, string> = key === "plug" && isSmartPlug ? { address: plugAddressFor(plugsRef.current, String(value)) ?? "" } : {};
       setNodes((ns) =>
         ns.map((n) =>
-          n.id === nodeId ? { ...n, data: { ...n.data, params: { ...n.data.params, [key]: value, ...fromTable } } } : n,
+          n.id === nodeId ? { ...n, data: { ...n.data, params: { ...n.data.params, [key]: value, ...fromTable, ...fromPlug } } } : n,
         ),
       );
     },
@@ -1425,6 +1455,7 @@ function Editor() {
     openSettings: () => setSettingsOpen("visibility"),
     openBlockDefaults: () => setSettingsOpen("defaults"),
     openFlashes: () => setFlashOpen(true),
+    openPlugs: () => setPlugOpen(true),
     openValves: () => setValveOpen(true),
     connected: deviceState !== "disconnected",
     firmwareBusy: firmware.progress !== null,
@@ -1677,7 +1708,7 @@ function Editor() {
         </div>
 
         <div className="props-col">
-          <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} />
+          <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} plugs={plugs} />
           <ShootingPanel
             nodes={nodes}
             trims={trims}
@@ -1804,6 +1835,8 @@ function Editor() {
           onClose={() => setFlashOpen(false)}
         />
       )}
+
+      {plugOpen && <PlugPanel plugs={plugs} onChange={onPlugsChange} onClose={() => setPlugOpen(false)} />}
 
       {wifiOpen && (
         <WifiPanel connected={deviceState === "connected"} onSave={saveWifi} onClose={() => setWifiOpen(false)} />

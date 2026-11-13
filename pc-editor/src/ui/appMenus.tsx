@@ -23,6 +23,7 @@ export type AppMenuActions = {
   openBlockDefaults: () => void;
   openFlashes: () => void;
   openValves: () => void;
+  openPlugs: () => void;
   connected: boolean;
   firmwareBusy: boolean;
   requestFirmwareUpdate: () => void;
@@ -74,6 +75,7 @@ function buildAppMenus(a: AppMenuActions): MenuGroup[] {
         /* Bibliothèques de matériel (flashs, électrovannes). */
         { label: t("action.flashes"), icon: <IconFlash />, onSelect: a.openFlashes, separatorBefore: true },
         { label: t("action.valves"), icon: <IconChip />, onSelect: a.openValves },
+        { label: t("action.plugs"), icon: <IconChip />, onSelect: a.openPlugs },
         /* Préférences des blocs (palette, valeurs par défaut). */
         { label: t("action.settings"), icon: <IconSettings />, shortcut: "Ctrl+,", onSelect: a.openSettings, separatorBefore: true },
         { label: t("action.block_defaults"), icon: <IconSettings />, onSelect: a.openBlockDefaults },

@@ -3,6 +3,15 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.12 — 2026-11-13
+
+### Ajouté
+- Fenêtre « Prises connectées » (Configuration) : nom et adresse de chaque prise, réglées une fois. Un bloc Prise connectée choisit sa prise par son nom ; l'adresse est recopiée dans le programme, donc la carte la connaît sans l'éditeur. Renommer une prise ou changer son adresse met à jour les blocs qui la pointent.
+- « Wi-Fi de la carte » : adresse IP et masque de la carte sur son réseau.
+
+### Modifié
+- Le bloc Prise connectée est dans la catégorie des électrovannes et flashs (même couleur).
+
 ## 0.2.11 — 2026-11-13
 
 ### Corrigé

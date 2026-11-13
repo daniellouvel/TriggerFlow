@@ -2,6 +2,7 @@ import { CATEGORY_ORDER, CATEGORY_COLOR_VAR, CATEGORY_LABEL_KEY, blocksByCategor
 import { configurableFields, type BlockDefaults } from "../model/blockDefaults";
 import { useState } from "react";
 import { t } from "../i18n";
+import { isIpv4 } from "../model/plugLibrary";
 
 /* Chaque réglage a sa propre fenêtre (2026-11-12) : elles partagent cette
  * mise en page modale, mais s'ouvrent et se ferment indépendamment. */
@@ -121,15 +122,19 @@ export function DisplayPanel({ showMiniMap, onMiniMapChange, onClose }: DisplayP
 
 interface WifiProps {
   connected: boolean;
-  onSave: (ssid: string, password: string) => Promise<string | null>;
+  onSave: (ssid: string, password: string, ip: string, mask: string) => Promise<string | null>;
   onClose: () => void;
 }
 
-/** Fenêtre « Wi-Fi de la carte » (2026-11-13) : identifiants pour les prises connectées. */
+/** Fenêtre « Wi-Fi de la carte » (2026-11-13) : le réseau que la carte crée pour
+ * les prises connectées, et l'adresse de la carte sur ce réseau. */
 export function WifiPanel({ connected, onSave, onClose }: WifiProps) {
   const [ssid, setSsid] = useState("");
   const [password, setPassword] = useState("");
+  const [ip, setIp] = useState("192.168.4.1");
+  const [mask, setMask] = useState("255.255.255.0");
   const [message, setMessage] = useState<string | null>(null);
+  const addressesValid = isIpv4(ip) && isIpv4(mask);
   return (
     <Modal title={t("wifi.title")} onClose={onClose}>
       <p className="empty-hint">{t("wifi.hint")}</p>
@@ -142,15 +147,25 @@ export function WifiPanel({ connected, onSave, onClose }: WifiProps) {
           {t("wifi.password")}
           <input className="select-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
+        <label>
+          {t("wifi.ip")}
+          <input className="select-input mono" value={ip} onChange={(e) => setIp(e.target.value.trim())} aria-invalid={!isIpv4(ip)} />
+        </label>
+        <label>
+          {t("wifi.mask")}
+          <input className="select-input mono" value={mask} onChange={(e) => setMask(e.target.value.trim())} aria-invalid={!isIpv4(mask)} />
+        </label>
       </div>
+      <p className="empty-hint">{t("wifi.addresses_hint")}</p>
+      {!addressesValid && <p className="io-error">{t("wifi.addresses_invalid")}</p>}
       {!connected && <p className="empty-hint">{t("wifi.not_connected")}</p>}
       {message && <p className="empty-hint">{message}</p>}
       <div className="modal-actions">
         <button
           className="tool-btn"
-          disabled={!connected || ssid === ""}
+          disabled={!connected || ssid === "" || !addressesValid}
           onClick={async () => {
-            const error = await onSave(ssid, password);
+            const error = await onSave(ssid, password, ip, mask);
             setMessage(error ?? t("wifi.saved"));
           }}
         >

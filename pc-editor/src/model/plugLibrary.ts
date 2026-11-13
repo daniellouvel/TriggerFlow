@@ -1,0 +1,52 @@
+import { loadJSON, saveJSON } from "../storage.ts";
+
+/**
+ * Liste des prises connectées de l'éditeur (2026-11-13).
+ *
+ * Chaque prise a un nom et une adresse sur le réseau de la carte. Les blocs
+ * Prise connectée choisissent la prise par son nom ; l'adresse est recopiée
+ * dans le bloc, donc le programme reste autonome et s'exécute sans l'éditeur
+ * (même principe que la table des flashs, voir flashLibrary.ts). Vit dans ce
+ * navigateur (localStorage).
+ */
+
+export interface PlugEntry {
+  id: string;
+  name: string;
+  address: string;
+}
+
+const STORAGE_KEY = "plugList";
+
+export function loadPlugs(): PlugEntry[] {
+  const list = loadJSON<PlugEntry[]>(STORAGE_KEY);
+  return Array.isArray(list)
+    ? list.filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && typeof p.address === "string")
+    : [];
+}
+
+export function savePlugs(list: PlugEntry[]): void {
+  saveJSON(STORAGE_KEY, list);
+}
+
+/** Même règle que le firmware (plug_address_ok, hal_esp32s3.c) : une IP ou un
+ * nom local, sans caractère qui pourrait changer le chemin de la requête. */
+export function plugAddressOk(address: string): boolean {
+  return /^[A-Za-z0-9.-]+$/.test(address);
+}
+
+/** IPv4 pointée « a.b.c.d », quatre nombres de 0 à 255 (même règle que la carte,
+ * pour l'adresse et le masque de son réseau). */
+export function isIpv4(text: string): boolean {
+  const parts = text.split(".");
+  return parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+}
+
+/** Adresse de la prise nommée, ou null si elle n'est pas dans la liste. */
+export function plugAddressFor(list: PlugEntry[], name: string): string | null {
+  return list.find((p) => p.name === name)?.address ?? null;
+}
+
+export function newPlugId(): string {
+  return `plug-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
