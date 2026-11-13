@@ -199,6 +199,12 @@ function summarize(descriptor: BlockDescriptor, params: Record<string, unknown>)
     const arrow = params.front === "falling" ? "↓" : "↑";
     return `${params.channel} ${arrow}`;
   }
+  /* Prise connectée (2026-11-13) : même repère qu'une Vanne -- le nom de la prise,
+   * puis l'action en majuscules (ON / OFF). Sans prise choisie, un tiret. */
+  if (descriptor.typeName === "SMART_PLUG") {
+    const plug = String(params.plug ?? "").trim() || "—";
+    return `${plug} · ${params.action === "on" ? "ON" : "OFF"}`;
+  }
   /* Impulsion (2026-09-18) : les 4 sorties à niveau maintenu ont
    * toujours duration/unit dans leurs params (même hors mode impulsion,
    * pour que le champ ait une valeur par défaut sûre dès l'apparition
