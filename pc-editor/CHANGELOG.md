@@ -3,6 +3,11 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.19 — 2026-11-13
+
+### Corrigé
+- À la connexion, l'éditeur retient le programme que la carte exécute. Avant, après une ouverture de l'éditeur, les blocs ne s'allumaient pas pendant une séquence et le journal affichait « Bloc #? ». Le journal décrit aussi les commandes de prise (« Prise connectée #3 (Lumière) : allumer »).
+
 ## 0.2.18 — 2026-11-13
 
 ### Ajouté

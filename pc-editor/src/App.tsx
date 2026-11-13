@@ -975,6 +975,10 @@ function Editor() {
         setDeviceMessage(t("sync.board_empty"));
         return;
       }
+      /* Les numéros de bloc du journal (node_exec, plug) désignent le programme que la
+       * carte exécute, pas celui de l'écran : on retient donc le sien, même s'il diffère. */
+      uploadedNodesRef.current = reply.program.nodes;
+      setUploadedNodes(reply.program.nodes);
       const screen = buildProgram("", nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
       if (programFingerprint(reply.program) === programFingerprint(screen)) {
         setSyncedProgramJson(
@@ -1301,6 +1305,10 @@ function Editor() {
     }
     if (e.kind === "delay_calc") return t("log.delay_calc", { id: node?.id ?? "?", us: value });
     if (e.kind === "node_exec") return t("log.node_exec", { id: node?.id ?? "?", type: node?.ui?.label?.trim() || node?.type || "?" });
+    if (e.kind === "plug") {
+      const plug = typeof node?.params.plug === "string" && node.params.plug.trim() ? node.params.plug.trim() : "?";
+      return t("log.plug", { id: node?.id ?? "?", plug, state: value !== 0 ? t("log.plug_on") : t("log.plug_off") });
+    }
     return null;
   }, []);
 
