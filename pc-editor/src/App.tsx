@@ -35,7 +35,17 @@ import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsP
 import { CarnetPanel } from "./components/CarnetPanel";
 import { DisplayPanel, WifiPanel, type WifiState } from "./components/SettingsPanel";
 import { PlugPanel } from "./components/PlugPanel";
-import { loadPlugs, plugAddressFor, plugAddressOk, plugSettingsFor, renamedPlugs, savePlugs, type PlugEntry } from "./model/plugLibrary";
+import {
+  loadPlugs,
+  mergePlugsFromProgram,
+  plugAddressFor,
+  plugAddressOk,
+  plugSettingsFor,
+  plugsForProgram,
+  renamedPlugs,
+  savePlugs,
+  type PlugEntry,
+} from "./model/plugLibrary";
 import { CARNET_MAX, carnetMarkdown, loadCarnet, saveCarnet, sessionFromEvents, type SessionRecord } from "./model/carnet";
 import { FlashPanel } from "./components/FlashPanel";
 import { ShootingPanel } from "./components/ShootingPanel";
@@ -85,6 +95,7 @@ import {
   setWifiFrame,
   getWifiFrame,
   plugConfigFrame,
+  pingPlugFrame,
   EXPECTED_PROTOCOL_VERSION,
 } from "./protocol/commands";
 import {
@@ -471,7 +482,7 @@ function Editor() {
    * chaque frappe. */
   useEffect(() => {
     const id = setTimeout(() => {
-      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable, valveTable));
+      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable, valveTable, plugsForProgram(plugsRef.current)));
     }, 500);
     return () => clearTimeout(id);
   }, [nodes, edges, programName, flashTable, valveTable]);
@@ -911,7 +922,7 @@ function Editor() {
   };
 
   const handleExport = useCallback(async () => {
-    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
+    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsForProgram(plugsRef.current));
     const json = JSON.stringify(program, null, 2);
     const markSaved = () =>
       setSavedSignature(contentSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
@@ -962,6 +973,8 @@ function Editor() {
           const program = JSON.parse(String(reader.result));
           const { nodes: n, edges: e } = programToFlow(program);
           const name = program.name ?? "programme";
+          /* Prises du fichier : ajoutées à la liste locale si elles manquent (2026-11-13). */
+          if (Array.isArray(program.plugs)) setPlugs((prev) => mergePlugsFromProgram(prev, program.plugs ?? []));
           const flashes = isFlashTable(program.flashes) ? program.flashes : {};
           const valves = isValveTable(program.valves) ? program.valves : {};
           commit(() => {
@@ -981,6 +994,21 @@ function Editor() {
     },
     [commit, setNodes, setEdges],
   );
+
+  /* Après la connexion : chaque prise de la liste est interrogée, et le résultat va au
+   * journal (2026-11-13). Lecture seule : aucune prise n'est commandée. */
+  const pingPlugs = useCallback(async (transport: SerialTransport) => {
+    for (const plug of plugsRef.current) {
+      if (!plugAddressOk(plug.address)) continue;
+      try {
+        const reply = await transport.sendFrame(pingPlugFrame(plug.address));
+        const answered = reply.ok && reply.answered === true;
+        setLogEvents((ev) => [...ev, { tick: 0, kind: "plug_ping", channel: plug.name, value: answered ? 1 : 0 }]);
+      } catch {
+        setLogEvents((ev) => [...ev, { tick: 0, kind: "plug_ping", channel: plug.name, value: 0 }]);
+      }
+    }
+  }, []);
 
   /* Après la connexion : compare le programme de l'écran à celui de la carte
    * (2026-11-13). Ne remplace rien : l'écran garde ce qu'il montre, et le
@@ -1058,6 +1086,7 @@ function Editor() {
       setDeviceState("connected");
       saveJSON("autoReconnect", true);
       void checkBoardProgram(transport);
+      void pingPlugs(transport);
     } catch (err) {
       /* Release the port on ANY failure here (requestPort, open,
        * CONNECT/GET_INFO timeout...), not just the version-mismatch
@@ -1069,7 +1098,7 @@ function Editor() {
       setDeviceState("disconnected");
       setDeviceMessage(t("error.connect_failed", { message: err instanceof Error ? err.message : String(err) }));
     }
-  }, [checkBoardProgram]);
+  }, [checkBoardProgram, pingPlugs]);
 
   /* Au démarrage : reconnexion au port déjà autorisé, si la session précédente était connectée. */
   useEffect(() => {
@@ -1097,7 +1126,7 @@ function Editor() {
     setDeviceState("busy");
     setDeviceMessage(null);
     try {
-      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
+      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsForProgram(plugsRef.current));
       const reply = await transport.sendFrame(uploadProgramFrame(program));
       if (reply.ok) {
         uploadedNodesRef.current = program.nodes;
@@ -1145,6 +1174,7 @@ function Editor() {
         });
         uploadedNodesRef.current = program.nodes;
         setUploadedNodes(program.nodes);
+        if (Array.isArray(program.plugs)) setPlugs((prev) => mergePlugsFromProgram(prev, program.plugs ?? []));
         const flashes =isFlashTable(program.flashes) ? program.flashes : {};
         const valves = isValveTable(program.valves) ? program.valves : {};
         setFlashTable(flashes);
@@ -1312,6 +1342,9 @@ function Editor() {
   /** Texte du Journal pour une mesure de Chronomètre ou un Délai calculé,
    * résolu contre le programme envoyé (comme node_exec). */
   const describeLogEvent = useCallback((e: LogEvent): string | null => {
+    if (e.kind === "plug_ping") {
+      return t(e.value === 1 ? "log.plug_ping_ok" : "log.plug_ping_no", { plug: e.channel ?? "?" });
+    }
     if (e.node_index === undefined) return null;
     const node = uploadedNodesRef.current[e.node_index];
     const value = e.value ?? 0;

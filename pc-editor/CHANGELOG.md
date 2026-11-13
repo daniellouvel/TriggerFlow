@@ -3,6 +3,13 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.23 — 2026-11-13
+
+### Ajouté
+- Prises connectées : état au STOP par prise (aucun, allumer, éteindre), appliqué par la carte au STOP (firmware 0.3.9 requis).
+- La liste des prises part dans le fichier du programme (`plugs`) : un autre PC la retrouve à l'ouverture, et les prises manquantes sont ajoutées à la liste locale.
+- À la connexion, chaque prise est interrogée et le résultat (répond ou non) apparaît dans le journal.
+
 ## 0.2.22 — 2026-11-13
 
 ### Ajouté

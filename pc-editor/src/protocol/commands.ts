@@ -146,6 +146,11 @@ export function plugConfigFrame(address: string, driver: string, settings: Recor
   return jsonFrame({ cmd: "PLUG_CONFIG", address, driver, settings });
 }
 
+/** La carte interroge une prise (lecture seule), pour dire si elle répond (2026-11-13). */
+export function pingPlugFrame(address: string): Uint8Array {
+  return jsonFrame({ cmd: "PING_PLUG", address });
+}
+
 /** Nom du réseau et adresse de la carte, pour pré-remplir « Wi-Fi de la carte » (2026-11-13). */
 export function getWifiFrame(): Uint8Array {
   return jsonFrame({ cmd: "GET_WIFI" });

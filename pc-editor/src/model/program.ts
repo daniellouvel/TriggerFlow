@@ -50,6 +50,15 @@ export interface ProgramFile {
   flashes?: FlashTable;
   /** Électrovannes du programme (2026-11-06) : modèle par sortie, voir model/valveTable.ts. Ignoré par le firmware. */
   valves?: ValveTable;
+  /** Prises connectées du programme (2026-11-13) : nom, adresse, et état au STOP
+   * ("none", "on", "off"). Lu par la carte : c'est elle qui commande la prise au STOP. */
+  plugs?: ProgramPlug[];
+}
+
+export interface ProgramPlug {
+  name: string;
+  address: string;
+  stop?: "none" | "on" | "off";
 }
 
 export function createEmptyProgram(name: string): ProgramFile {

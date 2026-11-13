@@ -88,6 +88,18 @@ export function PlugPanel({ plugs, onChange, connected, onApply, onClose }: Prop
                     </label>
                   </div>
                 )}
+                <label>
+                  {t("plug.stop_state")}
+                  <select
+                    className="select-input"
+                    value={p.stopState ?? "none"}
+                    onChange={(e) => update(p.id, { stopState: e.target.value as "none" | "on" | "off" })}
+                  >
+                    <option value="none">{t("plug.stop_none")}</option>
+                    <option value="on">{t("plug.stop_on")}</option>
+                    <option value="off">{t("plug.stop_off")}</option>
+                  </select>
+                </label>
                 <div className="tuner-actions">
                   <button
                     className="tool-btn"

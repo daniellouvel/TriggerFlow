@@ -1,5 +1,5 @@
 import type { Edge } from "@xyflow/react";
-import type { ProgramFile } from "./program.ts";
+import type { ProgramFile, ProgramPlug } from "./program.ts";
 import { flowToProgram, type BlockNode } from "./graphAdapter.ts";
 import type { FlashTable } from "./flashLibrary.ts";
 import type { ValveTable } from "./valveTable.ts";
@@ -24,6 +24,7 @@ export function buildProgram(
   edges: Edge[],
   flashes: FlashTable,
   valves: ValveTable,
+  plugs: ProgramPlug[] = [],
 ): ProgramFile {
   const program = flowToProgram(name, nodes, edges);
   program.nodes = program.nodes.map((n) => {
@@ -49,5 +50,8 @@ export function buildProgram(
   });
   if (Object.keys(flashes).length > 0) program.flashes = flashes;
   if (Object.keys(valves).length > 0) program.valves = valves;
+  /* Table des prises (2026-11-13) : nom, adresse et état au STOP, pour que le fichier
+   * du programme porte les prises, et que la carte sache quoi faire au STOP. */
+  if (plugs.length > 0) program.plugs = plugs;
   return program;
 }
