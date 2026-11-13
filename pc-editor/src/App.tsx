@@ -33,7 +33,7 @@ import { assignValve, isValveTable, syncValveTable, type ValveTable } from "./mo
 import { LogPanel, type LogEvent } from "./components/LogPanel";
 import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsPanel";
 import { CarnetPanel } from "./components/CarnetPanel";
-import { DisplayPanel, WifiPanel } from "./components/SettingsPanel";
+import { DisplayPanel, WifiPanel, type WifiState } from "./components/SettingsPanel";
 import { PlugPanel } from "./components/PlugPanel";
 import { loadPlugs, plugAddressFor, plugAddressOk, savePlugs, type PlugEntry } from "./model/plugLibrary";
 import { CARNET_MAX, carnetMarkdown, loadCarnet, saveCarnet, sessionFromEvents, type SessionRecord } from "./model/carnet";
@@ -273,11 +273,20 @@ function Editor() {
   );
   /* Identifiants Wi-Fi envoyés à la carte (2026-11-13). Le mot de passe n'est jamais journalisé. */
   /* Réseau actuel de la carte, pour pré-remplir la fenêtre (2026-11-13). Null si rien n'est enregistré. */
-  const loadWifi = useCallback(async (): Promise<{ ssid: string; ip: string } | null> => {
+  const loadWifi = useCallback(async (): Promise<WifiState | null> => {
     const transport = transportRef.current;
     if (!transport?.connected) return null;
     const reply = await transport.sendFrame(getWifiFrame());
-    return reply.ok && reply.stored === true ? { ssid: String(reply.ssid), ip: String(reply.ip) } : null;
+    if (!reply.ok) return null;
+    return {
+      stored: reply.stored === true,
+      ssid: String(reply.ssid ?? ""),
+      ip: String(reply.ip ?? ""),
+      active: reply.active === true,
+      clients: Number(reply.clients ?? 0),
+      plugAcks: Number(reply.plug_acks ?? 0),
+      plugFailures: Number(reply.plug_failures ?? 0),
+    };
   }, []);
   const saveWifi = useCallback(async (ssid: string, password: string, ip: string, mask: string): Promise<string | null> => {
     const transport = transportRef.current;

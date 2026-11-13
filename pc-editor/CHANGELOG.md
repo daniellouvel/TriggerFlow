@@ -3,6 +3,11 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.16 — 2026-11-13
+
+### Ajouté
+- « Wi-Fi de la carte » : section « État du réseau » (réseau actif, appareils connectés, accusés et échecs des prises) et bouton Actualiser (firmware 0.3.6 requis).
+
 ## 0.2.15 — 2026-11-13
 
 ### Modifié

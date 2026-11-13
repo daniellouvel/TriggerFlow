@@ -120,9 +120,20 @@ export function DisplayPanel({ showMiniMap, onMiniMapChange, onClose }: DisplayP
   );
 }
 
+/** État du réseau de la carte, tel que GET_WIFI le renvoie (2026-11-13). */
+export interface WifiState {
+  stored: boolean;
+  ssid: string;
+  ip: string;
+  active: boolean;
+  clients: number;
+  plugAcks: number;
+  plugFailures: number;
+}
+
 interface WifiProps {
   connected: boolean;
-  onLoad: () => Promise<{ ssid: string; ip: string } | null>;
+  onLoad: () => Promise<WifiState | null>;
   onSave: (ssid: string, password: string, ip: string, mask: string) => Promise<string | null>;
   onClose: () => void;
 }
@@ -137,13 +148,23 @@ export function WifiPanel({ connected, onLoad, onSave, onClose }: WifiProps) {
   const [mask, setMask] = useState("255.255.255.0");
   const [message, setMessage] = useState<string | null>(null);
   const addressesValid = isIpv4(ip) && isIpv4(mask);
+  /* État en direct de la carte (réseau, appareils, accusés des prises). */
+  const [state, setState] = useState<WifiState | null>(null);
+  /* Actualiser ne touche qu'à l'état affiché, jamais aux champs que l'utilisateur saisit. */
+  const refresh = async () => {
+    const current = await onLoad();
+    if (current) setState(current);
+  };
   useEffect(() => {
     if (!connected) return;
     let cancelled = false;
     void onLoad().then((current) => {
       if (cancelled || !current) return;
-      setSsid(current.ssid);
-      setIp(current.ip);
+      setState(current);
+      if (current.stored) {
+        setSsid(current.ssid);
+        setIp(current.ip);
+      }
     });
     return () => {
       cancelled = true;
@@ -172,6 +193,19 @@ export function WifiPanel({ connected, onLoad, onSave, onClose }: WifiProps) {
       </div>
       <p className="empty-hint">{t("wifi.addresses_hint")}</p>
       {!addressesValid && <p className="io-error">{t("wifi.addresses_invalid")}</p>}
+      <div className="wifi-status">
+        <h3>{t("wifi.status_title")}</h3>
+        {state === null ? (
+          <p className="empty-hint">{t("wifi.status_unknown")}</p>
+        ) : (
+          <ul>
+            <li>{t("wifi.status_active")} : {state.active ? t("wifi.status_yes") : t("wifi.status_no")}</li>
+            <li>{t("wifi.status_clients")} : {state.clients}</li>
+            <li>{t("wifi.status_plug_acks")} : {state.plugAcks} · {t("wifi.status_plug_failures")} : {state.plugFailures}</li>
+          </ul>
+        )}
+        <button className="tool-btn" disabled={!connected} onClick={() => void refresh()}>{t("wifi.status_refresh")}</button>
+      </div>
       {!connected && <p className="empty-hint">{t("wifi.not_connected")}</p>}
       {message && <p className="empty-hint">{message}</p>}
       <div className="modal-actions">
