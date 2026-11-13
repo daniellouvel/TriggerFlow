@@ -154,6 +154,8 @@ export const fr: Record<string, string> = {
   "plug.address_invalid": "Adresse invalide : une IP (ex. 192.168.4.50) ou un nom local, sans espace.",
   "plug.default_name": "Prise {n}",
   "plug.add": "Ajouter une prise",
+  "plug.ok": "OK",
+  "chrono.plug_row": "Prise connectée #{id}",
   "plug.delete": "Supprimer",
   "action.plugs": "Prises connectées",
   "field.plug_action": "Action",

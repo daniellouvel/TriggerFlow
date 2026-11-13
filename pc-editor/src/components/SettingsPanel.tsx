@@ -1,6 +1,6 @@
 import { CATEGORY_ORDER, CATEGORY_COLOR_VAR, CATEGORY_LABEL_KEY, blocksByCategory, BLOCKS } from "../model/blocks";
 import { configurableFields, type BlockDefaults } from "../model/blockDefaults";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import { isIpv4 } from "../model/plugLibrary";
 
@@ -122,19 +122,33 @@ export function DisplayPanel({ showMiniMap, onMiniMapChange, onClose }: DisplayP
 
 interface WifiProps {
   connected: boolean;
+  onLoad: () => Promise<{ ssid: string; ip: string } | null>;
   onSave: (ssid: string, password: string, ip: string, mask: string) => Promise<string | null>;
   onClose: () => void;
 }
 
 /** Fenêtre « Wi-Fi de la carte » (2026-11-13) : le réseau que la carte crée pour
- * les prises connectées, et l'adresse de la carte sur ce réseau. */
-export function WifiPanel({ connected, onSave, onClose }: WifiProps) {
+ * les prises connectées, et l'adresse de la carte sur ce réseau. Le nom et
+ * l'adresse actuels sont relus sur la carte à l'ouverture. */
+export function WifiPanel({ connected, onLoad, onSave, onClose }: WifiProps) {
   const [ssid, setSsid] = useState("");
   const [password, setPassword] = useState("");
   const [ip, setIp] = useState("192.168.4.1");
   const [mask, setMask] = useState("255.255.255.0");
   const [message, setMessage] = useState<string | null>(null);
   const addressesValid = isIpv4(ip) && isIpv4(mask);
+  useEffect(() => {
+    if (!connected) return;
+    let cancelled = false;
+    void onLoad().then((current) => {
+      if (cancelled || !current) return;
+      setSsid(current.ssid);
+      setIp(current.ip);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [connected, onLoad]);
   return (
     <Modal title={t("wifi.title")} onClose={onClose}>
       <p className="empty-hint">{t("wifi.hint")}</p>

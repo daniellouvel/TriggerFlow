@@ -3,6 +3,16 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.14 — 2026-11-13
+
+### Ajouté
+- « Wi-Fi de la carte » : le nom du réseau et l'adresse actuels sont lus sur la carte à l'ouverture (firmware 0.3.5 requis).
+- « Prises connectées » : bouton OK pour fermer la fenêtre.
+- Chronogramme : une ligne par prise connectée, avec un rond plein pour « allumer » et un rond creux pour « éteindre » à l'instant de chaque commande (firmware 0.3.5 requis).
+
+### Corrigé
+- Blocs Prise connectée : choisir une couleur sur un bloc la donne aux autres blocs de la même prise (ON et OFF).
+
 ## 0.2.13 — 2026-11-13
 
 ### Corrigé

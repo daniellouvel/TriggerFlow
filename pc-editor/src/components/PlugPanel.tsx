@@ -58,6 +58,7 @@ export function PlugPanel({ plugs, onChange, onClose }: Props) {
           >
             {t("plug.add")}
           </button>
+          <button className="tool-btn" onClick={onClose}>{t("plug.ok")}</button>
         </div>
       </div>
     </div>

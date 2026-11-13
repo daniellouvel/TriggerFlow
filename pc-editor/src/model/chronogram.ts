@@ -18,7 +18,10 @@ export type ChronoMark =
   | { kind: "high"; start: number; end: number }
   | { kind: "input"; at: number }
   /** Attente d'un bloc DELAY : de son exécution (node_exec) à `end`. */
-  | { kind: "delay"; start: number; end: number };
+  | { kind: "delay"; start: number; end: number }
+  /** Commande envoyée à une Prise connectée à l'instant `at` (2026-11-13) :
+   * `on` = allumer (1) ou éteindre (0). Un instant, pas une durée. */
+  | { kind: "plug"; at: number; on: boolean };
 
 /** Ce qu'il faut savoir d'un bloc DELAY pour le tracer : son libellé de ligne
  * et sa durée en µs, lus dans le programme envoyé (pas dans le journal). */
@@ -26,6 +29,13 @@ export interface DelayInfo {
   label: string;
   durationUs: number;
   /** Couleur de repérage du bloc (hex), si l'utilisateur en a mis une. */
+  color?: string;
+}
+
+/** Ce qu'il faut savoir d'un bloc Prise connectée : le nom de sa prise (ligne
+ * du chronogramme) et sa couleur (2026-11-13). */
+export interface PlugInfo {
+  label: string;
   color?: string;
 }
 
@@ -49,6 +59,7 @@ export function buildChronogram(
   events: LogEvent[],
   delays: Map<number, DelayInfo> = new Map(),
   channelColors: Map<string, string> = new Map(),
+  plugs: Map<number, PlugInfo> = new Map(),
 ): Chronogram {
   // Dernière séquence seulement : on repart du dernier marqueur "start".
   const lastStart = events.map((e) => e.kind).lastIndexOf("start");
@@ -76,6 +87,19 @@ export function buildChronogram(
         row.color = d.color;
         row.marks.push({ kind: "delay", start: at, end: at + d.durationUs });
         span = Math.max(span, at + d.durationUs);
+      }
+      continue;
+    }
+    if (e.kind === "plug") {
+      /* Une commande de prise : repérée par son bloc (node_index), tracée sur la
+       * ligne de sa prise. Sans bloc connu, elle n'apparaît pas. */
+      const p = e.node_index !== undefined ? plugs.get(e.node_index) : undefined;
+      if (p) {
+        const at = e.tick - base;
+        const row = rowFor(p.label);
+        row.color = p.color;
+        row.marks.push({ kind: "plug", at, on: (e.value ?? 0) !== 0 });
+        span = Math.max(span, at);
       }
       continue;
     }

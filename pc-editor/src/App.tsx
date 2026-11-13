@@ -55,7 +55,7 @@ import { BLOCK_BY_TYPE, CATEGORY_COLOR_VAR } from "./model/blocks";
 import { blockColorHex } from "./model/blockColors";
 import { NEW_PROGRAM_FILE } from "./model/exampleProgram";
 import { validateGraph, MAX_PROGRAM_BLOCKS, durationMicros } from "./model/validate";
-import type { DelayInfo } from "./model/chronogram.ts";
+import type { DelayInfo, PlugInfo } from "./model/chronogram.ts";
 import { buildProgram } from "./model/buildProgram";
 import { deviceErrorKey, deviceFaultKey } from "./protocol/deviceErrors";
 import { findInsertPoint, insertBlockAt } from "./model/insertion";
@@ -82,6 +82,7 @@ import {
   getLogFrame,
   setTrimFrame,
   setWifiFrame,
+  getWifiFrame,
   EXPECTED_PROTOCOL_VERSION,
 } from "./protocol/commands";
 import {
@@ -271,6 +272,13 @@ function Editor() {
     [setNodes],
   );
   /* Identifiants Wi-Fi envoyés à la carte (2026-11-13). Le mot de passe n'est jamais journalisé. */
+  /* Réseau actuel de la carte, pour pré-remplir la fenêtre (2026-11-13). Null si rien n'est enregistré. */
+  const loadWifi = useCallback(async (): Promise<{ ssid: string; ip: string } | null> => {
+    const transport = transportRef.current;
+    if (!transport?.connected) return null;
+    const reply = await transport.sendFrame(getWifiFrame());
+    return reply.ok && reply.stored === true ? { ssid: String(reply.ssid), ip: String(reply.ip) } : null;
+  }, []);
   const saveWifi = useCallback(async (ssid: string, password: string, ip: string, mask: string): Promise<string | null> => {
     const transport = transportRef.current;
     if (!transport?.connected) return t("wifi.not_connected");
@@ -845,7 +853,13 @@ function Editor() {
         /* Couleur partagée (2026-11-12) : choisir une couleur sur un bloc la
          * donne à tous les blocs qui pilotent le même canal (Caméra ON et
          * Caméra OFF, par exemple). Le nom reste propre à chaque bloc. */
-        const channelOf = (n: (typeof ns)[number]) => (typeof n.data.params?.channel === "string" ? n.data.params.channel : undefined);
+        /* Une Prise connectée se regroupe par prise (2026-11-13) : ses blocs ON et OFF
+         * pilotent la même prise, comme deux blocs qui pilotent le même canal. */
+        const channelOf = (n: (typeof ns)[number]) => {
+          const key = n.data.blockType === "SMART_PLUG" ? n.data.params?.plug : n.data.params?.channel;
+          if (typeof key !== "string" || key === "") return undefined;
+          return n.data.blockType === "SMART_PLUG" ? `prise:${key}` : key;
+        };
         const target = ns.find((n) => n.id === nodeId);
         const channel = target ? channelOf(target) : undefined;
         const shareColor = "color" in patch && channel !== undefined;
@@ -1264,6 +1278,19 @@ function Editor() {
       /* Nom donné par l'utilisateur au bloc en priorité, sinon « Délai #id ». */
       const label = node.ui?.label?.trim() || t("chrono.delay_row", { id: node.id });
       table.set(index, { label, durationUs, color: blockColorHex(node.ui?.color) });
+    });
+    return table;
+  }, [uploadedNodes]);
+
+  /* Prises connectées du programme envoyé, indexées comme node_exec/plug (2026-11-13).
+   * Ligne du chronogramme : le nom de la prise, sinon « Prise connectée #id ». */
+  const plugTable = useMemo(() => {
+    const table = new Map<number, PlugInfo>();
+    uploadedNodes.forEach((node, index) => {
+      if (node.type !== "SMART_PLUG") return;
+      const named = typeof node.params.plug === "string" ? node.params.plug.trim() : "";
+      const label = named || t("chrono.plug_row", { id: node.id });
+      table.set(index, { label, color: blockColorHex(node.ui?.color) });
     });
     return table;
   }, [uploadedNodes]);
@@ -1779,6 +1806,7 @@ function Editor() {
             describe={describeLogEvent}
             delays={delayTable}
             channelColors={channelColors}
+            plugs={plugTable}
           />
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
         </div>
@@ -1839,7 +1867,12 @@ function Editor() {
       {plugOpen && <PlugPanel plugs={plugs} onChange={onPlugsChange} onClose={() => setPlugOpen(false)} />}
 
       {wifiOpen && (
-        <WifiPanel connected={deviceState === "connected"} onSave={saveWifi} onClose={() => setWifiOpen(false)} />
+        <WifiPanel
+          connected={deviceState === "connected"}
+          onLoad={loadWifi}
+          onSave={saveWifi}
+          onClose={() => setWifiOpen(false)}
+        />
       )}
       {displayOpen && (
         <DisplayPanel showMiniMap={showMiniMap} onMiniMapChange={toggleMiniMap} onClose={() => setDisplayOpen(false)} />

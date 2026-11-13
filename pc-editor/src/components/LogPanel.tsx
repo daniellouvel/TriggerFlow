@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { t } from "../i18n";
 import { ChronogramPanel } from "./ChronogramPanel.tsx";
-import type { DelayInfo } from "../model/chronogram.ts";
+import type { DelayInfo, PlugInfo } from "../model/chronogram.ts";
 
 /** channel/value are absent for "node_exec" (App.tsx's node-highlighting
  * signal, carries node_index instead -- see tf_event_log.h) -- filtered
@@ -21,6 +21,8 @@ interface Props {
   delays?: Map<number, DelayInfo>;
   /** Couleur de repérage par canal (App.tsx), pour le chronogramme. */
   channelColors?: Map<string, string>;
+  /** Prises connectées du programme envoyé, pour le chronogramme (2026-11-13). */
+  plugs?: Map<number, PlugInfo>;
 }
 
 /** Execution log (docs/mockups/block-editor-preview.html's "Journal
@@ -39,7 +41,7 @@ interface Props {
  * comme une ligne d'événement ordinaire ("start · undefined ·
  * undefined", channel/value n'ayant aucun sens pour ce genre -- voir
  * tf_event_log.h) ; affiché ici comme un séparateur visuel distinct. */
-export function LogPanel({ connected, events, onRefresh, onClear, describe, delays, channelColors }: Props) {
+export function LogPanel({ connected, events, onRefresh, onClear, describe, delays, channelColors, plugs }: Props) {
   const [onlyLastRun, setOnlyLastRun] = useState(true);
   /* Vue du journal ou chronogramme de la dernière séquence (2026-11-12). */
   const [view, setView] = useState<"journal" | "chrono">("journal");
@@ -86,7 +88,7 @@ export function LogPanel({ connected, events, onRefresh, onClear, describe, dela
       </div>
       {view === "chrono" ? (
         <div className="log-lines log-lines-chrono">
-          <ChronogramPanel events={events} delays={delays} channelColors={channelColors} />
+          <ChronogramPanel events={events} delays={delays} channelColors={channelColors} plugs={plugs} />
         </div>
       ) : (
       <div className="log-lines">

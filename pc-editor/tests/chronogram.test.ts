@@ -86,3 +86,22 @@ test("sans marqueur de démarrage, tout le journal est pris ; vide donne une éc
   assert.deepEqual(chrono.rows[0].marks, [{ kind: "high", start: 5, end: 5 }]);
   assert.deepEqual(buildChronogram([]), { rows: [], span: 1 });
 });
+
+test("une commande de prise apparaît sur la ligne de sa prise, à son instant", () => {
+  const events = [
+    { tick: 0, kind: "start" },
+    { tick: 100, kind: "plug", node_index: 5, value: 0 },
+    { tick: 1100, kind: "plug", node_index: 7, value: 1 }, // bloc inconnu : ignoré
+    { tick: 5000, kind: "plug", node_index: 5, value: 1 },
+  ] as unknown as LogEvent[];
+  const plugs = new Map([[5, { label: "Lumière studio", color: "#ff0000" }]]);
+  const { rows, span } = buildChronogram(events, new Map(), new Map(), plugs);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].channel, "Lumière studio");
+  assert.equal(rows[0].color, "#ff0000");
+  assert.deepEqual(rows[0].marks, [
+    { kind: "plug", at: 100, on: false },
+    { kind: "plug", at: 5000, on: true },
+  ]);
+  assert.equal(span, 5000);
+});

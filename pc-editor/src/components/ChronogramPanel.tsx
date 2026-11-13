@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
-import { buildChronogram, type ChronoMark, type DelayInfo } from "../model/chronogram.ts";
+import { buildChronogram, type ChronoMark, type DelayInfo, type PlugInfo } from "../model/chronogram.ts";
 import type { LogEvent } from "./LogPanel.tsx";
 
 const ROW_H = 26;
@@ -59,8 +59,8 @@ type Fmt = (us: number) => string;
  * événement de la ligne, pour lire un écart exact sans zoomer. */
 function rowSpanText(marks: ChronoMark[], fmt: Fmt): string {
   if (marks.length === 0) return "";
-  const starts = marks.map((m) => (m.kind === "input" ? m.at : m.start));
-  const ends = marks.map((m) => (m.kind === "input" ? m.at : m.kind === "pulse" ? m.start + m.width : m.end));
+  const starts = marks.map((m) => (m.kind === "input" || m.kind === "plug" ? m.at : m.start));
+  const ends = marks.map((m) => (m.kind === "input" || m.kind === "plug" ? m.at : m.kind === "pulse" ? m.start + m.width : m.end));
   return `${fmt(Math.min(...starts))} → ${fmt(Math.max(...ends))}`;
 }
 
@@ -80,6 +80,18 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
       <rect key={key} className="chrono-pulse" style={fill} x={x} y={top} width={w} height={h} rx={2}>
         <title>{`${head}${fmt(m.start)} → ${fmt(m.start + m.width)}`}</title>
       </rect>
+    );
+  }
+  if (m.kind === "plug") {
+    /* Commande de prise (2026-11-13) : un rond plein pour « allumer », un rond
+     * creux pour « éteindre ». Un instant, pas une durée. */
+    const x = frac(m.at, span) * VIEW_W;
+    const cy = y + rowH / 2;
+    const plugFill = m.on ? { fill: color ?? "currentColor" } : { fill: "none", stroke: color ?? "currentColor", strokeWidth: 2 };
+    return (
+      <circle key={key} className="chrono-plug" style={plugFill} cx={x} cy={cy} r={5}>
+        <title>{`${head}${fmt(m.at)} : ${m.on ? "allumer" : "éteindre"}`}</title>
+      </circle>
     );
   }
   if (m.kind === "input") {
@@ -117,10 +129,12 @@ export function ChronogramPanel({
   events,
   delays,
   channelColors,
+  plugs,
 }: {
   events: LogEvent[];
   delays?: Map<number, DelayInfo>;
   channelColors?: Map<string, string>;
+  plugs?: Map<number, PlugInfo>;
 }) {
   const [zoomIndex, setZoomIndex] = useState(0);
   const [large, setLarge] = useState(false);
@@ -165,7 +179,7 @@ export function ChronogramPanel({
     window.addEventListener("pointerup", up);
     return () => window.removeEventListener("pointerup", up);
   }, []);
-  const { rows, span } = buildChronogram(events, delays, channelColors);
+  const { rows, span } = buildChronogram(events, delays, channelColors, plugs);
 
   /* Échap ferme la fenêtre agrandie. */
   useEffect(() => {
