@@ -219,6 +219,7 @@ export function WifiPanel({ connected, onLoad, onSave, onClose }: WifiProps) {
         >
           {t("wifi.save")}
         </button>
+        <button className="tool-btn" onClick={onClose}>{t("common.ok")}</button>
       </div>
     </Modal>
   );

@@ -69,6 +69,7 @@ import { autoLayout } from "./model/autoLayout";
 import { useHiddenBlocks } from "./model/blockVisibility";
 import { useBlockDefaults } from "./model/blockDefaults";
 import { SerialTransport, isWebSerialSupported } from "./protocol/serialTransport";
+import { programFingerprint } from "./model/boardSync";
 import {
   uploadProgramFrame,
   downloadProgramFrame,
@@ -963,6 +964,32 @@ function Editor() {
     [commit, setNodes, setEdges],
   );
 
+  /* Après la connexion : compare le programme de l'écran à celui de la carte
+   * (2026-11-13). Ne remplace rien : l'écran garde ce qu'il montre, et le
+   * message dit si les deux sont identiques ou non. */
+  const checkBoardProgram = useCallback(async (transport: SerialTransport) => {
+    try {
+      const reply = await transport.sendFrame(downloadProgramFrame());
+      if (!reply.ok || !isValidProgramFile(reply.program)) {
+        setSyncedProgramJson(null);
+        setDeviceMessage(t("sync.board_empty"));
+        return;
+      }
+      const screen = buildProgram("", nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
+      if (programFingerprint(reply.program) === programFingerprint(screen)) {
+        setSyncedProgramJson(
+          programSignature(programNameRef.current, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current),
+        );
+        setDeviceMessage(null);
+      } else {
+        setSyncedProgramJson(null);
+        setDeviceMessage(t("sync.differs"));
+      }
+    } catch {
+      setSyncedProgramJson(null);
+    }
+  }, []);
+
   const handleConnect = useCallback(async (options?: { granted?: boolean }) => {
     /* Reconnexion automatique (options.granted) : silencieuse, sans message d'erreur. */
     if (!isWebSerialSupported()) {
@@ -1008,6 +1035,7 @@ function Editor() {
       }
       setDeviceState("connected");
       saveJSON("autoReconnect", true);
+      void checkBoardProgram(transport);
     } catch (err) {
       /* Release the port on ANY failure here (requestPort, open,
        * CONNECT/GET_INFO timeout...), not just the version-mismatch
@@ -1019,7 +1047,7 @@ function Editor() {
       setDeviceState("disconnected");
       setDeviceMessage(t("error.connect_failed", { message: err instanceof Error ? err.message : String(err) }));
     }
-  }, []);
+  }, [checkBoardProgram]);
 
   /* Au démarrage : reconnexion au port déjà autorisé, si la session précédente était connectée. */
   useEffect(() => {
