@@ -21,12 +21,14 @@ function freeNumber(plugs: PlugEntry[]): number {
   return n;
 }
 
-/** Fenêtre « Prises connectées » (2026-11-13) : nom, adresse, type et réglages de chaque prise.
- * Les réglages propres au type (voyants, état au démarrage) sont envoyés à la prise par la carte. */
+/** Fenêtre « Prises connectées » (2026-11-13) : la liste des prises, avec le nom et l'adresse.
+ * Les réglages d'une prise (type, voyants, état au démarrage, état au STOP) s'ouvrent dans
+ * sa propre fenêtre, par le bouton « Configurer ». */
 export function PlugPanel({ plugs, onChange, connected, onApply, onClose }: Props) {
-  const [messages, setMessages] = useState<Record<string, string>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
   const update = (id: string, patch: Partial<PlugEntry>) =>
     onChange(plugs.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  const editing = plugs.find((p) => p.id === editingId) ?? null;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -40,88 +42,33 @@ export function PlugPanel({ plugs, onChange, connected, onApply, onClose }: Prop
           {plugs.length === 0 && <p className="empty-hint">{t("plug.empty")}</p>}
           {plugs.map((p) => {
             const addressValid = plugAddressOk(p.address);
-            const type: PlugType = p.type ?? "shelly_gen1";
+            const duplicate = p.name.trim() !== "" && plugs.some((q) => q.id !== p.id && q.name.trim() === p.name.trim());
             return (
-              <div className="flash-lib-row" key={p.id}>
-                <input
-                  className="select-input"
-                  value={p.name}
-                  placeholder={t("plug.name_placeholder")}
-                  aria-label={t("plug.name")}
-                  onChange={(e) => update(p.id, { name: e.target.value })}
-                />
-                <input
-                  className="select-input mono"
-                  value={p.address}
-                  placeholder="192.168.4.50"
-                  aria-label={t("plug.address")}
-                  aria-invalid={!addressValid}
-                  onChange={(e) => update(p.id, { address: e.target.value.trim() })}
-                />
-                <select className="select-input" value={type} onChange={(e) => update(p.id, { type: e.target.value as PlugType })}>
-                  {PLUG_TYPES.map((o) => (
-                    <option key={o.value} value={o.value}>{t(o.labelKey)}</option>
-                  ))}
-                </select>
-                {/* Options du type : seules celles que le pilote de ce type sait régler (Shelly Gen1 pour l'instant). */}
-                {type === "shelly_gen1" && (
-                  <div className="plug-settings">
-                    <label className="settings-block-row">
-                      <input type="checkbox" checked={p.ledWifiOff === true} onChange={(e) => update(p.id, { ledWifiOff: e.target.checked })} />
-                      {t("plug.led_wifi_off")}
-                    </label>
-                    <label className="settings-block-row">
-                      <input type="checkbox" checked={p.ledPowerOff === true} onChange={(e) => update(p.id, { ledPowerOff: e.target.checked })} />
-                      {t("plug.led_power_off")}
-                    </label>
-                    <label>
-                      {t("plug.default_state")}
-                      <select
-                        className="select-input"
-                        value={p.defaultState ?? "off"}
-                        onChange={(e) => update(p.id, { defaultState: e.target.value as PlugDefaultState })}
-                      >
-                        <option value="off">{t("plug.default_state.off")}</option>
-                        <option value="on">{t("plug.default_state.on")}</option>
-                        <option value="last">{t("plug.default_state.last")}</option>
-                      </select>
-                    </label>
-                  </div>
-                )}
-                <label>
-                  {t("plug.stop_state")}
-                  <select
+              <div className="plug-row" key={p.id}>
+                <div className="plug-row-main">
+                  <input
                     className="select-input"
-                    value={p.stopState ?? "none"}
-                    onChange={(e) => update(p.id, { stopState: e.target.value as "none" | "on" | "off" })}
-                  >
-                    <option value="none">{t("plug.stop_none")}</option>
-                    <option value="on">{t("plug.stop_on")}</option>
-                    <option value="off">{t("plug.stop_off")}</option>
-                  </select>
-                </label>
-                <div className="tuner-actions">
-                  <button
-                    className="tool-btn"
-                    disabled={!connected || !addressValid}
-                    title={connected ? "" : t("plug.needs_connection")}
-                    onClick={async () => {
-                      const error = await onApply(p);
-                      setMessages((m) => ({ ...m, [p.id]: error ?? t("plug.applied") }));
-                    }}
-                  >
-                    {t("plug.apply")}
-                  </button>
+                    value={p.name}
+                    placeholder={t("plug.name_placeholder")}
+                    aria-label={t("plug.name")}
+                    onChange={(e) => update(p.id, { name: e.target.value })}
+                  />
+                  <input
+                    className="select-input mono"
+                    value={p.address}
+                    placeholder="192.168.4.50"
+                    aria-label={t("plug.address")}
+                    aria-invalid={!addressValid}
+                    onChange={(e) => update(p.id, { address: e.target.value.trim() })}
+                  />
+                  <button className="tool-btn" onClick={() => setEditingId(p.id)}>{t("plug.configure")}</button>
                   <button className="tool-btn" onClick={() => onChange(plugs.filter((x) => x.id !== p.id))}>
                     {t("plug.delete")}
                   </button>
                 </div>
-                {messages[p.id] && <p className="empty-hint">{messages[p.id]}</p>}
                 {!addressValid && <p className="io-error">{t("plug.address_invalid")}</p>}
                 {p.name.trim() === "" && <p className="io-error">{t("plug.name_empty")}</p>}
-                {p.name.trim() !== "" && plugs.some((q) => q.id !== p.id && q.name.trim() === p.name.trim()) && (
-                  <p className="io-error">{t("plug.name_duplicate")}</p>
-                )}
+                {duplicate && <p className="io-error">{t("plug.name_duplicate")}</p>}
               </div>
             );
           })}
@@ -132,6 +79,100 @@ export function PlugPanel({ plugs, onChange, connected, onApply, onClose }: Prop
             onClick={() => onChange([...plugs, { id: newPlugId(), name: t("plug.default_name", { n: freeNumber(plugs) }), address: "" }])}
           >
             {t("plug.add")}
+          </button>
+          <button className="tool-btn" onClick={onClose}>{t("plug.ok")}</button>
+        </div>
+      </div>
+      {editing && (
+        <PlugConfig
+          plug={editing}
+          connected={connected}
+          onChange={(patch) => update(editing.id, patch)}
+          onApply={() => onApply(editing)}
+          onClose={() => setEditingId(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+interface ConfigProps {
+  plug: PlugEntry;
+  connected: boolean;
+  onChange: (patch: Partial<PlugEntry>) => void;
+  onApply: () => Promise<string | null>;
+  onClose: () => void;
+}
+
+/** Configuration d'une prise (2026-11-13) : type, réglages propres au type, état au STOP,
+ * et « Appliquer à la prise ». Ouverte depuis la liste, pour ne pas la charger. */
+function PlugConfig({ plug, connected, onChange, onApply, onClose }: ConfigProps) {
+  const [message, setMessage] = useState<string | null>(null);
+  const type: PlugType = plug.type ?? "shelly_gen1";
+  const addressValid = plugAddressOk(plug.address);
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-panel plug-config-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>{t("plug.config_title", { name: plug.name || "?" })}</h2>
+          <button className="tool-btn" onClick={onClose}>✕</button>
+        </div>
+        <div className="flash-scroll">
+          <label>
+            {t("plug.type")}
+            <select className="select-input" value={type} onChange={(e) => onChange({ type: e.target.value as PlugType })}>
+              {PLUG_TYPES.map((o) => (
+                <option key={o.value} value={o.value}>{t(o.labelKey)}</option>
+              ))}
+            </select>
+          </label>
+          {/* Options du type : seules celles que le pilote de ce type sait régler (Shelly Gen1 pour l'instant). */}
+          {type === "shelly_gen1" && (
+            <div className="plug-settings">
+              <label className="settings-block-row">
+                <input type="checkbox" checked={plug.ledWifiOff === true} onChange={(e) => onChange({ ledWifiOff: e.target.checked })} />
+                {t("plug.led_wifi_off")}
+              </label>
+              <label className="settings-block-row">
+                <input type="checkbox" checked={plug.ledPowerOff === true} onChange={(e) => onChange({ ledPowerOff: e.target.checked })} />
+                {t("plug.led_power_off")}
+              </label>
+              <label>
+                {t("plug.default_state")}
+                <select
+                  className="select-input"
+                  value={plug.defaultState ?? "off"}
+                  onChange={(e) => onChange({ defaultState: e.target.value as PlugDefaultState })}
+                >
+                  <option value="off">{t("plug.default_state.off")}</option>
+                  <option value="on">{t("plug.default_state.on")}</option>
+                  <option value="last">{t("plug.default_state.last")}</option>
+                </select>
+              </label>
+            </div>
+          )}
+          <label>
+            {t("plug.stop_state")}
+            <select
+              className="select-input"
+              value={plug.stopState ?? "none"}
+              onChange={(e) => onChange({ stopState: e.target.value as "none" | "on" | "off" })}
+            >
+              <option value="none">{t("plug.stop_none")}</option>
+              <option value="on">{t("plug.stop_on")}</option>
+              <option value="off">{t("plug.stop_off")}</option>
+            </select>
+          </label>
+          {message && <p className="empty-hint">{message}</p>}
+        </div>
+        <div className="modal-actions">
+          <button
+            className="tool-btn"
+            disabled={!connected || !addressValid}
+            title={connected ? "" : t("plug.needs_connection")}
+            onClick={async () => setMessage((await onApply()) ?? t("plug.applied"))}
+          >
+            {t("plug.apply")}
           </button>
           <button className="tool-btn" onClick={onClose}>{t("plug.ok")}</button>
         </div>

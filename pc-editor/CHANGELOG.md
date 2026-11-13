@@ -3,6 +3,17 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.25 — 2026-11-13
+
+### Modifié
+- « Prises connectées » : la fenêtre ne montre que la liste (nom, adresse, Configurer, Supprimer). Les réglages d'une prise (type, voyants, état au démarrage, état au STOP, Appliquer) s'ouvrent dans une fenêtre « Configuration : <nom> », par le bouton Configurer.
+
+## 0.2.24 — 2026-11-13
+
+### Ajouté
+- L'indicateur « programme modifié » tient compte des prises utilisées par les blocs (adresse, état au STOP). Changer l'état au STOP d'une prise signale donc qu'il faut renvoyer le programme.
+- Le journal affiche les commandes de prise non acquittées, avec l'adresse de la prise (firmware 0.3.10 requis).
+
 ## 0.2.23 — 2026-11-13
 
 ### Ajouté

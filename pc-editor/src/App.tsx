@@ -116,17 +116,40 @@ import { t } from "./i18n";
  * qui diffère forcément d'un appel à l'autre même pour un contenu
  * identique ; l'exclure est nécessaire, sinon la comparaison ne matche
  * jamais et le bouton reste rouge indéfiniment. */
-function programSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): string {
+/** Une prise telle qu'elle entre dans la comparaison : la liste locale ou celle d'un fichier. */
+type SignaturePlug = { name: string; address: string; stop?: string; stopState?: string };
+
+function programSignature(
+  name: string,
+  nodes: BlockNodeType[],
+  edges: Edge[],
+  flashes: FlashTable,
+  valves: ValveTable,
+  plugs: SignaturePlug[] = [],
+): string {
   /* Un téléchargement remet les blocs en disposition Ranger : la disposition n'est donc pas
    * ce qui distingue le programme envoyé. Même critère que « non enregistré » (2026-11-07). */
-  return contentSignature(name, nodes, edges, flashes, valves);
+  return contentSignature(name, nodes, edges, flashes, valves, plugs);
 }
 
 /** Signature du CONTENU, pour le marquage « non enregistré » (2026-11-06).
  * Les positions sont exclues : déplacer un bloc ou lancer Ranger ne change
  * pas le programme, et ne doit pas faire clignoter le point orange. */
-function contentSignature(name: string, nodes: BlockNodeType[], edges: Edge[], flashes: FlashTable, valves: ValveTable): string {
-  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes, valves);
+function contentSignature(
+  name: string,
+  nodes: BlockNodeType[],
+  edges: Edge[],
+  flashes: FlashTable,
+  valves: ValveTable,
+  plugs: SignaturePlug[] = [],
+): string {
+  /* Seules les prises utilisées par un bloc entrent dans la comparaison (2026-11-13) :
+   * changer le STOP d'une prise que personne n'utilise ne change pas le programme. */
+  const used = new Set(nodes.filter((n) => n.data.blockType === "SMART_PLUG").map((n) => String(n.data.params.plug ?? "")));
+  const usedPlugs = plugs
+    .filter((p) => used.has(p.name))
+    .map((p) => ({ name: p.name, address: p.address, stop: (p.stopState ?? p.stop ?? "none") as "none" | "on" | "off" }));
+  const { metadata: _metadata, ...rest } = buildProgram(name, nodes, edges, flashes, valves, usedPlugs);
   return JSON.stringify({ ...rest, nodes: rest.nodes.map(({ position: _position, ...n }) => n) });
 }
 
@@ -505,8 +528,8 @@ function Editor() {
     ),
   );
   const currentSignature = useMemo(
-    () => contentSignature(programName, nodes, edges, flashTable, valveTable),
-    [programName, nodes, edges, flashTable, valveTable],
+    () => contentSignature(programName, nodes, edges, flashTable, valveTable, plugs),
+    [programName, nodes, edges, flashTable, valveTable, plugs],
   );
   const dirty = savedSignature !== currentSignature;
 
@@ -925,7 +948,7 @@ function Editor() {
     const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsForProgram(plugsRef.current));
     const json = JSON.stringify(program, null, 2);
     const markSaved = () =>
-      setSavedSignature(contentSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
+      setSavedSignature(contentSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsRef.current));
     const pickers = window as unknown as FilePickers;
     if (pickers.showSaveFilePicker) {
       try {
@@ -985,7 +1008,7 @@ function Editor() {
           });
           setFlashTable(flashes);
           setValveTable(valves);
-          setSavedSignature(contentSignature(name, n, e, flashes, valves));
+          setSavedSignature(contentSignature(name, n, e, flashes, valves, program.plugs ?? []));
         } catch {
           void showMessage(t("error.import_failed"));
         }
@@ -1028,7 +1051,7 @@ function Editor() {
       const screen = buildProgram("", nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
       if (programFingerprint(reply.program) === programFingerprint(screen)) {
         setSyncedProgramJson(
-          programSignature(programNameRef.current, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current),
+          programSignature(programNameRef.current, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsRef.current),
         );
         setDeviceMessage(null);
       } else {
@@ -1132,7 +1155,7 @@ function Editor() {
         uploadedNodesRef.current = program.nodes;
         setUploadedNodes(program.nodes);
         setTrims({});
-        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
+        setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsRef.current));
         setCompileErrorNodeId(null);
       } else if (typeof reply.node_index === "number") {
         /* node_index is the compiled IR index -- the same order as
@@ -1140,7 +1163,7 @@ function Editor() {
          * relied on already by GET_LOG's node_exec mapping). */
         const badNodeId = program.nodes[reply.node_index]?.id;
         setCompileErrorNodeId(badNodeId !== undefined ? String(badNodeId) : null);
-        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current));
+        setCompileErrorProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsRef.current));
       }
       setDeviceMessage(reply.ok ? t("device.upload_ok") : refusal(reply.error));
       return reply.ok;
@@ -1183,7 +1206,7 @@ function Editor() {
         /* Same shape as currentProgramJson will settle to once nodes/edges/
          * programName above actually commit, so the button reads "synced"
          * immediately rather than flashing red for one render. */
-        setSyncedProgramJson(programSignature(name, n, e, flashes, valves));
+        setSyncedProgramJson(programSignature(name, n, e, flashes, valves, program.plugs ?? []));
         setDeviceMessage(t("device.download_ok"));
       } else {
         setDeviceMessage(refusal(reply.error));
@@ -1342,6 +1365,10 @@ function Editor() {
   /** Texte du Journal pour une mesure de Chronomètre ou un Délai calculé,
    * résolu contre le programme envoyé (comme node_exec). */
   const describeLogEvent = useCallback((e: LogEvent): string | null => {
+    if (e.kind === "plug_fail") {
+      /* Commande de prise non acquittée pendant la séquence (2026-11-13). */
+      return t("log.plug_fail", { address: e.address ?? "?" });
+    }
     if (e.kind === "plug_ping") {
       return t(e.value === 1 ? "log.plug_ping_ok" : "log.plug_ping_no", { plug: e.channel ?? "?" });
     }
@@ -1416,8 +1443,8 @@ function Editor() {
    * blocs) rend ça négligeable ; à revoir si ça devient un vrai graphe
    * énorme. */
   const currentProgramJson = useMemo(
-    () => programSignature(programName, nodes, edges, flashTable, valveTable),
-    [programName, nodes, edges, flashTable, valveTable],
+    () => programSignature(programName, nodes, edges, flashTable, valveTable, plugs),
+    [programName, nodes, edges, flashTable, valveTable, plugs],
   );
   const programDirty = syncedProgramJson === null || currentProgramJson !== syncedProgramJson;
   /* Taille du programme telle que le firmware la vérifiera à l'envoi

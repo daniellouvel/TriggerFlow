@@ -7,7 +7,7 @@ import type { DelayInfo, PlugInfo } from "../model/chronogram.ts";
  * signal, carries node_index instead -- see tf_event_log.h) -- filtered
  * out of this panel's display below, a human reading the journal cares
  * about hardware actions, not every control-flow step. */
-export type LogEvent = { tick: number; kind: string; channel?: string; value?: number; node_index?: number };
+export type LogEvent = { tick: number; kind: string; channel?: string; value?: number; node_index?: number; address?: string };
 
 interface Props {
   connected: boolean;
