@@ -261,7 +261,7 @@ function Editor() {
   useEffect(() => {
     blockDefaultsRef.current = blockDefaults;
   }, [blockDefaults]);
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, fitView } = useReactFlow();
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   const transportRef = useRef<SerialTransport | null>(null);
@@ -846,7 +846,12 @@ function Editor() {
     commit(() => {
       setNodes((ns) => autoLayout(ns, edgesRef.current));
     });
-  }, [commit, setNodes]);
+    /* Recentre le canevas sur le programme réorganisé, une fois les blocs replacés
+     * (refonte, 2026-11-15). */
+    requestAnimationFrame(() => {
+      void fitView({ padding: 0.2, duration: 300 });
+    });
+  }, [commit, setNodes, fitView]);
 
   const onNodeContextMenu = useCallback((event: React.MouseEvent, node: BlockNodeType) => {
     event.preventDefault();

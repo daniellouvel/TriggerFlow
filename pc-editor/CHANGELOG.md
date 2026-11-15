@@ -3,6 +3,12 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.28 — 2026-11-15
+
+### Modifié
+- Réorganiser recentre le canevas sur le programme une fois les blocs replacés.
+- Réglage de l'électrovanne (Vanne) dans le bloc de programmation à droite, avec les propriétés ; le journal reprend sa place d'avant.
+
 ## 0.2.27 — 2026-11-15
 
 ### Modifié
