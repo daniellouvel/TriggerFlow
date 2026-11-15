@@ -1883,16 +1883,35 @@ function Editor() {
           {/* Propriétés et journal dans un même bloc (refonte, 2026-11-15) : même contenu, regroupé. */}
           <div className="props-group">
             <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} plugs={plugs} />
-            <LogPanel
-              connected={deviceState === "connected"}
-              events={logEvents}
-              onRefresh={pollLog}
-              onClear={() => setLogEvents([])}
-              describe={describeLogEvent}
-              delays={delayTable}
-              channelColors={channelColors}
-              plugs={plugTable}
-            />
+            {selectedNode?.data.blockType === "VALVE" && (
+              <ValvePanel
+                key={selectedNode.id}
+                node={selectedNode}
+                library={valveLibrary}
+                table={valveTable}
+                draft={String(selectedNode.data.params.valveDraft ?? "")}
+                onDraftChange={(value) => onParamChange(selectedNode.id, "valveDraft", value)}
+                onAssign={(output, profile) => {
+                  setValveTable((table) => assignValve(table, output, profile));
+                  /* Le modèle a quitté sa sortie : les autres blocs qui le proposaient en choix en cours reprennent
+                   * l'état de leur sortie. */
+                  if (profile) {
+                    setNodes((ns) =>
+                      ns.map((n) =>
+                        n.data.blockType === "VALVE" &&
+                        n.data.params.channel !== output &&
+                        String(n.data.params.valveDraft ?? "").endsWith(`|${profile.id}`)
+                          ? { ...n, data: { ...n.data, params: { ...n.data.params, valveDraft: "" } } }
+                          : n,
+                      ),
+                    );
+                  }
+                }}
+                onSetModelOpenMs={(modelId, openMs) =>
+                  handleValveLibraryChange(valveLibrary.map((v) => (v.id === modelId ? { ...v, openMs } : v)))
+                }
+              />
+            )}
           </div>
           <ShootingPanel
             nodes={nodes}
@@ -1916,35 +1935,6 @@ function Editor() {
               onChange={onParamChange}
             />
           )}
-          {selectedNode?.data.blockType === "VALVE" && (
-            <ValvePanel
-              key={selectedNode.id}
-              node={selectedNode}
-              library={valveLibrary}
-              table={valveTable}
-              draft={String(selectedNode.data.params.valveDraft ?? "")}
-              onDraftChange={(value) => onParamChange(selectedNode.id, "valveDraft", value)}
-              onAssign={(output, profile) => {
-                setValveTable((table) => assignValve(table, output, profile));
-                /* Le modèle a quitté sa sortie : les autres blocs qui le proposaient en choix en cours reprennent
-                 * l'état de leur sortie. */
-                if (profile) {
-                  setNodes((ns) =>
-                    ns.map((n) =>
-                      n.data.blockType === "VALVE" &&
-                      n.data.params.channel !== output &&
-                      String(n.data.params.valveDraft ?? "").endsWith(`|${profile.id}`)
-                        ? { ...n, data: { ...n.data, params: { ...n.data.params, valveDraft: "" } } }
-                        : n,
-                    ),
-                  );
-                }
-              }}
-              onSetModelOpenMs={(modelId, openMs) =>
-                handleValveLibraryChange(valveLibrary.map((v) => (v.id === modelId ? { ...v, openMs } : v)))
-              }
-            />
-          )}
           {selectedNode?.data.blockType === "FLASH_TRIGGER" && (
             <FlashTriggerPanel
               key={selectedNode.id}
@@ -1956,6 +1946,18 @@ function Editor() {
               onSaveCalibration={saveFlashCalibration}
             />
           )}
+          <div className="journal-slot">
+            <LogPanel
+              connected={deviceState === "connected"}
+              events={logEvents}
+              onRefresh={pollLog}
+              onClear={() => setLogEvents([])}
+              describe={describeLogEvent}
+              delays={delayTable}
+              channelColors={channelColors}
+              plugs={plugTable}
+            />
+          </div>
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
         </div>
       </div>
