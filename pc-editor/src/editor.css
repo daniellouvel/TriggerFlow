@@ -70,13 +70,15 @@
   flex-direction: column;
   background: var(--bg);
   color: var(--text);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 /* toolbar */
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  row-gap: 8px;
   gap: 12px;
   padding: 8px 14px;
   background: var(--surface);
@@ -89,20 +91,20 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-dim);
-  font-size: 12.5px;
+  font-size: 14px;
   padding: 4px 6px;
   border-radius: 6px;
   width: 220px;
 }
 .filename-input:hover, .filename-input:focus { border-color: var(--border); background: var(--surface-2); }
-.tool-group { display: flex; gap: 4px; }
+.tool-group { display: flex; flex-wrap: wrap; gap: 4px; }
 .tool-btn {
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text-dim);
   border-radius: 6px;
   padding: 6px 10px;
-  font-size: 12.5px;
+  font-size: 14px;
   cursor: pointer;
 }
 .tool-btn:hover { border-color: var(--border-strong); color: var(--text); }
@@ -122,7 +124,7 @@
 .spacer { flex: 1; }
 .warning-pill {
   display: flex; align-items: center; gap: 6px;
-  font-size: 12px; color: var(--cat-time);
+  font-size: 13.5px; color: var(--cat-time);
   background: color-mix(in srgb, var(--cat-time) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--cat-time) 40%, transparent);
   border-radius: 20px; padding: 5px 12px;
@@ -134,7 +136,7 @@
 }
 
 .device-status-pill {
-  font-size: 12px;
+  font-size: 13.5px;
   color: var(--text-dim);
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -168,7 +170,7 @@
 /* io monitor */
 .manual-toggle {
   display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 10px; font-size: 12.5px; color: var(--text-dim);
+  margin-bottom: 10px; font-size: 14px; color: var(--text-dim);
 }
 .switch {
   width: 30px; height: 17px; border-radius: 20px; background: var(--border-strong);
@@ -187,7 +189,7 @@
 
 .io-tabs { display: flex; gap: 4px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
 .io-tab {
-  font-size: 11px; padding: 5px 10px; border-radius: 6px 6px 0 0;
+  font-size: 12.5px; padding: 5px 10px; border-radius: 6px 6px 0 0;
   color: var(--text-faint); cursor: pointer; border: 1px solid transparent;
 }
 .io-tab.active { color: var(--text); background: var(--surface-2); border-color: var(--border); border-bottom-color: var(--surface-2); }
@@ -195,13 +197,13 @@
 .io-row {
   display: flex; justify-content: space-between; align-items: center;
   padding: 6px 8px; border-radius: 6px; background: var(--surface-2);
-  font-size: 12px;
+  font-size: 13.5px;
 }
 .io-name { color: var(--text-dim); }
-.io-error { font-size: 11.5px; color: var(--cat-output); margin-top: 8px; }
+.io-error { font-size: 13px; color: var(--cat-output); margin-top: 8px; }
 .pill {
   font-family: "IBM Plex Mono", ui-monospace, Consolas, monospace;
-  font-size: 10.5px; font-weight: 600; letter-spacing: .03em;
+  font-size: 12.5px; font-weight: 600; letter-spacing: .03em;
   padding: 2px 8px; border-radius: 20px;
 }
 .pill.on { background: color-mix(in srgb, var(--cat-input) 20%, transparent); color: var(--cat-input); }
@@ -220,52 +222,52 @@
 .tuner-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; }
 .tuner-mark.threshold { background: var(--cat-output); }
 .tuner-mark.level-a, .tuner-mark.level-b { background: var(--text-dim); }
-.tuner-scale { display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 6px; }
-.tuner-values { display: flex; gap: 10px; font-size: 11.5px; color: var(--text-dim); margin-bottom: 8px; }
+.tuner-scale { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
+.tuner-values { display: flex; gap: 10px; font-size: 13px; color: var(--text-dim); margin-bottom: 8px; }
 .tuner-values .threshold { color: var(--cat-output); }
 .tuner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
 
 /* shooting panel (ShootingPanel, 2026-11-02) */
 .shoot-row { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; cursor: pointer; }
 .shoot-row.active { border-color: var(--accent); }
-.shoot-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; gap: 8px; }
+.shoot-head { display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 6px; gap: 8px; }
 .shoot-trim { color: var(--cat-output); font-weight: 600; }
 .log-measure .evt { color: var(--cat-input); }
 
 /* flash panel (FlashPanel, 2026-11-02) */
 .modal-panel.flash-panel { width: min(720px, 100%); max-height: 88vh; }
 .flash-scroll { overflow-y: auto; flex: 1; margin: 8px 0; padding-right: 4px; }
-.flash-scroll h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-dim); margin: 14px 0 4px; }
-.flash-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 6px 0; }
+.flash-scroll h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-dim); margin: 14px 0 4px; }
+.flash-table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 6px 0; }
 .flash-table th { text-align: left; color: var(--text-faint); font-weight: 600; padding: 4px; }
 .flash-table td { padding: 3px 4px; vertical-align: middle; }
 .flash-table .pill { margin-left: 6px; }
 .flash-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
-.flash-form label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-dim); }
-.flash-shots { font-size: 11.5px; color: var(--text-dim); }
-.flash-lib-row { display: flex; flex-direction: column; font-size: 12px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.flash-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-dim); }
+.flash-shots { font-size: 13px; color: var(--text-dim); }
+.flash-lib-row { display: flex; flex-direction: column; font-size: 13.5px; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .flash-lib-name { font-weight: 600; }
 .modal-actions { gap: 6px; }
 
 /* execution log */
 .log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-.log-head h2 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-faint); font-weight: 600; }
+.log-head h2 { margin: 0; font-size: 12.5px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-faint); font-weight: 600; }
 .log-actions { display: flex; gap: 6px; }
 /* Seules les lignes défilent (2026-09-18) -- "Vider"/"Rafraîchir" dans
  * .log-head restent hors de cette zone, donc ils ne bougent jamais avec
  * le contenu, sans avoir besoin d'un en-tête "sticky". */
-.log-lines { font-size: 12px; line-height: 1.5; max-height: 200px; overflow-y: auto; overflow-x: hidden; }
+.log-lines { font-size: 13.5px; line-height: 1.5; max-height: 200px; overflow-y: auto; overflow-x: hidden; }
 /* Horodatage au-dessus de l'événement (2026-09-18), pas côte à côte --
  * la colonne de droite (~280px) est trop étroite pour les deux sur une
  * ligne sans tronquer la valeur (déjà arrivé : un événement "pulse"
  * avec une grande durée débordait hors champ, caché derrière une barre
  * de défilement horizontale qu'on pouvait facilement rater). */
 .log-line { display: flex; flex-direction: column; margin-bottom: 3px; }
-.log-line .t { color: var(--text-faint); font-size: 10.5px; }
+.log-line .t { color: var(--text-faint); font-size: 12.5px; }
 .log-line .evt { color: var(--text); white-space: normal; word-break: break-word; }
 .log-run-marker {
   margin: 6px 0; padding-top: 4px; border-top: 1px dashed var(--border-strong);
-  font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--accent);
+  font-size: 12.5px; font-weight: 600; letter-spacing: .04em; color: var(--accent);
 }
 .log-run-marker .t { color: var(--text-faint); font-weight: 400; }
 
@@ -276,7 +278,7 @@
 
 /* palette */
 .palette { padding: 12px; overflow-y: auto; }
-.palette h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-faint); margin: 0 0 10px; font-weight: 600; }
+.palette h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-faint); margin: 0 0 10px; font-weight: 600; }
 .palette-search {
   width: 100%;
   border: 1px solid var(--border);
@@ -284,13 +286,13 @@
   color: var(--text);
   border-radius: 6px;
   padding: 6px 9px;
-  font-size: 12.5px;
+  font-size: 14px;
   margin-bottom: 12px;
   box-sizing: border-box;
 }
 .palette-search::placeholder { color: var(--text-faint); }
 .cat { margin-bottom: 14px; }
-.cat-head { display: flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 6px; }
+.cat-head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 6px; }
 .cat-swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
 .cat-items { display: flex; flex-direction: column; gap: 3px; }
 .block-chip {
@@ -298,7 +300,7 @@
   background: var(--surface-2);
   border-radius: 6px;
   padding: 6px 9px;
-  font-size: 12.5px;
+  font-size: 14px;
   cursor: grab;
   color: var(--text);
 }
@@ -309,12 +311,12 @@
 
 /* panels (properties) */
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 12px; }
-.panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-faint); margin: 0 0 10px; font-weight: 600; display: flex; justify-content: space-between; }
-.empty-hint { font-size: 12.5px; color: var(--text-faint); }
-.prop-node-tag { font-size: 12.5px; font-weight: 600; margin-bottom: 12px; }
+.panel h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .09em; color: var(--text-faint); margin: 0 0 10px; font-weight: 600; display: flex; justify-content: space-between; }
+.empty-hint { font-size: 14px; color: var(--text-faint); }
+.prop-node-tag { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
 .field { margin-bottom: 12px; }
 .field:last-child { margin-bottom: 0; }
-.field label { display: block; font-size: 11.5px; color: var(--text-dim); margin-bottom: 5px; }
+.field label { display: block; font-size: 13px; color: var(--text-dim); margin-bottom: 5px; }
 .field-row { display: flex; gap: 6px; }
 .num-input, .select-input {
   flex: 1; min-width: 0;
@@ -323,15 +325,15 @@
   color: var(--text);
   border-radius: 6px;
   padding: 7px 9px;
-  font-size: 13px;
+  font-size: 14.5px;
   width: 100%;
 }
 .unit-group { display: flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; }
-.unit-opt { padding: 7px 10px; font-size: 12px; color: var(--text-dim); cursor: pointer; border-right: 1px solid var(--border-strong); font-family: "IBM Plex Mono", monospace; }
+.unit-opt { padding: 7px 10px; font-size: 13.5px; color: var(--text-dim); cursor: pointer; border-right: 1px solid var(--border-strong); font-family: "IBM Plex Mono", monospace; }
 .unit-opt:last-child { border-right: none; }
 .unit-opt.active { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .radio-row { display: flex; gap: 14px; flex-wrap: wrap; }
-.radio-opt { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-dim); }
+.radio-opt { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-dim); }
 .radio-opt.checked { color: var(--text); }
 .radio-opt input { accent-color: var(--accent); }
 
@@ -386,10 +388,10 @@
 @media (prefers-reduced-motion: reduce) {
   .block-node-executed-dot { animation: none; }
 }
-.block-node-cat { font-size: 9px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; display: flex; align-items: center; gap: 5px; }
-.join-badge { font-size: 11px; }
-.block-node-title { font-size: 13px; font-weight: 600; margin-top: 2px; }
-.block-node-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+.block-node-cat { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; display: flex; align-items: center; gap: 5px; }
+.join-badge { font-size: 12.5px; }
+.block-node-title { font-size: 14.5px; font-weight: 600; margin-top: 2px; }
+.block-node-sub { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }
 .block-node-out {
   position: absolute;
   top: 100%;
@@ -412,7 +414,7 @@
   align-items: center;
   gap: 2px;
 }
-.port-label { font-size: 9px; color: var(--text-faint); }
+.port-label { font-size: 12px; color: var(--text-faint); }
 /* Étiquette de sortie nommée (true/false, measured/timeout), à l'intérieur du
  * bloc, juste au-dessus de sa poignée de sortie (2026-11-06). */
 /* Bloc à sorties nommées : une bande réservée en bas, sous le texte, pour que
@@ -422,7 +424,7 @@
   position: absolute;
   bottom: 5px;
   transform: translateX(-50%);
-  font-size: 9px;
+  font-size: 12px;
   color: var(--text-faint);
   pointer-events: none;
 }
@@ -432,7 +434,7 @@
   border: 1px solid var(--border-strong);
   background: var(--surface-2);
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: 12.5px;
   line-height: 1;
   cursor: pointer;
   padding: 0;
@@ -447,7 +449,7 @@
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-faint);
-  font-size: 12px;
+  font-size: 13.5px;
   line-height: 1;
   cursor: pointer;
   padding: 0;
@@ -461,7 +463,7 @@
 /* Menu de choix du bloc à ajouter sur une sortie (2026-11-06) : liste longue,
  * défilement plutôt que débordement de l'écran. */
 .add-branch-menu { max-height: 70vh; overflow-y: auto; }
-.add-branch-cat { font-size: 10px; color: var(--text-faint); padding: 6px 10px 2px; }
+.add-branch-cat { font-size: 12px; color: var(--text-faint); padding: 6px 10px 2px; }
 .context-menu {
   position: fixed;
   z-index: 41;
@@ -479,7 +481,7 @@
   background: transparent;
   color: var(--text);
   text-align: left;
-  font-size: 12.5px;
+  font-size: 14px;
   padding: 8px 10px;
   border-radius: 5px;
   cursor: pointer;
@@ -512,14 +514,14 @@
   padding: 16px 18px;
 }
 .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-.modal-head h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--text); font-weight: 700; }
+.modal-head h2 { margin: 0; font-size: 14.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--text); font-weight: 700; }
 .settings-block-list { overflow-y: auto; flex: 1; margin: 8px 0; }
 .settings-cat { margin-bottom: 12px; }
 .settings-block-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14.5px;
   color: var(--text);
   padding: 4px 2px;
   cursor: pointer;
@@ -534,18 +536,18 @@
 
 /* Repérage par couleur et nom de bloc (2026-11-05) : sélecteur de couleur
  * dans le panneau de propriétés, sous-titre du type sur le bloc. */
-.block-node-type { font-size: 10px; margin-top: 1px; }
+.block-node-type { font-size: 12px; margin-top: 1px; }
 .color-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
 .color-swatch {
   width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent;
-  cursor: pointer; padding: 0; color: inherit; font-size: 12px; line-height: 1;
+  cursor: pointer; padding: 0; color: inherit; font-size: 13.5px; line-height: 1;
 }
 .color-swatch.none { background: transparent; border-color: var(--border, #888); }
 .color-swatch.checked { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* Jauge de taille du programme (barre d'outils) : octets et tokens
  * face aux limites du firmware (model/programSize.ts). */
-.size-meter { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 0 6px; }
+.size-meter { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 0 6px; }
 .size-meter-bar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: var(--border, #ccc); overflow: hidden; }
 .size-meter-fill { display: block; height: 100%; background: #30a46c; }
 .size-meter.warn .size-meter-fill { background: #f5a524; }
@@ -569,7 +571,7 @@
 .firmware-ring-pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 600; }
 
 /* Barre de menus (2026-11-06) : Fichier, Édition, Configuration, Aide. */
-.menubar { display: flex; gap: 2px; padding: 2px 8px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 13px; position: relative; z-index: 45; }
+.menubar { display: flex; gap: 2px; padding: 2px 8px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 14.5px; position: relative; z-index: 45; }
 .menu-wrap { position: relative; }
 .menu-title { background: none; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; color: inherit; font: inherit; }
 .menu-title:hover, .menu-title.open { background: var(--surface); }
@@ -595,7 +597,7 @@
 .menu-item { gap: 10px; }
 .menu-icon { width: 16px; display: inline-flex; justify-content: center; color: var(--text-faint); }
 .menu-label { flex: 1; text-align: left; white-space: nowrap; }
-.menu-shortcut { margin-left: 28px; font-size: 12px; white-space: nowrap; }
+.menu-shortcut { margin-left: 28px; font-size: 13.5px; white-space: nowrap; }
 
 /* Chronogramme (2026-11-12). Sans ces règles, les formes SVG prenaient le
  * noir par défaut et le texte aussi : un pavé noir sur fond sombre. */
@@ -607,8 +609,8 @@
 
 .chrono-band { fill: transparent; }
 .chrono-band.alt { fill: var(--surface); }
-.chrono-label { fill: var(--text); font-size: 11px; font-family: inherit; }
-.chrono-tick { fill: var(--text-dim); font-size: 10px; font-family: inherit; }
+.chrono-label { fill: var(--text); font-size: 12.5px; font-family: inherit; }
+.chrono-tick { fill: var(--text-dim); font-size: 12px; font-family: inherit; }
 .chrono-axis { stroke: var(--border-strong); stroke-width: 1; }
 .chrono-pulse { fill: var(--cat-output); fill-opacity: 0.85; stroke: none; }
 .chrono-input { fill: var(--cat-input); stroke: none; }
@@ -618,9 +620,9 @@
 /* Chronogramme : toolbar, colonne de noms fixe, tracé qui défile (zoom). */
 .chrono-panel { display: flex; flex-direction: column; gap: 4px; }
 .chrono-toolbar { display: flex; align-items: center; gap: 4px; }
-.chrono-zoom-readout { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
+.chrono-zoom-readout { color: var(--text-dim); font-size: 12.5px; margin-left: 6px; }
 .chrono-body { display: flex; align-items: flex-start; }
-.chrono-labels { flex: 0 0 110px; font-size: 11px; color: var(--text); }
+.chrono-labels { flex: 0 0 110px; font-size: 12.5px; color: var(--text); }
 .chrono-labels .chrono-label { display: flex; align-items: center; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chrono-scroll { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; }
 .chrono-inner { position: relative; }
@@ -640,7 +642,7 @@ svg.chrono { display: block; }
 /* Attente d'un DELAY : bande hachurée (2026-11-12), distincte d'une sortie à 1. */
 .chrono-delay { fill: var(--text-faint); fill-opacity: 0.35; stroke: none; }
 .chrono-ticks { position: relative; height: 16px; margin-top: 2px; }
-.chrono-ticks .chrono-tick { position: absolute; top: 0; font-size: 10px; color: var(--text-dim); white-space: nowrap; }
+.chrono-ticks .chrono-tick { position: absolute; top: 0; font-size: 12px; color: var(--text-dim); white-space: nowrap; }
 
 /* Fenêtre agrandie du chronogramme : recouvre l'éditeur, lignes plus hautes. */
 /* Fenêtre agrandie (2026-11-12) : sa taille suit le graphe, centrée, sans
@@ -655,10 +657,10 @@ svg.chrono { display: block; }
 .chrono-panel.chrono-large .chrono-toolbar { cursor: move; user-select: none; }
 .chrono-panel.chrono-large .chrono-frame { resize: none; flex: 1 1 auto; min-height: 0; height: auto; }
 .chrono-panel.chrono-large .chrono-body { flex: 1 1 auto; }
-.chrono-panel.chrono-large .chrono-labels { flex-basis: 150px; font-size: 13px; }
-.chrono-panel.chrono-large .chrono-ticks .chrono-tick { font-size: 12px; }
+.chrono-panel.chrono-large .chrono-labels { flex-basis: 150px; font-size: 14.5px; }
+.chrono-panel.chrono-large .chrono-ticks .chrono-tick { font-size: 13.5px; }
 
 /* Valeurs par défaut des blocs dans Paramètres (2026-11-12). */
 .settings-section-title { margin-top: 18px; }
-.settings-default-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; padding: 3px 0; }
-.settings-default-row select { font-size: 12px; }
+.settings-default-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; padding: 3px 0; }
+.settings-default-row select { font-size: 13.5px; }
