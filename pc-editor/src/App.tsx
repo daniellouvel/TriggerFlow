@@ -31,7 +31,6 @@ import { ValveLibraryPanel } from "./components/ValveLibraryPanel";
 import { loadValveLibrary, saveValveLibrary, type ValveProfile } from "./model/valveLibrary";
 import { assignValve, isValveTable, syncValveTable, type ValveTable } from "./model/valveTable";
 import { LogPanel, type LogEvent } from "./components/LogPanel";
-import { ChronogramPanel } from "./components/ChronogramPanel";
 import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsPanel";
 import { CarnetPanel } from "./components/CarnetPanel";
 import { DisplayPanel, WifiPanel, type WifiState } from "./components/SettingsPanel";
@@ -1840,13 +1839,6 @@ function Editor() {
         <Palette hiddenBlocks={hiddenBlocks} presentTypes={presentBlockTypes} />
 
         <div className="canvas-col">
-        {/* Bandeau du chronogramme (refonte, 2026-11-15) : affiché seulement pendant
-         * une séquence ou juste après, pour ne pas prendre de place sur un programme au repos. */}
-        {(engineState === "RUNNING" || engineState === "PAUSED" || logEvents.length > 0) && (
-          <div className="chrono-band">
-            <ChronogramPanel events={logEvents} delays={delayTable} channelColors={channelColors} plugs={plugTable} />
-          </div>
-        )}
         <div className="canvas-wrap" ref={wrapperRef} onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
           <ReactFlow
             nodes={displayNodes}
@@ -1892,6 +1884,20 @@ function Editor() {
             />}
           </ReactFlow>
         </div>
+        <section className="dock" aria-label="Journal et chronogramme">
+          <div className="journal-slot">
+            <LogPanel
+              connected={deviceState === "connected"}
+              events={logEvents}
+              onRefresh={pollLog}
+              onClear={() => setLogEvents([])}
+              describe={describeLogEvent}
+              delays={delayTable}
+              channelColors={channelColors}
+              plugs={plugTable}
+            />
+          </div>
+        </section>
         </div>
 
         <div className="props-col">
@@ -1961,18 +1967,6 @@ function Editor() {
               onSaveCalibration={saveFlashCalibration}
             />
           )}
-          <div className="journal-slot">
-            <LogPanel
-              connected={deviceState === "connected"}
-              events={logEvents}
-              onRefresh={pollLog}
-              onClear={() => setLogEvents([])}
-              describe={describeLogEvent}
-              delays={delayTable}
-              channelColors={channelColors}
-              plugs={plugTable}
-            />
-          </div>
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
         </div>
       </div>
