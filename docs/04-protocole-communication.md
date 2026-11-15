@@ -61,6 +61,13 @@ Chaque trame est délimitée ainsi, pour permettre la resynchronisation après u
 | `RESUME` | PC→MCU | — | **Ajoutée le 2026-09-16, absente du tableau initial** : reprend une séquence en `PAUSE`, chaque délai en cours repart avec exactement le temps qu'il lui restait |
 | `RESET` | PC→MCU | — | Réinitialise l'état d'exécution, ne touche pas au programme stocké |
 | `GET_LOG` | PC→MCU | — | Vide le ring buffer d'événements horodatés et le renvoie **en JSON** (pas en trame binaire comme envisagé en §4.3 — simplification du 2026-09-17, voir ci-dessous), voir [12](#) mode debug |
+| `PEEK_LOG` | PC→MCU | — | Lecture seule des 20 derniers événements, **sans vider** le journal (mémoire séparée de 32 entrées). Ajoutée le 2026-11-14 pour la page web |
+| `GET_TRIMS` | PC→MCU | — | Lecture seule du décalage (µs) de chaque délai et impulsion de vanne ou de flash. Ajoutée le 2026-11-14 |
+| `SET_TRIM` | PC→MCU | nœud, décalage (µs) | ACK — ajuste la durée d'un délai ou d'une impulsion pendant une séquence, sans renvoyer le programme. Perdu au prochain envoi |
+| `GET_OUTPUTS` | PC→MCU | — | Lecture seule du niveau réel des sorties numériques du programme. Ne modifie aucune sortie. Ajoutée le 2026-11-15 (firmware 0.3.1) |
+| `SET_PLUG` | PC→MCU | adresse de prise, action `on` ou `off` | ACK — commande manuelle d'une prise **du programme**, hors séquence uniquement. Refusée sinon. Ajoutée le 2026-11-15 (firmware 0.3.1) |
+| `GET_WIFI` / `SET_WIFI` | PC→MCU | identifiants du réseau de la carte | Lecture sans mot de passe / écriture en mémoire non volatile. Ajoutées le 2026-11-13 |
+| `PING_PLUG` / `PLUG_CONFIG` | PC→MCU | adresse de prise (et réglages) | Lecture de réponse / réglage des voyants et de l'état au démarrage. Ajoutées le 2026-11-13 |
 
 Chaque commande de contrôle reçoit un ACK/NACK explicite avec code d'erreur — jamais de timeout silencieux côté GUI.
 
