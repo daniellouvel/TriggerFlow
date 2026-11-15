@@ -61,8 +61,10 @@ Fichiers clés de `src/model/` : `blocks.ts` (catalogue des blocs), `program.ts`
 
 ## État honnête
 
-Au 06/11/2026, dernier commit du dépôt : `abbc312`.
+Au 15/11/2026, éditeur 0.2.29. Commits sur la branche `editeur` : voir `git log`. Les modifications de la journée (refonte, moniteur E/S, prises manuelles, icônes, thème) sont à valider et à commiter par l'utilisateur.
 
-- **Testé** : connexion Web Serial et échanges de commandes contre le DevKit ESP32-S3 (câble réel, 17-18/09/2026, voir `../CLAUDE.md`).
-- **Non testé** : la carte V3. Le firmware pour V3 est compilé, pas exécuté sur silicium.
-- **Vérification automatique** : `npm run build`, `npm run lint` et `npm test` (insertion seulement). L'interface n'est pas testée automatiquement.
+- **Testé sur carte** : connexion, envoi et lecture du journal sur le DevKit (14-15/11/2026) ; pause et reprise depuis la page téléphone ; démarrage depuis l'éditeur, points verts réarmés.
+- **Vérifié à l'écran** (aperçu, sans carte) : refonte de la barre, de la palette, de la colonne de droite et de la zone du bas ; mode sombre ; icônes et libellés de la barre ; tableau E/S sans connexion.
+- **Non testé sur carte** : tableau E/S avec une carte connectée (états lus), prises commandées à la main (`SET_PLUG`), infobulles du chronogramme pendant une séquence réelle, onglet du bas choisi au démarrage.
+- **Vérification automatique** : `npm run build`, `npm run lint` et `npm test` (46 tests : insertion, contrat firmware, file de journal, valeurs par défaut). L'interface n'est pas testée automatiquement.
+- **Non testé** : la carte V3.

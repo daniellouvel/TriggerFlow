@@ -76,7 +76,19 @@ export function FlashTriggerPanel({ node, library, saved, onChange, onSave, onSa
       <div className="flash-form">
         <label>
           {t("flash_trigger.flash")}
-          <select className="select-input" value={profileId} onChange={(e) => onChange(node.id, "flashProfile", e.target.value)}>
+          <select
+            className="select-input"
+            value={profileId}
+            onChange={(e) => {
+              onChange(node.id, "flashProfile", e.target.value);
+              /* Un flash avec un temps d'impulsion par défaut règle la durée du bloc (2026-11-15). */
+              const prof = library.find((p) => p.id === e.target.value);
+              if (prof?.pulseMs) {
+                onChange(node.id, "duration", prof.pulseMs);
+                onChange(node.id, "unit", "ms");
+              }
+            }}
+          >
             <option value={NO_FLASH}>{t("flash_trigger.none")}</option>
             {library.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
@@ -86,15 +98,23 @@ export function FlashTriggerPanel({ node, library, saved, onChange, onSave, onSa
         {profileId !== NO_FLASH && (
           <label>
             {t("flash_trigger.power")}
-            <input
+            {/* Liste complète (pas une liste filtrée par la saisie). « Autre… » garde la saisie libre. */}
+            <select
               className="select-input mono"
-              list="flash-trigger-powers"
-              value={power}
-              onChange={(e) => onChange(node.id, "flashPower", e.target.value)}
-            />
-            <datalist id="flash-trigger-powers">
-              {STANDARD_POWERS.map((pw) => <option key={pw} value={pw} />)}
-            </datalist>
+              value={STANDARD_POWERS.includes(power) ? power : "__other__"}
+              onChange={(e) => onChange(node.id, "flashPower", e.target.value === "__other__" ? "" : e.target.value)}
+            >
+              {STANDARD_POWERS.map((pw) => <option key={pw} value={pw}>{pw}</option>)}
+              <option value="__other__">{t("flash.power_other")}</option>
+            </select>
+            {!STANDARD_POWERS.includes(power) && (
+              <input
+                className="select-input mono"
+                value={power}
+                placeholder="1/3"
+                onChange={(e) => onChange(node.id, "flashPower", e.target.value)}
+              />
+            )}
           </label>
         )}
         {profileId !== NO_FLASH && (
@@ -118,7 +138,6 @@ export function FlashTriggerPanel({ node, library, saved, onChange, onSave, onSa
 
       <p className="mono">
         {profileId === NO_FLASH && t("flash_trigger.no_delay")}
-        {profileId !== NO_FLASH && latency && t("flash_trigger.latency", { us: latency.latencyUs })}
         {profileId !== NO_FLASH && !latency && t("flash_trigger.latency_unknown")}
       </p>
 

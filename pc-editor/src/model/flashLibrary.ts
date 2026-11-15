@@ -29,6 +29,9 @@ export interface FlashProfile {
   id: string;
   name: string;
   calibrations: FlashCalibration[];
+  /** Temps d'impulsion par défaut, en ms (2026-11-15). Absent = le bloc garde sa durée.
+   * Appliqué à la durée du bloc quand on choisit ce flash. */
+  pulseMs?: number;
 }
 
 /** Une sortie flash du programme : quel flash, à quelle puissance, et le

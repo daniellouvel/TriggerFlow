@@ -31,9 +31,9 @@ import { ValveLibraryPanel } from "./components/ValveLibraryPanel";
 import { loadValveLibrary, saveValveLibrary, type ValveProfile } from "./model/valveLibrary";
 import { assignValve, isValveTable, syncValveTable, type ValveTable } from "./model/valveTable";
 import { LogPanel, type LogEvent } from "./components/LogPanel";
-import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsPanel";
+import { BlockVisibilityPanel, BlockDefaultsPanel, EditorSettingsPanel } from "./components/SettingsPanel";
 import { CarnetPanel } from "./components/CarnetPanel";
-import { DisplayPanel, WifiPanel, type WifiState } from "./components/SettingsPanel";
+import { WifiPanel, type WifiState } from "./components/SettingsPanel";
 import { PlugPanel } from "./components/PlugPanel";
 import {
   loadPlugs,
@@ -199,6 +199,17 @@ function newProgramGraph(): { nodes: BlockNodeType[]; edges: Edge[] } {
   return programToFlow(NEW_PROGRAM_FILE);
 }
 
+/* Connexion (2026-11-15) : maillon de chaîne, barré quand la carte n'est pas connectée. */
+function LinkIcon({ plugged }: { plugged: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+      {!plugged && <path d="M3 3l18 18" />}
+    </svg>
+  );
+}
+
 function Editor() {
   const initialProgram = useMemo(() => {
     const draft = loadJSON<ProgramFile>("draft");
@@ -292,7 +303,51 @@ function Editor() {
   const [carnetOpen, setCarnetOpen] = useState(false);
   /* Mini-carte affichée ou non (Configuration → Affichage). */
   const [showMiniMap, setShowMiniMap] = useState<boolean>(() => loadJSON<boolean>("showMiniMap") !== false);
-  const [displayOpen, setDisplayOpen] = useState(false);
+  /* Thème (automatique, clair ou sombre) et onglet du bas, réglables dans Affichage (2026-11-15). */
+  const [theme, setTheme] = useState<"system" | "light" | "dark">(() => {
+    const v = loadJSON<string>("theme");
+    return v === "light" || v === "dark" ? v : "system";
+  });
+  /* Barre d'outils en icônes (vrai) ou en libellés (faux), réglable dans Éditeur (2026-11-15). */
+  const [toolbarIcons, setToolbarIcons] = useState<boolean>(() => loadJSON<string>("toolbarMode") !== "labels");
+  const changeToolbarIcons = useCallback((on: boolean) => {
+    setToolbarIcons(on);
+    saveJSON("toolbarMode", on ? "icons" : "labels");
+  }, []);
+  /* Rafraîchissement des entrées (0 = jamais) et suspension pendant une séquence (2026-11-15). */
+  const [ioRefresh, setIoRefresh] = useState<number>(() => {
+    const v = loadJSON<number>("ioRefresh");
+    return v === 0 || v === 2000 ? v : 1000;
+  });
+  const [ioPause, setIoPause] = useState<boolean>(() => loadJSON<boolean>("ioPause") !== false);
+  const changeIoRefresh = useCallback((ms: number) => {
+    setIoRefresh(ms);
+    saveJSON("ioRefresh", ms);
+  }, []);
+  const changeIoPause = useCallback((on: boolean) => {
+    setIoPause(on);
+    saveJSON("ioPause", on);
+  }, []);
+  const [dockTab, setDockTab] = useState<"journal" | "chrono">(() => (loadJSON<string>("dockTab") === "chrono" ? "chrono" : "journal"));
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "system") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", theme);
+  }, [theme]);
+  const changeTheme = useCallback((value: "system" | "light" | "dark") => {
+    setTheme(value);
+    saveJSON("theme", value);
+  }, []);
+  const changeDockTab = useCallback((value: "journal" | "chrono") => {
+    setDockTab(value);
+    saveJSON("dockTab", value);
+  }, []);
+  /* Bouton de la barre : bascule clair / sombre à partir de ce qui s'affiche. */
+  const toggleTheme = useCallback(() => {
+    const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    changeTheme(dark ? "light" : "dark");
+  }, [theme, changeTheme]);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [wifiOpen, setWifiOpen] = useState(false);
   /* Prises connectées de l'éditeur (2026-11-13) : nom et adresse, voir plugLibrary.ts. */
   const [plugs, setPlugs] = useState<PlugEntry[]>(() => loadPlugs());
@@ -1614,7 +1669,8 @@ function Editor() {
     newProgram: () => void newProgram(),
     openExample: (file: string) => void openExample(file),
     openCarnet: () => setCarnetOpen(true),
-    openDisplay: () => setDisplayOpen(true),
+    openDisplay: () => setEditorOpen(true),
+    openEditorSettings: () => setEditorOpen(true),
     openWifi: () => setWifiOpen(true),
     openProgram: () => void openProgram(),
     save: () => void handleExport(),
@@ -1656,7 +1712,7 @@ function Editor() {
     <div className="app-shell">
       <AppMenuBar {...menuActions} />
       <AppDialogHost />
-      <div className="toolbar">
+      <div className={`toolbar${toolbarIcons ? " icons" : ""}`}>
         <div className="brand">
           <img src="/logo.png" alt={t("app.title")} className="app-logo" />
         </div>
@@ -1675,6 +1731,7 @@ function Editor() {
           <button className="tool-btn" onClick={redo} title={t("action.redo")}>↷</button>
           <button className="tool-btn" onClick={deleteSelected} disabled={!selectedId} title={t("action.delete")}>✕</button>
           <button className="tool-btn" onClick={handleAutoLayout} title={t("action.auto_layout")}>▤ {t("action.auto_layout")}</button>
+          <button className="tool-btn" onClick={toggleTheme} title={t("theme.toggle")} aria-label={t("theme.toggle")}>◐</button>
         </div>
         <div className="spacer" />
         {nodes.length > MAX_PROGRAM_BLOCKS && (
@@ -1725,13 +1782,17 @@ function Editor() {
             title={deviceState === "connected" ? t("device.status.connected") : deviceState === "busy" ? t("device.status.busy") : deviceState === "connecting" ? t("device.status.connecting") : t("device.status.disconnected")}
           />
           {deviceState === "disconnected" ? (
-            <button className="tool-btn" onClick={() => void handleConnect()}>{t("action.connect")}</button>
+            <button className="tool-btn plug-btn" onClick={() => void handleConnect()} title={t("action.connect")} aria-label={t("action.connect")}>
+              <LinkIcon plugged={false} />
+              <span className="lbl">{t("action.connect")}</span>
+            </button>
           ) : (
             // Jamais désactivé, y compris pendant "connecting" -- sinon un
             // handshake qui reste bloqué (aucune réponse du port choisi)
             // n'aurait aucun moyen d'être annulé depuis l'interface.
-            <button className="tool-btn" onClick={handleDisconnect}>
-              {t("action.disconnect")}
+            <button className="tool-btn plug-btn plugged" onClick={handleDisconnect} title={t("action.disconnect")} aria-label={t("action.disconnect")}>
+              <LinkIcon plugged />
+              <span className="lbl">{t("action.disconnect")}</span>
             </button>
           )}
           {firmware.progress !== null && <FirmwareOverlay percent={firmware.progress} />}
@@ -1772,24 +1833,27 @@ function Editor() {
             onClick={handleSendProgram}
             disabled={deviceState !== "connected"}
             title={programDirty ? t("action.send_dirty_hint") : t("action.send_synced_hint")}
+            aria-label={t("action.send")}
           >
-            ⇪ {t("action.send")}
+            ⇪<span className="lbl">{t("action.send")}</span>
           </button>
           <button
             className="tool-btn"
             onClick={handleSendAndStart}
             disabled={deviceState !== "connected" || engineState !== "IDLE"}
             title={t("action.send_start_hint")}
+            aria-label={t("action.send_start")}
           >
-            ⇪▶ {t("action.send_start")}
+            ⇪▶<span className="lbl">{t("action.send_start")}</span>
           </button>
           <button
             className="tool-btn"
             onClick={handleDownloadProgram}
             disabled={deviceState !== "connected"}
             title={t("action.download")}
+            aria-label={t("action.download")}
           >
-            ⇩ {t("action.download")}
+            ⇩<span className="lbl">{t("action.download")}</span>
           </button>
           <button
             className="tool-btn"
@@ -1805,8 +1869,9 @@ function Editor() {
               onClick={handleResumeDevice}
               disabled={deviceState !== "connected"}
               title={t("action.resume")}
+              aria-label={t("action.resume")}
             >
-              ⏵ {t("action.resume")}
+              ⏵<span className="lbl">{t("action.resume")}</span>
             </button>
           ) : (
             <button
@@ -1814,8 +1879,9 @@ function Editor() {
               onClick={handlePauseDevice}
               disabled={deviceState !== "connected" || engineState !== "RUNNING"}
               title={t("action.pause")}
+              aria-label={t("action.pause")}
             >
-              ⏸ {t("action.pause")}
+              ⏸<span className="lbl">{t("action.pause")}</span>
             </button>
           )}
           <button
@@ -1824,7 +1890,7 @@ function Editor() {
             disabled={deviceState !== "connected"}
             title={t("action.stop")}
           >
-            ■
+            ■<span className="lbl">{t("action.stop")}</span>
           </button>
           <span className="device-status-pill" data-state={pillState}>
             {deviceMessage ?? (pillState === "error" && faultKey ? t(faultKey) : t(`device.status.${pillState}`))}
@@ -1887,6 +1953,7 @@ function Editor() {
         <section className="dock" aria-label="Journal et chronogramme">
           <div className="journal-slot">
             <LogPanel
+              initialView={dockTab}
               connected={deviceState === "connected"}
               events={logEvents}
               onRefresh={pollLog}
@@ -1967,7 +2034,15 @@ function Editor() {
               onSaveCalibration={saveFlashCalibration}
             />
           )}
-          <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
+          <IoMonitorPanel
+            nodes={nodes}
+            connected={deviceState === "connected"}
+            sendFrame={sendFrameToDevice}
+            plugs={plugs}
+            refreshMs={ioRefresh}
+            pauseWhileRunning={ioPause}
+            running={engineState === "RUNNING" || engineState === "PAUSED"}
+          />
         </div>
       </div>
 
@@ -2041,8 +2116,22 @@ function Editor() {
           onClose={() => setWifiOpen(false)}
         />
       )}
-      {displayOpen && (
-        <DisplayPanel showMiniMap={showMiniMap} onMiniMapChange={toggleMiniMap} onClose={() => setDisplayOpen(false)} />
+      {editorOpen && (
+          <EditorSettingsPanel
+            theme={theme}
+            onThemeChange={changeTheme}
+            dockTab={dockTab}
+            onDockTabChange={changeDockTab}
+            showMiniMap={showMiniMap}
+            onMiniMapChange={toggleMiniMap}
+            ioRefresh={ioRefresh}
+            onIoRefreshChange={changeIoRefresh}
+            ioPause={ioPause}
+            onIoPauseChange={changeIoPause}
+            toolbarIcons={toolbarIcons}
+            onToolbarIconsChange={changeToolbarIcons}
+            onClose={() => setEditorOpen(false)}
+          />
       )}
       {carnetOpen && (
         <CarnetPanel

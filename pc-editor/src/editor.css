@@ -76,7 +76,9 @@
 /* toolbar */
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
   align-items: center;
   row-gap: 6px;
   gap: 8px;
@@ -97,7 +99,7 @@
   width: 220px;
 }
 .filename-input:hover, .filename-input:focus { border-color: var(--border); background: var(--surface-2); }
-.tool-group { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.tool-group { display: flex; flex-wrap: nowrap; flex: none; gap: 4px; align-items: center; }
 /* Voyant de la carte, à côté des boutons de connexion (refonte, 2026-11-15). */
 .link-led { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); margin-right: 4px; flex: none; }
 .link-led-connected { background: var(--activity); box-shadow: 0 0 0 3px rgba(47, 174, 74, 0.18); }
@@ -113,6 +115,14 @@
 }
 .tool-btn:hover { border-color: var(--border-strong); color: var(--text); }
 .tool-btn:disabled { opacity: .4; cursor: not-allowed; }
+/* Bouton de connexion : prise débranchée (gris) ou branchée (vert), 2026-11-15. */
+.toolbar.icons .lbl { display: none; }
+.lbl { margin-left: 4px; }
+.io-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.io-table th { text-align: left; font-weight: 600; color: var(--text-dim); padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.io-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.plug-btn { display: inline-flex; align-items: center; justify-content: center; color: var(--text-faint); }
+.plug-btn.plugged { color: var(--activity); }
 .tool-btn.dirty {
   color: var(--cat-output);
   border-color: color-mix(in srgb, var(--cat-output) 45%, transparent);
@@ -230,6 +240,9 @@
 .tuner-values { display: flex; gap: 10px; font-size: 13px; color: var(--text-dim); margin-bottom: 8px; }
 .tuner-values .threshold { color: var(--cat-output); }
 .tuner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+/* Choix du mode de calibrage : série ou saisie à la main (refonte, 2026-11-15). */
+.seg { display: flex; gap: 6px; margin: 8px 0; }
+.seg .tool-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 
 /* shooting panel (ShootingPanel, 2026-11-02) */
 .shoot-row { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; cursor: pointer; }
@@ -248,9 +261,18 @@
 .flash-table .pill { margin-left: 6px; }
 .flash-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
 .flash-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-dim); }
+/* Rangée de saisie fixe : Flash, Nom, Puissance, Impulsion, Retard, dans l'ordre du tableau (2026-11-15). */
+.flash-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.flash-merge { display: flex; gap: 4px; align-items: center; }
+.flash-merge input { flex: 1; min-width: 0; }
+.flash-merge .tool-btn { padding: 0 8px; min-height: 34px; }
+.flash-row input:disabled { opacity: .55; }
 .flash-shots { font-size: 13px; color: var(--text-dim); }
 .flash-lib-row { display: flex; flex-direction: column; font-size: 13.5px; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .flash-lib-name { font-weight: 600; }
+.flash-lib-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.flash-lib-table th { text-align: left; font-weight: 600; color: var(--text-dim); padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.flash-lib-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .modal-actions { gap: 6px; }
 
 /* execution log */
@@ -318,6 +340,8 @@
   cursor: grab;
   color: var(--text);
 }
+.block-node-icon { display: inline-block; margin-right: 6px; opacity: .85; }
+.block-chip-icon { display: inline-block; width: 1.3em; text-align: center; margin-right: 6px; color: var(--text-dim); }
 .block-chip:hover { border-color: var(--border-strong); }
 .block-chip:active { cursor: grabbing; }
 .block-chip-disabled { opacity: 0.45; cursor: not-allowed; }
@@ -682,3 +706,7 @@ svg.chrono { display: block; }
 .settings-section-title { margin-top: 18px; }
 .settings-default-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; padding: 3px 0; }
 .settings-default-row select { font-size: 13.5px; }
+.defaults-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.defaults-table th, .defaults-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.defaults-table thead th { font-weight: 600; color: var(--text-dim); }
+.defaults-table select, .defaults-table input { font-size: 13px; width: 100%; min-width: 0; }

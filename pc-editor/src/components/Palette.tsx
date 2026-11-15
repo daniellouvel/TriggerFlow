@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CATEGORY_ORDER, CATEGORY_COLOR_VAR, CATEGORY_LABEL_KEY, blocksByCategory } from "../model/blocks";
 import { t } from "../i18n";
+import { BLOCK_ICON } from "../model/blockIcons";
 
 interface Props {
   hiddenBlocks: Set<string>;
@@ -59,6 +60,7 @@ export function Palette({ hiddenBlocks, presentTypes }: Props) {
                       e.dataTransfer.effectAllowed = "move";
                     }}
                   >
+                    <span className="block-chip-icon" aria-hidden="true">{BLOCK_ICON[b.typeName] ?? "•"}</span>
                     {t(b.labelKey)}
                   </div>
                 );

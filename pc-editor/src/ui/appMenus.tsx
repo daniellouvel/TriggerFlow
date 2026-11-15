@@ -13,6 +13,7 @@ export type AppMenuActions = {
   openExample: (file: string) => void;
   openCarnet: () => void;
   openDisplay: () => void;
+  openEditorSettings: () => void;
   openWifi: () => void;
   save: () => void;
   undo: () => void;
@@ -80,7 +81,7 @@ function buildAppMenus(a: AppMenuActions): MenuGroup[] {
         { label: t("action.settings"), icon: <IconSettings />, shortcut: "Ctrl+,", onSelect: a.openSettings, separatorBefore: true },
         { label: t("action.block_defaults"), icon: <IconSettings />, onSelect: a.openBlockDefaults },
         /* Affichage et historique des séances. */
-        { label: t("menu.display"), onSelect: a.openDisplay, separatorBefore: true },
+        { label: t("menu.editor"), onSelect: a.openEditorSettings, separatorBefore: true },
         { label: t("menu.carnet"), onSelect: a.openCarnet },
       ],
     },

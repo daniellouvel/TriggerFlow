@@ -57,6 +57,12 @@ type Fmt = (us: number) => string;
 
 /* Infobulle d'un nom de canal (2026-11-12) : instant du premier et du dernier
  * événement de la ligne, pour lire un écart exact sans zoomer. */
+/* Heure exacte d'une action, en microsecondes entières (refonte, 2026-11-15) :
+ * l'infobulle donne le temps exact, pas un arrondi en secondes. */
+function exactUs(us: number): string {
+  return `${Math.round(us).toLocaleString("fr-FR")} µs`;
+}
+
 function rowSpanText(marks: ChronoMark[], fmt: Fmt): string {
   if (marks.length === 0) return "";
   const starts = marks.map((m) => (m.kind === "input" || m.kind === "plug" ? m.at : m.start));
@@ -78,7 +84,7 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
     const w = Math.max(8, frac(m.width, span) * VIEW_W);
     return (
       <rect key={key} className="chrono-pulse" style={fill} x={x} y={top} width={w} height={h} rx={2}>
-        <title>{`${head}${fmt(m.start)} → ${fmt(m.start + m.width)}`}</title>
+        <title>{`${head}${exactUs(m.start)} → ${exactUs(m.start + m.width)} · durée saisie ${fmt(m.width)}`}</title>
       </rect>
     );
   }
@@ -90,7 +96,7 @@ function markShape(m: ChronoMark, span: number, y: number, key: number, rowH: nu
     const plugFill = m.on ? { fill: color ?? "currentColor" } : { fill: "none", stroke: color ?? "currentColor", strokeWidth: 2 };
     return (
       <circle key={key} className="chrono-plug" style={plugFill} cx={x} cy={cy} r={5}>
-        <title>{`${head}${fmt(m.at)} : ${m.on ? "allumer" : "éteindre"}`}</title>
+        <title>{`${head}${exactUs(m.at)} : ${m.on ? "allumer" : "éteindre"}`}</title>
       </circle>
     );
   }

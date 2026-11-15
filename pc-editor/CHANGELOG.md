@@ -3,6 +3,21 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.29 — 2026-11-15
+
+### Ajouté
+- Moniteur E/S : tableau unique des entrées et sorties, avec leur état. Rafraîchissement réglable dans Éditeur (jamais, 1 s, 2 s), suspendu pendant une séquence par défaut.
+- Moniteur E/S : les prises du programme s'allument ou s'éteignent à la main en mode manuel (commande `SET_PLUG`, firmware 0.3.1 requis).
+- Palette et canevas : une icône devant le nom de chaque bloc.
+- Barre d'outils : icônes ou libellés au choix (Éditeur). Prise de connexion en icône.
+- Thème clair, sombre ou automatique (Éditeur), et bouton de bascule dans la barre.
+- Configuration de l'éditeur regroupée dans « Éditeur… » (onglet du bas, thème, barre, mini-carte, E/S).
+
+### Modifié
+- Impulsion par défaut par flash, et tableau de la bibliothèque des flashs.
+- Valeurs par défaut des blocs réglables par type, dans un tableau (durée, unité, rapport cyclique, fréquence).
+- Valeurs des sorties : la colonne État n'affiche une valeur que si elle vient d'une lecture.
+
 ## 0.2.28 — 2026-11-15
 
 ### Modifié

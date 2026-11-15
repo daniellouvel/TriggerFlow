@@ -72,6 +72,16 @@ export function getInputsFrame(): Uint8Array {
   return jsonFrame({ cmd: "GET_INPUTS" });
 }
 
+/** Niveau réel des sorties numériques du programme (lecture seule, 2026-11-15). */
+export function getOutputsFrame(): Uint8Array {
+  return jsonFrame({ cmd: "GET_OUTPUTS" });
+}
+
+/** Commande manuelle d'une prise du programme, hors séquence (2026-11-15). */
+export function setPlugFrame(address: string, on: boolean): Uint8Array {
+  return jsonFrame({ cmd: "SET_PLUG", address, action: on ? "on" : "off" });
+}
+
 /** Manual mode only -- refused by the device while a sequence is active
  * (docs/04-protocole-communication.md §4.4). */
 export function setOutputFrame(channel: string, state: "on" | "off"): Uint8Array {

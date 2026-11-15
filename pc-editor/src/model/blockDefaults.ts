@@ -23,13 +23,16 @@ export function loadBlockDefaults(): BlockDefaults {
 
 /** Réglages qu'on peut fixer par défaut : seuls ceux-ci (le canal et l'état
  * restent choisis bloc par bloc). */
-export const CONFIGURABLE_KEYS = ["pulseWait", "live"] as const;
+export const CONFIGURABLE_KEYS = ["pulseWait", "live", "duration", "unit", "duty", "freq"] as const;
 
-/** Champs réglables par bloc : ceux de CONFIGURABLE_KEYS que le bloc possède. */
+/** Champs réglables par bloc : ceux de CONFIGURABLE_KEYS que le bloc possède, en liste
+ * (avec options) ou en nombre (refonte, 2026-11-15 : durée, fréquence, rapport). */
 export function configurableFields(blockType: string) {
   const block = BLOCK_BY_TYPE[blockType];
   return (block?.fields ?? []).filter(
-    (f) => (CONFIGURABLE_KEYS as readonly string[]).includes(f.key) && f.kind === "select" && f.options !== undefined,
+    (f) =>
+      (CONFIGURABLE_KEYS as readonly string[]).includes(f.key) &&
+      ((f.kind === "select" && f.options !== undefined) || f.kind === "number"),
   );
 }
 
@@ -40,7 +43,13 @@ export function withBlockDefaults(blockType: string, base: Record<string, unknow
   const out: Record<string, unknown> = { ...base };
   for (const field of configurableFields(blockType)) {
     const value = own[field.key];
-    if (value !== undefined && field.options?.some((o) => o.value === value)) out[field.key] = value;
+    if (value === undefined) continue;
+    if (field.kind === "number") {
+      const n = Number(value);
+      if (value.trim() !== "" && Number.isFinite(n)) out[field.key] = n;
+    } else if (field.options?.some((o) => o.value === value)) {
+      out[field.key] = value;
+    }
   }
   return out;
 }

@@ -1,6 +1,7 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { BLOCK_BY_TYPE, CATEGORY_COLOR_VAR, CATEGORY_LABEL_KEY, type BlockDescriptor } from "../model/blocks";
 import { type BlockNode as BlockNodeType } from "../model/graphAdapter";
+import { BLOCK_ICON } from "../model/blockIcons";
 import { blockColorHex } from "../model/blockColors";
 import { t } from "../i18n";
 
@@ -126,7 +127,7 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
           {t(CATEGORY_LABEL_KEY[descriptor.category])}
           {isJoin && <span className="join-badge" title={t(descriptor.joinRace ? "graph.join_hint_race" : "graph.join_hint", { count: data.incomingCount ?? 0 })}>⋈</span>}
         </div>
-        <div className="block-node-title">{userLabel ?? t(descriptor.labelKey)}</div>
+        <div className="block-node-title"><span className="block-node-icon" aria-hidden="true">{BLOCK_ICON[descriptor.typeName] ?? "•"}</span>{userLabel ?? t(descriptor.labelKey)}</div>
         {userLabel && <div className="block-node-type faint">{t(descriptor.labelKey)}</div>}
         {sub && <div className="block-node-sub mono">{sub}</div>}
       </div>

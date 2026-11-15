@@ -66,34 +66,63 @@ interface DefaultsProps {
 /** Fenêtre « Valeurs par défaut des blocs » : réglages fixés pour chaque nouveau
  * bloc (voir model/blockDefaults.ts). */
 export function BlockDefaultsPanel({ defaults, onChange, onReset, onClose }: DefaultsProps) {
-  /* Lignes « bloc / réglage » pour chaque champ configurable, dans l'ordre du catalogue. */
-  const rows = BLOCKS.flatMap((block) => configurableFields(block.typeName).map((field) => ({ block, field })));
+  /* Un tableau : une ligne par type de bloc, une colonne par réglage configurable (2026-11-15). */
+  const rows = BLOCKS.map((block) => ({ block, fields: configurableFields(block.typeName) })).filter((r) => r.fields.length > 0);
+  const columns: { key: string; labelKey: string }[] = [];
+  for (const { fields } of rows) {
+    for (const f of fields) {
+      if (!columns.some((c) => c.key === f.key)) columns.push({ key: f.key, labelKey: f.labelKey });
+    }
+  }
   return (
     <Modal title={t("settings.defaults_title")} onClose={onClose}>
       <p className="empty-hint">{t("settings.defaults_hint")}</p>
       <div className="settings-block-list">
-        {rows.map(({ block, field }) => {
-          const builtIn = block.defaultParams[field.key];
-          const current = defaults[block.typeName]?.[field.key] ?? String(builtIn ?? "");
-          return (
-            <div className="settings-default-row" key={`${block.typeName}.${field.key}`}>
-              <span>
-                {t(block.labelKey)} : {t(field.labelKey)}
-              </span>
-              <select
-                value={current}
-                onChange={(e) => onChange(block.typeName, field.key, e.target.value)}
-                aria-label={`${t(block.labelKey)} : ${t(field.labelKey)}`}
-              >
-                {(field.options ?? []).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {t(o.labelKey)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          );
-        })}
+        <table className="defaults-table">
+          <thead>
+            <tr>
+              <th>{t("settings.defaults_block")}</th>
+              {columns.map((c) => (
+                <th key={c.key}>{t(c.labelKey)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ block, fields }) => (
+              <tr key={block.typeName}>
+                <th scope="row">{t(block.labelKey)}</th>
+                {columns.map((c) => {
+                  const field = fields.find((f) => f.key === c.key);
+                  if (!field) return <td key={c.key} className="faint">—</td>;
+                  const builtIn = block.defaultParams[field.key];
+                  const current = defaults[block.typeName]?.[field.key] ?? String(builtIn ?? "");
+                  const aria = `${t(block.labelKey)} : ${t(field.labelKey)}`;
+                  return (
+                    <td key={c.key}>
+                      {field.kind === "number" ? (
+                        <input
+                          type="number"
+                          className="num-input mono"
+                          value={current}
+                          aria-label={aria}
+                          onChange={(e) => onChange(block.typeName, field.key, e.target.value)}
+                        />
+                      ) : (
+                        <select value={current} aria-label={aria} onChange={(e) => onChange(block.typeName, field.key, e.target.value)}>
+                          {(field.options ?? []).map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {t(o.labelKey)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
       <div className="modal-actions">
         <button className="tool-btn" onClick={onReset}>{t("settings.defaults_reset")}</button>
@@ -115,6 +144,68 @@ export function DisplayPanel({ showMiniMap, onMiniMapChange, onClose }: DisplayP
       <label className="settings-block-row">
         <input type="checkbox" checked={showMiniMap} onChange={(e) => onMiniMapChange(e.target.checked)} />
         {t("display.minimap")}
+      </label>
+    </Modal>
+  );
+}
+
+interface EditorSettingsProps {
+  ioRefresh: number;
+  onIoRefreshChange: (ms: number) => void;
+  ioPause: boolean;
+  onIoPauseChange: (on: boolean) => void;
+  showMiniMap: boolean;
+  onMiniMapChange: (on: boolean) => void;
+  theme: "system" | "light" | "dark";
+  onThemeChange: (theme: "system" | "light" | "dark") => void;
+  dockTab: "journal" | "chrono";
+  onDockTabChange: (tab: "journal" | "chrono") => void;
+  toolbarIcons: boolean;
+  onToolbarIconsChange: (on: boolean) => void;
+  onClose: () => void;
+}
+
+/** Fenêtre « Éditeur » (2026-11-15) : thème et onglet affiché en bas. */
+export function EditorSettingsPanel({ ioRefresh, onIoRefreshChange, ioPause, onIoPauseChange, showMiniMap, onMiniMapChange, theme, onThemeChange, dockTab, onDockTabChange, toolbarIcons, onToolbarIconsChange, onClose }: EditorSettingsProps) {
+  return (
+    <Modal title={t("editor_settings.title")} onClose={onClose}>
+      <label className="settings-block-row">
+        <input type="checkbox" checked={showMiniMap} onChange={(e) => onMiniMapChange(e.target.checked)} />
+        {t("display.minimap")}
+      </label>
+      <label>
+        {t("editor_settings.io_refresh")}
+        <select className="select-input" value={ioRefresh} onChange={(e) => onIoRefreshChange(Number(e.target.value))}>
+          <option value={0}>{t("editor_settings.io_refresh.off")}</option>
+          <option value={1000}>{t("editor_settings.io_refresh.1s")}</option>
+          <option value={2000}>{t("editor_settings.io_refresh.2s")}</option>
+        </select>
+      </label>
+      <label className="settings-block-row">
+        <input type="checkbox" checked={ioPause} onChange={(e) => onIoPauseChange(e.target.checked)} />
+        {t("editor_settings.io_pause")}
+      </label>
+      <label>
+        {t("display.theme")}
+        <select className="select-input" value={theme} onChange={(e) => onThemeChange(e.target.value as "system" | "light" | "dark")}>
+          <option value="system">{t("display.theme.system")}</option>
+          <option value="light">{t("display.theme.light")}</option>
+          <option value="dark">{t("display.theme.dark")}</option>
+        </select>
+      </label>
+      <label>
+        {t("display.dock_tab")}
+        <select className="select-input" value={dockTab} onChange={(e) => onDockTabChange(e.target.value as "journal" | "chrono")}>
+          <option value="journal">{t("display.dock_tab.journal")}</option>
+          <option value="chrono">{t("display.dock_tab.chrono")}</option>
+        </select>
+      </label>
+      <label>
+        {t("display.toolbar")}
+        <select className="select-input" value={toolbarIcons ? "icons" : "labels"} onChange={(e) => onToolbarIconsChange(e.target.value === "icons")}>
+          <option value="icons">{t("display.toolbar.icons")}</option>
+          <option value="labels">{t("display.toolbar.labels")}</option>
+        </select>
       </label>
     </Modal>
   );

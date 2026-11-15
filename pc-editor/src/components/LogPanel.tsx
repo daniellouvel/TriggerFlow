@@ -10,6 +10,8 @@ import type { DelayInfo, PlugInfo } from "../model/chronogram.ts";
 export type LogEvent = { tick: number; kind: string; channel?: string; value?: number; node_index?: number; address?: string };
 
 interface Props {
+  /** Onglet affiché à l'ouverture, choisi dans Affichage (2026-11-15). */
+  initialView?: "journal" | "chrono";
   connected: boolean;
   events: LogEvent[];
   onRefresh: () => void;
@@ -41,10 +43,10 @@ interface Props {
  * comme une ligne d'événement ordinaire ("start · undefined ·
  * undefined", channel/value n'ayant aucun sens pour ce genre -- voir
  * tf_event_log.h) ; affiché ici comme un séparateur visuel distinct. */
-export function LogPanel({ connected, events, onRefresh, onClear, describe, delays, channelColors, plugs }: Props) {
+export function LogPanel({ initialView, connected, events, onRefresh, onClear, describe, delays, channelColors, plugs }: Props) {
   const [onlyLastRun, setOnlyLastRun] = useState(true);
   /* Vue du journal ou chronogramme de la dernière séquence (2026-11-12). */
-  const [view, setView] = useState<"journal" | "chrono">("journal");
+  const [view, setView] = useState<"journal" | "chrono">(initialView ?? "journal");
   /* Temps relatif au dernier marqueur "start" qui précède chaque événement
    * (2026-11-06) : le firmware horodate en µs depuis le démarrage de la
    * carte, pas depuis la séquence. Affichage seulement ; la valeur reçue
