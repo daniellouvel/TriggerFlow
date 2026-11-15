@@ -202,7 +202,7 @@ static const char *log_kind_name(tf_log_kind_t k) {
 static bool is_read_only_cmd(const char *cmd) {
     static const char *const READ_ONLY[] = {
         "CONNECT", "GET_INFO", "GET_STATUS", "DOWNLOAD_PROGRAM",
-        "GET_INPUTS", "GET_LOG", "GET_SENSORS", "WATCH_STATUS", "GET_WIFI", "PING_PLUG",
+        "GET_INPUTS", "GET_OUTPUTS", "GET_LOG", "GET_SENSORS", "WATCH_STATUS", "GET_WIFI", "PING_PLUG",
     };
     for (size_t i = 0; i < sizeof(READ_ONLY) / sizeof(READ_ONLY[0]); i++) {
         if (strcmp(cmd, READ_ONLY[i]) == 0) return true;
@@ -467,6 +467,27 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         return respond(out_json, out_cap, "{\"ok\":true}");
     }
 
+    /* Niveau réel des sorties numériques du programme (2026-11-15). Lecture seule :
+     * aucune sortie n'est modifiée. Les sorties en impulsion et PWM ne sont pas lues. */
+    if (strcmp(cmd, "GET_OUTPUTS") == 0) {
+        if (!dev->program_loaded) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
+        }
+        tf_strbuf_t sb;
+        sb_init(&sb, out_json, out_cap);
+        sb_append(&sb, "{\"ok\":true,\"outputs\":{");
+        bool first = true;
+        for (int ch = 0; ch < dev->graph.channel_count; ch++) {
+            if (dev->graph.channel_is_input[ch] || dev->graph.channel_is_analog[ch]) continue;
+            if (!first) sb_append(&sb, ",");
+            first = false;
+            sb_append(&sb, "\"%s\":%s", dev->graph.channel_names[ch],
+                       hal_digital_read((uint16_t)ch) ? "true" : "false");
+        }
+        sb_append(&sb, "}}");
+        return sb.len;
+    }
+
     if (strcmp(cmd, "GET_INPUTS") == 0) {
         if (!dev->program_loaded) {
             return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
@@ -488,6 +509,37 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         }
         sb_append(&sb, "}}");
         return sb.len;
+    }
+
+    /* Commande manuelle d'une prise du programme (2026-11-15). Même règle que SET_OUTPUT :
+     * refusée pendant une séquence, et seulement pour une adresse de prise du programme.
+     * La prise n'est pas attendue : la commande part sur le réseau de la carte. */
+    if (strcmp(cmd, "SET_PLUG") == 0) {
+        refresh_engine_state(dev);
+        if (dev->state != TF_ENGINE_IDLE) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"sequence active, stop it first\"}");
+        }
+        int address_idx = tf_json_object_get(js, toks, 0, "address");
+        int action_idx = tf_json_object_get(js, toks, 0, "action");
+        if (address_idx < 0 || action_idx < 0) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing address/action\"}");
+        }
+        char address[40];
+        tf_json_string(js, &toks[address_idx], address, sizeof(address));
+        char action[8];
+        tf_json_string(js, &toks[action_idx], action, sizeof(action));
+        bool known = false;
+        for (int i = 0; i < dev->graph.plug_count; i++) {
+            if (strcmp(dev->graph.plugs[i].address, address) == 0) known = true;
+        }
+        if (!known) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"unknown plug\"}");
+        }
+        if (strcmp(action, "on") != 0 && strcmp(action, "off") != 0) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"action must be on or off\"}");
+        }
+        hal_plug_set(address, strcmp(action, "on") == 0);
+        return respond(out_json, out_cap, "{\"ok\":true}");
     }
 
     if (strcmp(cmd, "SET_OUTPUT") == 0) {

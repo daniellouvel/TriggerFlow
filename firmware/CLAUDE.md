@@ -90,15 +90,16 @@ Flash et moniteur : voir les pièges ci-dessous. Ne pas flasher sans la présenc
 
 ## État honnête
 
-Vérifié le 06/11/2026, commit `9825e70`. Écrire ces états tels quels. Ne pas les arrondir.
+Vérifié le 15/11/2026. Écrire ces états tels quels. Ne pas les arrondir.
 
-- **Testé sur carte (vrai matériel, DevKit ESP32-S3 uniquement)** : boot, USB CDC, DOWNLOAD/UPLOAD/START, délai réel, aller-retour éditeur ↔ firmware, MERGE, impulsion VALVE, chaîne de test `firmware/hal/esp32s3/tools/hardware_smoke_test.py` (14 scénarios, verts au 2026-09-18).
-- **Carte V3 : aucun test sur carte V3.** Commandée le 05/11/2026. Le firmware V3 (`board_v3.c`, config `build_v3`) a été chargé une fois sur le DevKit : il bouclait au boot à cause des pins sans GPIO natif (corrigé, commit `d23e8ce`). Le DevKit tourne en USB seul, MCP23017 absent : les canaux du MCP23017 ne sont pas exercés.
-- **Compilé, mock HAL vert, non testé sur carte** : PWM, `hal_pulse_abort` (électrique), servo, perte +5 V.
+- **Testé sur carte** (configuration V3 chargée sur le DevKit, 14-15/11/2026) : Wi-Fi du réseau « TriggerFlow », page web (statut, démarrer, pause, reprendre, arrêter), journal `PEEK_LOG`, décalage `SET_TRIM` sur un délai (+500 µs réglés, +465 à +498 µs mesurés sur les horodatages du journal), prises connectées (`SMART_PLUG`, `PING_PLUG`), version `GET_INFO`.
+- **Compilé, suite hôte verte (682 vérifications), non testé sur carte** : `GET_OUTPUTS` et `SET_PLUG` (firmware 0.3.1), décalage sur une impulsion de vanne ou de flash, bouton « Appliquer » de la page téléphone.
+- **Non testé sur carte V3** : les sorties réelles, qui passent par le MCP23017 ; la lecture de leur niveau (`GET_OUTPUTS`) n'est pas vérifiée sur le matériel.
+- **Correctif de pause** : un blocage du moteur pendant une pause (watchdog) a été trouvé et corrigé le 14/11/2026, vérifié par pause et reprise sur carte. Pas de test automatique sur l'hôte : le code est dans `hal/esp32s3/example_app/main/main.c`.
 - **Non mesuré** : toute précision de timing, jitter, priorités ISR réelles (oscilloscope). Phase 7, `docs/09-strategie-test-timing.md` vide.
-- **Manquant** : mesures oscilloscope, test de charge réel de la file ISR, Wi-Fi (absent), surveillance de blocage du servo (absente).
-- Suite hôte : 401 vérifications, 0 échec (relevé le 2026-11-06). Ce chiffre n'est pas un test matériel.
+- **Manquant** : mise à jour OTA 0.3.1 non testée sur la carte, Wi-Fi sans mot de passe supplémentaire (accès réservé au mot de passe WPA2), GET_LOG non exposé sur la page.
 
+---
 ## Règles de travail
 
 1. Lancer `firmware/tests/run.sh` après chaque modification de `engine/`, `protocol/` ou `hal/`. Ne pas annoncer « terminé » sans ce résultat.

@@ -6,6 +6,12 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.1 — 2026-11-15
+
+### Ajouté
+- Commande `GET_OUTPUTS` (lecture seule) : niveau réel des sorties numériques du programme. Ne modifie aucune sortie.
+- Commande `SET_PLUG` : allume ou éteint une prise du programme à la main. Refusée pendant une séquence, et seulement pour une adresse de prise du programme.
+
 ## 0.3.0 — 2026-11-14
 
 Version actuelle du firmware. Regroupe tout ce qui a été fait depuis la 0.3.0 d'origine (les sections 0.3.1 à 0.3.16 ont été fusionnées ici ; le détail par version reste dans `git log`).

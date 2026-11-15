@@ -73,4 +73,46 @@ void test_peek_log(TestResult *r) {
     TF_CHECK(r, strstr(resp, "\"node_index\":1") != NULL);
     run(&dev, "{\"cmd\":\"PEEK_LOG\"}", resp, sizeof(resp));
     TF_CHECK(r, strstr(resp, "\"node_index\":1") != NULL);
+
+    /* GET_OUTPUTS (2026-11-15) : niveau réel d'une sortie du programme, lecture seule. */
+    static const char *VALVE_PROGRAM =
+        "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"VALVE\",\"params\":{\"channel\":\"Vanne 1\",\"state\":\"off\"}},"
+        "{\"id\":3,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":["
+        "{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}}]}}";
+    tf_device_t vdev;
+    tf_device_init(&vdev);
+    mock_hal_reset();
+    run(&vdev, VALVE_PROGRAM, resp, sizeof(resp));
+    run(&vdev, "{\"cmd\":\"GET_OUTPUTS\"}", resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"Vanne 1\":false") != NULL);
+    run(&vdev, "{\"cmd\":\"SET_OUTPUT\",\"channel\":\"Vanne 1\",\"state\":\"on\"}", resp, sizeof(resp));
+    run(&vdev, "{\"cmd\":\"GET_OUTPUTS\"}", resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"Vanne 1\":true") != NULL);
+    /* Lecture seule : GET_OUTPUTS ne change pas la sortie. */
+    run(&vdev, "{\"cmd\":\"GET_OUTPUTS\"}", resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"Vanne 1\":true") != NULL);
+
+    /* SET_PLUG (2026-11-15) : commande manuelle d'une prise du programme, hors séquence. */
+    static const char *PLUG_PROGRAM =
+        "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},"
+        "{\"id\":2,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}],"
+        "\"plugs\":[{\"name\":\"Prise 1\",\"address\":\"192.168.4.50\"}]}}";
+    tf_device_t pdev;
+    tf_device_init(&pdev);
+    mock_hal_reset();
+    run(&pdev, PLUG_PROGRAM, resp, sizeof(resp));
+    run(&pdev, "{\"cmd\":\"SET_PLUG\",\"address\":\"192.168.4.50\",\"action\":\"on\"}", resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL);
+    int n = mock_hal_plug_count();
+    TF_CHECK(r, n > 0 && mock_hal_plug(n - 1)->on == true);
+    run(&pdev, "{\"cmd\":\"SET_PLUG\",\"address\":\"10.0.0.9\",\"action\":\"on\"}", resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
+    run(&pdev, "{\"cmd\":\"SET_PLUG\",\"address\":\"192.168.4.50\",\"action\":\"toggle\"}", resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
 }
