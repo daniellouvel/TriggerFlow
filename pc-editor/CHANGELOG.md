@@ -3,6 +3,11 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## 0.2.27 — 2026-11-15
+
+### Modifié
+- Refonte graphique (premier écran) : tailles de police augmentées d'un cran dans toute l'application ; barre d'outils et groupes de boutons qui passent à la ligne au lieu de se couper.
+
 ## 0.2.26 — 2026-11-13
 
 ### Corrigé

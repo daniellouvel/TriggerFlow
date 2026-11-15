@@ -31,6 +31,7 @@ import { ValveLibraryPanel } from "./components/ValveLibraryPanel";
 import { loadValveLibrary, saveValveLibrary, type ValveProfile } from "./model/valveLibrary";
 import { assignValve, isValveTable, syncValveTable, type ValveTable } from "./model/valveTable";
 import { LogPanel, type LogEvent } from "./components/LogPanel";
+import { ChronogramPanel } from "./components/ChronogramPanel";
 import { BlockVisibilityPanel, BlockDefaultsPanel } from "./components/SettingsPanel";
 import { CarnetPanel } from "./components/CarnetPanel";
 import { DisplayPanel, WifiPanel, type WifiState } from "./components/SettingsPanel";
@@ -1704,6 +1705,12 @@ function Editor() {
         />
 
         <div className="tool-group">
+          <span
+            className={`link-led link-led-${deviceState}`}
+            role="status"
+            aria-label={deviceState === "connected" ? t("device.status.connected") : deviceState === "busy" ? t("device.status.busy") : deviceState === "connecting" ? t("device.status.connecting") : t("device.status.disconnected")}
+            title={deviceState === "connected" ? t("device.status.connected") : deviceState === "busy" ? t("device.status.busy") : deviceState === "connecting" ? t("device.status.connecting") : t("device.status.disconnected")}
+          />
           {deviceState === "disconnected" ? (
             <button className="tool-btn" onClick={() => void handleConnect()}>{t("action.connect")}</button>
           ) : (
@@ -1818,6 +1825,14 @@ function Editor() {
       <div className="main-row">
         <Palette hiddenBlocks={hiddenBlocks} presentTypes={presentBlockTypes} />
 
+        <div className="canvas-col">
+        {/* Bandeau du chronogramme (refonte, 2026-11-15) : affiché seulement pendant
+         * une séquence ou juste après, pour ne pas prendre de place sur un programme au repos. */}
+        {(engineState === "RUNNING" || engineState === "PAUSED" || logEvents.length > 0) && (
+          <div className="chrono-band">
+            <ChronogramPanel events={logEvents} delays={delayTable} channelColors={channelColors} plugs={plugTable} />
+          </div>
+        )}
         <div className="canvas-wrap" ref={wrapperRef} onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
           <ReactFlow
             nodes={displayNodes}
@@ -1861,6 +1876,7 @@ function Editor() {
               ariaLabel={t("minimap.label")}
             />}
           </ReactFlow>
+        </div>
         </div>
 
         <div className="props-col">
