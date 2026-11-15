@@ -284,7 +284,7 @@
 .chrono-band { flex: none; max-height: 280px; overflow: auto; background: var(--surface); border-left: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 8px 12px; }
 .props-col { overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
 /* Propriétés et journal dans un seul bloc (refonte, 2026-11-15) : séparés par un trait, sans cadres séparés. */
-.props-group { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
+.props-group { flex: none; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
 .props-group > .panel { border: none; box-shadow: none; border-radius: 0; border-bottom: 1px solid var(--border); }
 .props-group > .panel:last-child { border-bottom: none; }
 
@@ -542,8 +542,12 @@
 .modal-actions { display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--border); }
 
 @media (max-width: 860px) {
-  .main-row { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
-  .palette { max-height: 160px; }
+  /* Petit écran : palette, canevas et panneaux empilés ; c'est la zone entière qui défile.
+   * Chaque partie garde sa hauteur (flex: none), sinon le canevas ou les panneaux s'écrasent. */
+  .main-row { display: flex; flex-direction: column; overflow-y: auto; }
+  .palette { flex: none; max-height: 160px; }
+  .canvas-col { flex: none; height: 60vh; min-height: 320px; }
+  .props-col { flex: none; overflow-y: visible; }
 }
 
 /* Repérage par couleur et nom de bloc (2026-11-05) : sélecteur de couleur

@@ -262,6 +262,18 @@ function Editor() {
     blockDefaultsRef.current = blockDefaults;
   }, [blockDefaults]);
   const { screenToFlowPosition, fitView } = useReactFlow();
+  /* Demande de recentrage du canevas (Réorganiser, programme ouvert). Le recentrage part
+   * après le rendu : les blocs doivent être à leur nouvelle place et mesurés, sinon
+   * fitView cadre l'ancienne disposition (défaut de la 0.2.28). Zoom limité à 100 %,
+   * pour qu'un petit programme ne soit pas grossi. */
+  const [fitTick, setFitTick] = useState(0);
+  useEffect(() => {
+    if (fitTick === 0) return;
+    const id = window.setTimeout(() => {
+      void fitView({ padding: 0.2, maxZoom: 1, duration: 300 });
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [fitTick, fitView]);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   const transportRef = useRef<SerialTransport | null>(null);
@@ -846,12 +858,8 @@ function Editor() {
     commit(() => {
       setNodes((ns) => autoLayout(ns, edgesRef.current));
     });
-    /* Recentre le canevas sur le programme réorganisé, une fois les blocs replacés
-     * (refonte, 2026-11-15). */
-    requestAnimationFrame(() => {
-      void fitView({ padding: 0.2, duration: 300 });
-    });
-  }, [commit, setNodes, fitView]);
+    setFitTick((n) => n + 1);
+  }, [commit, setNodes]);
 
   const onNodeContextMenu = useCallback((event: React.MouseEvent, node: BlockNodeType) => {
     event.preventDefault();
@@ -1021,6 +1029,7 @@ function Editor() {
           setFlashTable(flashes);
           setValveTable(valves);
           setSavedSignature(contentSignature(name, n, e, flashes, valves, program.plugs ?? []));
+          setFitTick((k) => k + 1); /* programme ouvert : on le montre en entier */
         } catch {
           void showMessage(t("error.import_failed"));
         }
@@ -1860,6 +1869,7 @@ function Editor() {
             panOnScroll
             zoomOnScroll={false}
             fitView
+            fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
             proOptions={{ hideAttribution: true }}
           >
             <Background gap={18} />
