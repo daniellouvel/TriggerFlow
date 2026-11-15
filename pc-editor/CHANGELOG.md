@@ -7,6 +7,7 @@ Règle : la version éditeur évolue indépendamment de la version firmware (`fi
 
 ### Modifié
 - Refonte graphique (premier écran) : tailles de police augmentées d'un cran dans toute l'application ; barre d'outils et groupes de boutons qui passent à la ligne au lieu de se couper.
+- Refonte : voyant de connexion dans la barre d'outils ; bandeau du chronogramme au-dessus du canevas, pendant une séquence seulement ; propriétés et journal regroupés dans un même bloc à droite.
 
 ## 0.2.26 — 2026-11-13
 

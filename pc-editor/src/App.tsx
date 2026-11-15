@@ -1880,7 +1880,20 @@ function Editor() {
         </div>
 
         <div className="props-col">
-          <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} plugs={plugs} />
+          {/* Propriétés et journal dans un même bloc (refonte, 2026-11-15) : même contenu, regroupé. */}
+          <div className="props-group">
+            <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} plugs={plugs} />
+            <LogPanel
+              connected={deviceState === "connected"}
+              events={logEvents}
+              onRefresh={pollLog}
+              onClear={() => setLogEvents([])}
+              describe={describeLogEvent}
+              delays={delayTable}
+              channelColors={channelColors}
+              plugs={plugTable}
+            />
+          </div>
           <ShootingPanel
             nodes={nodes}
             trims={trims}
@@ -1943,16 +1956,6 @@ function Editor() {
               onSaveCalibration={saveFlashCalibration}
             />
           )}
-          <LogPanel
-            connected={deviceState === "connected"}
-            events={logEvents}
-            onRefresh={pollLog}
-            onClear={() => setLogEvents([])}
-            describe={describeLogEvent}
-            delays={delayTable}
-            channelColors={channelColors}
-            plugs={plugTable}
-          />
           <IoMonitorPanel nodes={nodes} connected={deviceState === "connected"} sendFrame={sendFrameToDevice} />
         </div>
       </div>
