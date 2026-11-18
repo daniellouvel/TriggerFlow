@@ -3,7 +3,7 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
-## Non publié — 2026-11-18
+## 0.2.30 — 2026-11-18
 
 ### Ajouté
 - Types de servo (menu « Types de servo… ») : plage d'impulsion et angle de chaque type ; deux types fournis (SG90, TD-8120MG).
