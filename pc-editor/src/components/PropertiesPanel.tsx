@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import type { BlockNode } from "../model/graphAdapter";
 import type { ProgramNodeUi } from "../model/program";
 import type { PlugEntry } from "../model/plugLibrary";
+import { clampDutyToServo, servoDutyBounds, type ServoType } from "../model/servoLibrary";
 
 interface Props {
   node: BlockNode | null;
@@ -12,12 +13,14 @@ interface Props {
   onUiChange: (nodeId: string, patch: ProgramNodeUi) => void;
   /** Prises connectées de l'éditeur, pour le champ « prise » (2026-11-13). */
   plugs: PlugEntry[];
+  /** Types de servo de la configuration, pour le champ « servo » du bloc PWM (2026-11-18). */
+  servos: ServoType[];
 }
 
 /** Panneau de propriétés -- champs générés depuis le schéma du bloc
  * sélectionné (docs/06-moteur-de-blocs.md §6.4), jamais codés en dur par
  * type de nœud. */
-export function PropertiesPanel({ node, onChange, onUiChange, plugs }: Props) {
+export function PropertiesPanel({ node, onChange, onUiChange, plugs, servos }: Props) {
   if (!node) {
     return (
       <div className="panel">
@@ -29,6 +32,7 @@ export function PropertiesPanel({ node, onChange, onUiChange, plugs }: Props) {
 
   const descriptor = BLOCK_BY_TYPE[node.data.blockType];
   const params = node.data.params;
+  const servoOf = (id: unknown): ServoType | undefined => servos.find((s) => s.id === String(id ?? ""));
 
   if (!descriptor) {
     return (
@@ -141,6 +145,42 @@ export function PropertiesPanel({ node, onChange, onUiChange, plugs }: Props) {
             </div>
           );
         }
+        if (field.kind === "servo") {
+          /* Type de servo (2026-11-18) : la liste vient de la configuration, pas du bloc. */
+          const current = String(value ?? "");
+          const servo = servos.find((s) => s.id === current);
+          return (
+            <div className="field" key={field.key}>
+              <label>{t(field.labelKey)}</label>
+              <select
+                className="select-input"
+                value={current}
+                onChange={(e) => {
+                  onChange(node.id, field.key, e.target.value);
+                  /* Choisir un type ramène tout de suite le rapport cyclique dans sa plage. */
+                  const chosen = servos.find((s) => s.id === e.target.value);
+                  const duty = Number(params.duty);
+                  if (chosen && Number.isFinite(duty)) {
+                    const clamped = clampDutyToServo(chosen, duty);
+                    if (clamped !== duty) onChange(node.id, "duty", clamped);
+                  }
+                }}
+              >
+                <option value="">{t("field.servo.none")}</option>
+                {servos.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              {servo && (
+                <div className="faint">
+                  {t("field.servo.range", { min: servoDutyBounds(servo).min, max: servoDutyBounds(servo).max, angle: servo.angleDeg })}
+                </div>
+              )}
+            </div>
+          );
+        }
         if (field.kind === "plug") {
           const current = String(value ?? "");
           return (
@@ -225,6 +265,16 @@ export function PropertiesPanel({ node, onChange, onUiChange, plugs }: Props) {
                 step="any"
                 value={String(value ?? "")}
                 onChange={(e) => onChange(node.id, field.key, Number(e.target.value))}
+                onBlur={() => {
+                  /* Servo (2026-11-18) : le rapport cyclique est ramené à la plage du type à la sortie du champ,
+                   * pas pendant la frappe (un « 12 » tapé ne doit pas devenir « 3 » au premier chiffre). */
+                  const servo = node.data.blockType === "PWM" && field.key === "duty" ? servoOf(params.servo) : undefined;
+                  const current = Number(value);
+                  if (servo && Number.isFinite(current)) {
+                    const clamped = clampDutyToServo(servo, current);
+                    if (clamped !== current) onChange(node.id, field.key, clamped);
+                  }
+                }}
               />
             </div>
           );

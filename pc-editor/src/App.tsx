@@ -31,7 +31,8 @@ import { ValveLibraryPanel } from "./components/ValveLibraryPanel";
 import { loadValveLibrary, saveValveLibrary, type ValveProfile } from "./model/valveLibrary";
 import { assignValve, isValveTable, syncValveTable, type ValveTable } from "./model/valveTable";
 import { LogPanel, type LogEvent } from "./components/LogPanel";
-import { BlockVisibilityPanel, BlockDefaultsPanel, EditorSettingsPanel } from "./components/SettingsPanel";
+import { BlockVisibilityPanel, BlockDefaultsPanel, EditorSettingsPanel, ServoPanel } from "./components/SettingsPanel";
+import { useServoLibrary, parseServos } from "./model/servoLibrary";
 import { CarnetPanel } from "./components/CarnetPanel";
 import { WifiPanel, type WifiState } from "./components/SettingsPanel";
 import { PlugPanel } from "./components/PlugPanel";
@@ -236,7 +237,16 @@ function Editor() {
   );
   const [programName, setProgramName] = useState(initialProgram.name);
   /* Une fenêtre par réglage (2026-11-12) : null = aucune ouverte. */
-  const [settingsOpen, setSettingsOpen] = useState<null | "visibility" | "defaults">(null);
+  const [settingsOpen, setSettingsOpen] = useState<null | "visibility" | "defaults" | "servos">(null);
+  const { servos, upsertServo, removeServo, mergeIncoming: mergeServosIncoming } = useServoLibrary();
+  const servosRef = useRef(servos);
+  useEffect(() => {
+    servosRef.current = servos;
+  }, [servos]);
+  const mergeServosRef = useRef(mergeServosIncoming);
+  useEffect(() => {
+    mergeServosRef.current = mergeServosIncoming;
+  }, [mergeServosIncoming]);
   /* Version du firmware lue à la connexion (GET_INFO), affichée dans Aide (2026-11-06). */
   const [firmwareVersion, setFirmwareVersion] = useState<string | null>(null);
   /* Flashs (2026-11-02) : bibliothèque de ce navigateur, table du
@@ -578,7 +588,7 @@ function Editor() {
    * chaque frappe. */
   useEffect(() => {
     const id = setTimeout(() => {
-      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable, valveTable, plugsForProgram(plugsRef.current)));
+      saveJSON("draft", buildProgram(programName, nodes, edges, flashTable, valveTable, plugsForProgram(plugsRef.current), servosRef.current));
     }, 500);
     return () => clearTimeout(id);
   }, [nodes, edges, programName, flashTable, valveTable]);
@@ -1019,7 +1029,7 @@ function Editor() {
   };
 
   const handleExport = useCallback(async () => {
-    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsForProgram(plugsRef.current));
+    const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsForProgram(plugsRef.current), servosRef.current);
     const json = JSON.stringify(program, null, 2);
     const markSaved = () =>
       setSavedSignature(contentSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsRef.current));
@@ -1072,6 +1082,7 @@ function Editor() {
           const name = program.name ?? "programme";
           /* Prises du fichier : ajoutées à la liste locale si elles manquent (2026-11-13). */
           if (Array.isArray(program.plugs)) setPlugs((prev) => mergePlugsFromProgram(prev, program.plugs ?? []));
+          mergeServosRef.current(parseServos(program.servos));
           const flashes = isFlashTable(program.flashes) ? program.flashes : {};
           const valves = isValveTable(program.valves) ? program.valves : {};
           commit(() => {
@@ -1224,7 +1235,7 @@ function Editor() {
     setDeviceState("busy");
     setDeviceMessage(null);
     try {
-      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsForProgram(plugsRef.current));
+      const program = buildProgram(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsForProgram(plugsRef.current), servosRef.current);
       const reply = await transport.sendFrame(uploadProgramFrame(program));
       if (reply.ok) {
         uploadedNodesRef.current = program.nodes;
@@ -1273,6 +1284,7 @@ function Editor() {
         uploadedNodesRef.current = program.nodes;
         setUploadedNodes(program.nodes);
         if (Array.isArray(program.plugs)) setPlugs((prev) => mergePlugsFromProgram(prev, program.plugs ?? []));
+        mergeServosRef.current(parseServos(program.servos));
         const flashes =isFlashTable(program.flashes) ? program.flashes : {};
         const valves = isValveTable(program.valves) ? program.valves : {};
         setFlashTable(flashes);
@@ -1680,6 +1692,7 @@ function Editor() {
     hasSelection: selectedId !== null,
     openSettings: () => setSettingsOpen("visibility"),
     openBlockDefaults: () => setSettingsOpen("defaults"),
+    openServoSettings: () => setSettingsOpen("servos"),
     openFlashes: () => setFlashOpen(true),
     openPlugs: () => setPlugOpen(true),
     openValves: () => setValveOpen(true),
@@ -1970,7 +1983,7 @@ function Editor() {
         <div className="props-col">
           {/* Propriétés et journal dans un même bloc (refonte, 2026-11-15) : même contenu, regroupé. */}
           <div className="props-group">
-            <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} plugs={plugs} />
+            <PropertiesPanel node={selectedNode} onChange={onParamChange} onUiChange={onUiChange} plugs={plugs} servos={servos} />
             {selectedNode?.data.blockType === "VALVE" && (
               <ValvePanel
                 key={selectedNode.id}
@@ -2165,6 +2178,9 @@ function Editor() {
           onReset={resetBlockDefaults}
           onClose={() => setSettingsOpen(null)}
         />
+      )}
+      {settingsOpen === "servos" && (
+        <ServoPanel servos={servos} onUpsert={upsertServo} onRemove={removeServo} onClose={() => setSettingsOpen(null)} />
       )}
     </div>
   );

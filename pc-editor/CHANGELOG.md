@@ -3,6 +3,16 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## Non publié — 2026-11-18
+
+### Ajouté
+- Types de servo (menu « Types de servo… ») : plage d'impulsion et angle de chaque type ; deux types fournis (SG90, TD-8120MG).
+- Bloc PWM : champ « Type de servo », qui borne le rapport cyclique à la plage du type choisi (à la sortie du champ et à l'envoi).
+- La liste des types est enregistrée avec le programme (clé `servos`, ignorée par le firmware) et fusionnée à l'import sans écraser les types existants.
+
+### Modifié
+- Bloc PWM : fréquence par défaut 50 Hz (1000 Hz auparavant), rapport cyclique par défaut 7 %.
+
 ## 0.2.29 — 2026-11-15
 
 ### Ajouté

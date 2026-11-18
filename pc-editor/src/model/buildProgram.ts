@@ -3,6 +3,7 @@ import type { ProgramFile, ProgramPlug } from "./program.ts";
 import { flowToProgram, type BlockNode } from "./graphAdapter.ts";
 import type { FlashTable } from "./flashLibrary.ts";
 import type { ValveTable } from "./valveTable.ts";
+import { clampDutyToServo, type ServoType } from "./servoLibrary.ts";
 
 /**
  * Programme tel qu'il est envoyé au contrôleur et enregistré : le graphe du
@@ -25,9 +26,17 @@ export function buildProgram(
   flashes: FlashTable,
   valves: ValveTable,
   plugs: ProgramPlug[] = [],
+  servos: ServoType[] = [],
 ): ProgramFile {
   const program = flowToProgram(name, nodes, edges);
   program.nodes = program.nodes.map((n) => {
+    /* Servo (2026-11-18) : le rapport cyclique est borné à la plage du type choisi
+     * avant l'envoi. Le type lui-même n'est jamais envoyé à la carte (champ ignoré par le firmware). */
+    if (n.type === "PWM") {
+      const servo = servos.find((s) => s.id === String(n.params.servo ?? ""));
+      if (!servo || typeof n.params.duty !== "number") return n;
+      return { ...n, params: { ...n.params, duty: clampDutyToServo(servo, n.params.duty) } };
+    }
     /* Temps de réponse (2026-11-12) : la carte avance la commande de ce temps
      * et attend autant avant de continuer, pour que l'ouverture tombe à
      * l'heure programmée. Vanne : table des vannes ; flash : table des flashs. */
@@ -53,5 +62,7 @@ export function buildProgram(
   /* Table des prises (2026-11-13) : nom, adresse et état au STOP, pour que le fichier
    * du programme porte les prises, et que la carte sache quoi faire au STOP. */
   if (plugs.length > 0) program.plugs = plugs;
+  /* Configuration des servos (2026-11-18) : embarquée pour qu'un autre poste la retrouve. Ignorée par le firmware. */
+  if (servos.length > 0) program.servos = servos;
   return program;
 }

@@ -6,6 +6,7 @@
 
 import type { ValveTable } from "./valveTable";
 import type { FlashTable } from "./flashLibrary";
+import type { ServoType } from "./servoLibrary";
 
 export const PROGRAM_FORMAT_VERSION = 1;
 
@@ -53,6 +54,8 @@ export interface ProgramFile {
   /** Prises connectées du programme (2026-11-13) : nom, adresse, et état au STOP
    * ("none", "on", "off"). Lu par la carte : c'est elle qui commande la prise au STOP. */
   plugs?: ProgramPlug[];
+  /** Types de servo utilisés par le programme (2026-11-18) : voir model/servoLibrary.ts. Ignoré par le firmware. */
+  servos?: ServoType[];
 }
 
 export interface ProgramPlug {

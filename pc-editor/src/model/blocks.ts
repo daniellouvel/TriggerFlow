@@ -36,7 +36,7 @@ export const CATEGORY_COLOR_VAR: Record<Category, string> = {
 
 /* "plug" (2026-11-13) : choix d'une prise de la liste de l'éditeur (plugLibrary.ts),
  * rendu par PropertiesPanel avec la liste courante. */
-export type FieldKind = "duration" | "channel" | "select" | "radio" | "number" | "text" | "plug";
+export type FieldKind = "duration" | "channel" | "select" | "radio" | "number" | "text" | "plug" | "servo";
 
 export interface ParamField {
   key: string;
@@ -337,7 +337,7 @@ export const BLOCKS: BlockDescriptor[] = [
   { typeName: "SMART_PLUG", category: "special", labelKey: "block.SMART_PLUG", ins: 1, outs: 1, joinCapable: true, defaultParams: { plug: "", address: "", action: "off" }, fields: [{ key: "plug", labelKey: "field.plug", kind: "plug" }, { key: "address", labelKey: "field.plug_address", kind: "text", showIf: () => false },{ key: "action", labelKey: "field.plug_action", kind: "select", options: [{ value: "off", labelKey: "field.plug_action.off" }, { value: "on", labelKey: "field.plug_action.on" }] }] },
   { typeName: "DIGITAL_OUTPUT", category: "output", labelKey: "block.DIGITAL_OUTPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Relais", state: "on", safeState: "off", duration: 100, unit: "ms", pulseWait: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },
   { typeName: "PULSE_OUTPUT", category: "output", labelKey: "block.PULSE_OUTPUT", ins: 1, outs: 1, joinCapable: true, defaultParams: { channel: "Sortie réserve", duration: 100, unit: "us" }, fields: [channel(), duration("duration", "field.duration")] },
-  { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Servo", state: "on", duty: 50, freq: 1000, safeState: "off" }, fields: [channel(), stateField(), { key: "duty", labelKey: "field.duty", kind: "number" }, { key: "freq", labelKey: "field.freq", kind: "number" }, safeStateField()] },
+  { typeName: "PWM", category: "output", labelKey: "block.PWM", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Servo", state: "on", duty: 7, freq: 50, safeState: "off", servo: "" }, fields: [channel(), stateField(), { key: "servo", labelKey: "field.servo", kind: "servo" }, { key: "duty", labelKey: "field.duty", kind: "number" }, { key: "freq", labelKey: "field.freq", kind: "number" }, safeStateField()] },
 
   // ---- Spécialisé ----
   { typeName: "VALVE", category: "special", labelKey: "block.VALVE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { channel: "Vanne 1", state: "on", safeState: "off", duration: 100, unit: "ms", pulseWait: "off", live: "off" }, fields: [channel(), stateField(true), ...pulseFields(), pulseWaitField(), liveField(), { ...safeStateField(), showIf: (p) => p.state !== "pulse" }] },

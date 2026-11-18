@@ -3,6 +3,7 @@ import { configurableFields, type BlockDefaults } from "../model/blockDefaults";
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import { isIpv4 } from "../model/plugLibrary";
+import { isValidServo, type ServoType } from "../model/servoLibrary";
 
 /* Chaque réglage a sa propre fenêtre (2026-11-12) : elles partagent cette
  * mise en page modale, mais s'ouvrent et se ferment indépendamment. */
@@ -127,6 +128,84 @@ export function BlockDefaultsPanel({ defaults, onChange, onReset, onClose }: Def
       <div className="modal-actions">
         <button className="tool-btn" onClick={onReset}>{t("settings.defaults_reset")}</button>
       </div>
+    </Modal>
+  );
+}
+
+interface ServoProps {
+  servos: ServoType[];
+  onUpsert: (servo: ServoType) => void;
+  onRemove: (id: string) => void;
+  onClose: () => void;
+}
+
+/** Fenêtre « Types de servo » (2026-11-18) : plage d'impulsion et angle de chaque
+ * type, pour borner le rapport cyclique du bloc PWM (voir model/servoLibrary.ts). */
+export function ServoPanel({ servos, onUpsert, onRemove, onClose }: ServoProps) {
+  const [draft, setDraft] = useState<ServoType | null>(null);
+  const valid = draft !== null && isValidServo(draft);
+  return (
+    <Modal title={t("servo.title")} onClose={onClose}>
+      <p className="empty-hint">{t("servo.hint")}</p>
+      <table className="defaults-table">
+        <thead>
+          <tr>
+            <th>{t("servo.name")}</th>
+            <th>{t("servo.pulse_min")}</th>
+            <th>{t("servo.pulse_max")}</th>
+            <th>{t("servo.angle")}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {servos.map((s) => (
+            <tr key={s.id}>
+              <th scope="row">{s.name}</th>
+              <td className="mono">{s.pulseMinUs}</td>
+              <td className="mono">{s.pulseMaxUs}</td>
+              <td className="mono">{s.angleDeg}°</td>
+              <td>
+                <button className="tool-btn" onClick={() => setDraft({ ...s })}>{t("servo.edit")}</button>
+                <button className="tool-btn" onClick={() => onRemove(s.id)}>{t("servo.delete")}</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {draft === null ? (
+        <div className="modal-actions">
+          <button
+            className="tool-btn"
+            onClick={() => setDraft({ id: `servo-${Date.now()}`, name: "", pulseMinUs: 1000, pulseMaxUs: 2000, angleDeg: 180 })}
+          >
+            {t("servo.new")}
+          </button>
+        </div>
+      ) : (
+        <div className="flash-form">
+          <label>
+            {t("servo.name")}
+            <input className="select-input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          </label>
+          <label>
+            {t("servo.pulse_min")}
+            <input className="num-input mono" type="number" value={draft.pulseMinUs} onChange={(e) => setDraft({ ...draft, pulseMinUs: Number(e.target.value) })} />
+          </label>
+          <label>
+            {t("servo.pulse_max")}
+            <input className="num-input mono" type="number" value={draft.pulseMaxUs} onChange={(e) => setDraft({ ...draft, pulseMaxUs: Number(e.target.value) })} />
+          </label>
+          <label>
+            {t("servo.angle")}
+            <input className="num-input mono" type="number" value={draft.angleDeg} onChange={(e) => setDraft({ ...draft, angleDeg: Number(e.target.value) })} />
+          </label>
+          {!valid && <p className="io-error">{t("servo.invalid")}</p>}
+          <div className="modal-actions">
+            <button className="tool-btn" disabled={!valid} onClick={() => { onUpsert(draft); setDraft(null); }}>{t("servo.save")}</button>
+            <button className="tool-btn" onClick={() => setDraft(null)}>{t("servo.cancel")}</button>
+          </div>
+        </div>
+      )}
     </Modal>
   );
 }

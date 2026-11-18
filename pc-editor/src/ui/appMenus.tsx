@@ -22,6 +22,7 @@ export type AppMenuActions = {
   hasSelection: boolean;
   openSettings: () => void;
   openBlockDefaults: () => void;
+  openServoSettings: () => void;
   openFlashes: () => void;
   openValves: () => void;
   openPlugs: () => void;
@@ -80,6 +81,7 @@ function buildAppMenus(a: AppMenuActions): MenuGroup[] {
         /* Préférences des blocs (palette, valeurs par défaut). */
         { label: t("action.settings"), icon: <IconSettings />, shortcut: "Ctrl+,", onSelect: a.openSettings, separatorBefore: true },
         { label: t("action.block_defaults"), icon: <IconSettings />, onSelect: a.openBlockDefaults },
+        { label: t("action.servo_settings"), icon: <IconSettings />, onSelect: a.openServoSettings },
         /* Affichage et historique des séances. */
         { label: t("menu.editor"), onSelect: a.openEditorSettings, separatorBefore: true },
         { label: t("menu.carnet"), onSelect: a.openCarnet },
