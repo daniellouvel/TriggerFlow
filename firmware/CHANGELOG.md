@@ -9,7 +9,7 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
 ## 0.3.2 — 2026-11-18
 
 ### Modifié
-- Servo : garde-fou dans `hal_pwm_write`. Sur le canal servo, la fréquence est forcée à 50 Hz et le rapport cyclique est ramené entre 3 et 12 % (0,6 à 2,4 ms). Vérifié par la suite hôte et la compilation build_v3 ; pas encore testé sur la carte.
+- Servo : garde-fou dans `hal_pwm_write`. Sur le canal servo, la fréquence est forcée à 50 Hz et le rapport cyclique est ramené entre 3 et 12 % (0,6 à 2,4 ms). Vérifié par la suite hôte, la compilation build_v3, et sur la carte V3 : 1 % ramené à 3 % et 20 % ramené à 12 %, positions identiques aux tests normaux (comparaison à l'œil, sans oscilloscope).
 
 ## 0.3.1 — 2026-11-15
 
