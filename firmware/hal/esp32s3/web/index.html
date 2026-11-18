@@ -24,6 +24,7 @@
   .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0 12px; }
   h1 { font-size: 20px; margin: 0; }
   .top .state { font-size: 16px; text-align: right; }
+  .theme-btn { width: 36px; min-height: 36px; padding: 0; font-size: 16px; }
   h2 { font-size: 17px; margin: 0 0 10px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
   .state { font-size: 20px; font-weight: 600; }
@@ -59,6 +60,7 @@
   <div class="top">
     <h1>TriggerFlow</h1>
     <div class="state" id="state" aria-live="polite">Connexion…</div>
+    <button class="theme-btn" id="btn-theme" aria-label="Mode clair ou sombre" title="Mode clair ou sombre">◐</button>
   </div>
 
   <section class="card">
@@ -334,6 +336,20 @@
   $("btn-pause").onclick = () => send("PAUSE");
   $("btn-resume").onclick = () => send("RESUME");
   $("btn-reload").onclick = () => loadProgram();
+
+  /* Thème : suit le téléphone par défaut ; le bouton ◐ le fixe, et le choix reste dans ce navigateur. */
+  const root = document.documentElement;
+  try {
+    const saved = localStorage.getItem("tfTheme");
+    if (saved === "dark" || saved === "light") root.setAttribute("data-theme", saved);
+  } catch (e) { /* stockage indisponible : on suit le téléphone */ }
+  $("btn-theme").onclick = () => {
+    const current = root.getAttribute("data-theme");
+    const dark = current === "dark" || (!current && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("tfTheme", next); } catch (e) { /* non mémorisé */ }
+  };
 
   refreshStatus();
   setInterval(refreshStatus, 1000);

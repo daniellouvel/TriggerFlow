@@ -16,6 +16,7 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
 ### Ajouté
 - Commande `GET_OUTPUTS` (lecture seule) : niveau réel des sorties numériques du programme. Ne modifie aucune sortie.
 - Commande `SET_PLUG` : allume ou éteint une prise du programme à la main. Refusée pendant une séquence, et seulement pour une adresse de prise du programme.
+- Page téléphone : bouton ◐ pour passer en clair ou en sombre. Par défaut, la page suit le réglage du téléphone ; le choix est gardé dans le navigateur.
 
 ## 0.3.0 — 2026-11-14
 
