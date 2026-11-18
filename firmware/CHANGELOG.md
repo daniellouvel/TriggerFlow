@@ -6,6 +6,11 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.2 — 2026-11-18
+
+### Modifié
+- Servo : garde-fou dans `hal_pwm_write`. Sur le canal servo, la fréquence est forcée à 50 Hz et le rapport cyclique est ramené entre 3 et 12 % (0,6 à 2,4 ms). Vérifié par la suite hôte et la compilation build_v3 ; pas encore testé sur la carte.
+
 ## 0.3.1 — 2026-11-15
 
 ### Ajouté
