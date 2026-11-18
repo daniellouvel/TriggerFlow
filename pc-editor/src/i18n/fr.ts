@@ -30,7 +30,7 @@ export const fr: Record<string, string> = {
 
   "block.DIGITAL_OUTPUT": "Sortie numérique",
   "block.PULSE_OUTPUT": "Sortie impulsion",
-  "block.PWM": "PWM",
+  "block.PWM": "PWM / Servo",
 
   "block.VALVE": "Vanne",
   "block.FLASH_TRIGGER": "Déclencheur flash",
