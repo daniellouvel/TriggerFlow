@@ -777,6 +777,13 @@ void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_h
     }
     if (channel_is_servo(channel)) {
         tf_v3_expander_write(TF_V3_EXP_SERVO_OFF, false);
+        /* Garde-fou servo (2026-11-18) : une commande de servo est toujours à 50 Hz,
+         * et son impulsion reste entre 0,6 et 2,4 ms (3 à 12 %, pourcents entiers),
+         * même si le programme n'a pas été écrit par l'éditeur. Les bornes propres à
+         * chaque type de servo restent dans l'éditeur (model/servoLibrary.ts). */
+        freq_hz = 50;
+        if (duty_pct < 3) duty_pct = 3;
+        if (duty_pct > 12) duty_pct = 12;
     }
     uint32_t period_ticks = (freq_hz == 0) ? 0 : TF_ESP32S3_PWM_RESOLUTION_HZ / freq_hz;
     if (period_ticks == 0) {
