@@ -77,6 +77,11 @@ export function getOutputsFrame(): Uint8Array {
   return jsonFrame({ cmd: "GET_OUTPUTS" });
 }
 
+/** Capteur détecté sur chaque entrée de la carte V3 (lecture seule, 2026-11-18). */
+export function getSensorsFrame(): Uint8Array {
+  return jsonFrame({ cmd: "GET_SENSORS" });
+}
+
 /** Commande manuelle d'une prise du programme, hors séquence (2026-11-15). */
 export function setPlugFrame(address: string, on: boolean): Uint8Array {
   return jsonFrame({ cmd: "SET_PLUG", address, action: on ? "on" : "off" });

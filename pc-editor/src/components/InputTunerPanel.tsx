@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
-import { probeInputFrame, watchInputFrame, watchStatusFrame, watchStopFrame } from "../protocol/commands";
+import { getSensorsFrame, probeInputFrame, watchInputFrame, watchStatusFrame, watchStopFrame } from "../protocol/commands";
 import type { BlockNode } from "../model/graphAdapter";
+import { expectedInputType, sensorMismatch } from "../model/sensorMatch";
 
 type Reply = { ok: boolean; [key: string]: unknown };
 
@@ -60,9 +61,61 @@ export function InputTunerPanel({ node, idle, sendFrame, onChange }: Props) {
   const [watching, setWatching] = useState(false);
   const [edges, setEdges] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sensor, setSensor] = useState<string | null>(null);
   const watchingRef = useRef(false);
 
   const usable = idle && input !== null;
+
+  /* Capteur détecté par la carte sur cette entrée (GET_SENSORS, toutes les 2 s
+   * quand le contrôleur est connecté et à l'arrêt). Lecture seule. */
+  useEffect(() => {
+    if (!idle || input === null) return;
+    let cancelled = false;
+    const read = async () => {
+      try {
+        const reply = await sendFrame(getSensorsFrame());
+        if (cancelled || !reply.ok || !Array.isArray(reply.sensors)) return;
+        const row = (reply.sensors as Array<{ input: number; sensor: string }>).find((s) => s.input === input);
+        setSensor(row ? String(row.sensor) : null);
+      } catch {
+        /* déconnecté : rien à afficher */
+      }
+    };
+    read();
+    const id = setInterval(read, 2000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [idle, input, sendFrame]);
+  /* Hors connexion ou séquence, le dernier capteur lu n'est plus affiché. */
+  const shownSensor = usable ? sensor : null;
+  const autoType = params.type === "auto";
+  const mismatch = shownSensor !== null && !autoType ? sensorMismatch(params.type, shownSensor) : null;
+
+  /* Type « Auto » : suit le capteur reconnu (table de sensorMatch.ts). La valeur
+   * écrite est gardée ici ; si le capteur disparaît (absent, ou type sans
+   * correspondance), le type revient à « Auto ». Un choix manuel après coup
+   * n'est jamais écrasé. Connecté et à l'arrêt seulement (shownSensor). */
+  const writtenTypeRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (shownSensor === null) return;
+    const expected = expectedInputType(shownSensor);
+    if (autoType) {
+      if (expected !== null) {
+        onChange(node.id, "type", expected);
+        writtenTypeRef.current = expected;
+      }
+      return;
+    }
+    if (writtenTypeRef.current === null) return;
+    if (params.type !== writtenTypeRef.current) {
+      writtenTypeRef.current = null; /* choix manuel : on ne touche plus au type */
+    } else if (expected === null) {
+      onChange(node.id, "type", "auto");
+      writtenTypeRef.current = null;
+    }
+  }, [autoType, shownSensor, params.type, node.id, onChange]);
   /* Déconnexion ou séquence lancée : tout se suspend sans rien effacer. */
   const measuringNow = measuring && usable;
   const watchingNow = watching && usable;
@@ -202,6 +255,18 @@ export function InputTunerPanel({ node, idle, sendFrame, onChange }: Props) {
         <span>{t("tuner.max")} {levels ? levels.max : "—"}</span>
         <span className="threshold">{t("tuner.threshold")} {threshold ?? t("tuner.auto")}</span>
       </div>
+
+      {shownSensor !== null && (
+        <p className="mono faint">{t("tuner.detected", { sensor: shownSensor })}</p>
+      )}
+      {mismatch && (
+        <p className="io-error">
+          {t("tuner.mismatch", {
+            expected: t(`field.input_type.${mismatch.expected}`),
+            detected: t(`field.input_type.${mismatch.detected}`),
+          })}
+        </p>
+      )}
 
       <div className="tuner-actions">
         <button className="tool-btn" disabled={!usable || watchingNow} onClick={() => setMeasuring(!measuringNow)}>

@@ -286,6 +286,7 @@ export const BLOCKS: BlockDescriptor[] = [
    * prédécesseurs -- voir docs/11-reference-blocs.md §11.4. */
   { typeName: "INPUT", category: "input", labelKey: "block.INPUT", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { type: "contact", channel: "Entrée 1", front: "rising", tuning: "auto", gain: "1", threshold: 1650, pullup: "off" }, fields: [
     { key: "type", labelKey: "field.input_type", kind: "select", options: [
+      { value: "auto", labelKey: "field.input_type.auto" },
       { value: "contact", labelKey: "field.input_type.contact" },
       { value: "photogate", labelKey: "field.input_type.photogate" },
       { value: "trigger", labelKey: "field.input_type.trigger" },

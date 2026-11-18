@@ -23,7 +23,7 @@ export function loadBlockDefaults(): BlockDefaults {
 
 /** Réglages qu'on peut fixer par défaut : seuls ceux-ci (le canal et l'état
  * restent choisis bloc par bloc). */
-export const CONFIGURABLE_KEYS = ["pulseWait", "live", "duration", "unit", "duty", "freq"] as const;
+export const CONFIGURABLE_KEYS = ["pulseWait", "live", "duration", "unit", "duty", "freq", "tuning", "type"] as const;
 
 /** Champs réglables par bloc : ceux de CONFIGURABLE_KEYS que le bloc possède, en liste
  * (avec options) ou en nombre (refonte, 2026-11-15 : durée, fréquence, rapport). */
