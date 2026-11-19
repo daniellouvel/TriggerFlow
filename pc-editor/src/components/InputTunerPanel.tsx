@@ -3,6 +3,7 @@ import { t } from "../i18n";
 import { getSensorsFrame, probeInputFrame, watchInputFrame, watchStatusFrame, watchStopFrame } from "../protocol/commands";
 import type { BlockNode } from "../model/graphAdapter";
 import { expectedInputType, sensorMismatch } from "../model/sensorMatch";
+import { SENSOR_ICONS } from "../ui/sensorIcons";
 
 type Reply = { ok: boolean; [key: string]: unknown };
 
@@ -257,7 +258,11 @@ export function InputTunerPanel({ node, idle, sendFrame, onChange }: Props) {
       </div>
 
       {shownSensor !== null && (
-        <p className="mono faint">{t("tuner.detected", { sensor: shownSensor })}</p>
+        <div className="sensor-line">
+          <span className="sensor-icon">{(SENSOR_ICONS[shownSensor] ?? SENSOR_ICONS.inconnu)()}</span>
+          <span className="sensor-label">{t("tuner.sensor_label")}</span>{" "}
+          <strong className="sensor-name">{shownSensor}</strong>
+        </div>
       )}
       {mismatch && (
         <p className="io-error">

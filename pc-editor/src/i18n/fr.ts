@@ -407,7 +407,7 @@ export const fr: Record<string, string> = {
   "tuner.not_v3_input": "Mesure possible seulement sur les entrées « Entrée 1 » à « Entrée 6 » de la carte V3.",
   "tuner.needs_idle": "Connectez le contrôleur et arrêtez la séquence pour mesurer.",
   "tuner.bar_hint": "Bande : niveaux mini et maxi mesurés. Trait rouge : seuil. Traits A et B : niveaux mémorisés.",
-  "tuner.detected": "Capteur détecté par la carte : {sensor}",
+  "tuner.sensor_label": "Capteur :",
   "tuner.mismatch": "Le bloc est réglé sur « {expected} », mais la carte détecte « {detected} ». Vérifiez le type du bloc ou le capteur branché.",
   "tuner.min": "mini",
   "tuner.max": "maxi",
