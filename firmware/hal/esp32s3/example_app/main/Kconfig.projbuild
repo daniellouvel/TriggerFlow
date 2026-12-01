@@ -13,4 +13,27 @@ menu "TriggerFlow"
             bool "TriggerFlow V3 main board (channel name -> fixed pin)"
     endchoice
 
+    config TF_TEST_GENERATOR
+        bool "Générateur de signaux de test (banc de mesure, pas un firmware livré)"
+        default n
+        help
+            Remplace l'application TriggerFlow par un générateur RMT piloté
+            par la console UART0. Voir docs/test_generator.md. Ne jamais
+            activer sur un firmware livré.
+
+    config TF_TG_DEFAULT_PIN
+        int "Générateur : broche par défaut (repos au démarrage)"
+        depends on TF_TEST_GENERATOR
+        range 0 48
+        default 4
+
+    config TF_TG_IDLE_HIGH
+        bool "Générateur : repos au niveau haut (sinon bas)"
+        depends on TF_TEST_GENERATOR
+        default y
+        help
+            Niveau de repos de la broche ; les impulsions sont générées
+            à l'opposé. Sortie push-pull uniquement : le driver RMT
+            d'ESP-IDF 6 n'a pas de mode drain ouvert.
+
 endmenu

@@ -1,6 +1,24 @@
 # Resolves to firmware/, regardless of where the repo is cloned.
 get_filename_component(TF_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
 
+# Générateur de signaux de test (CONFIG_TF_TEST_GENERATOR, désactivé par
+# défaut). Remplace l'application : le bloc de production ci-dessous n'est
+# pas compilé dans ce cas. Voir docs/test_generator.md.
+if(CONFIG_TF_TEST_GENERATOR)
+    idf_component_register(
+        SRCS
+            "${TF_ROOT}/hal/esp32s3/test_generator/tg_app.c"
+            "${TF_ROOT}/hal/esp32s3/test_generator/tg_core.c"
+        INCLUDE_DIRS
+            "${TF_ROOT}/hal/esp32s3/test_generator"
+        REQUIRES
+            esp_driver_gpio
+            esp_driver_rmt
+            freertos
+    )
+    return()
+endif()
+
 idf_component_register(
     SRCS
         "main.c"
