@@ -6,6 +6,17 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.4 — 2026-12-02
+
+### Modifié
+- Chemin moteur en mémoire interne (IRAM) : tâche moteur, scheduler, blocs, journal, impulsion RMT, et les appels FreeRTOS qu'il attend (`main/tf_iram.lf`, `CONFIG_FREERTOS_IN_IRAM=y` dans `sdkconfig.defaults`). Exécuté depuis la flash, le moteur attendait chaque fois que l'autre cœur (Wi-Fi, NVS) occupait le cache flash partagé.
+  - Mesuré sur la carte V3 avec une image d'essai au contenu identique, Wi-Fi actif, 1000 impulsions à 10 ms, entrée → Flash 1 (une capture par image, analyseur 12 MHz) :
+    - 0.3.3 depuis la flash : 200 réactions au-dessus de 60 µs, liées au cycle Wi-Fi de 102,4 ms ; maximum 191,75 µs, écart-type 17,65 µs ;
+    - avec le placement en IRAM : aucune au-dessus de 60 µs ; 48,58 à 56,25 µs, médiane 49,17 µs, écart-type 0,45 µs.
+  - L'image de production construite avec ce changement n'a pas encore été flashée ni mesurée.
+  - Coût : environ 24 Ko de mémoire interne (57,6 Ko libres en V3 au lieu d'environ 81 Ko).
+  - Seul le chemin d'une impulsion déclenchée par une entrée est couvert : le code resté en flash (autres sorties, messages) peut encore attendre le cache.
+
 ## 0.3.3 — 2026-12-02
 
 ### Corrigé

@@ -1,0 +1,34 @@
+# Engine path in IRAM (2026-12-02): engine task -> scheduler -> block ->
+# RMT pulse, plus the FreeRTOS calls it waits on (CONFIG_FREERTOS_IN_IRAM in
+# sdkconfig.defaults).
+#
+# Why: run from flash, the engine stalled whenever the other core (Wi-Fi,
+# NVS) held the shared flash cache. Measured on the V3 board, 1000 pulses
+# each, Wi-Fi on, input -> Flash 1 output: from flash, 200 reactions above
+# 60 us (max 191.75 us, sd 17.65 us), clustered on the 102.4 ms Wi-Fi beacon
+# period; with this placement, none above 60 us (48.58-56.25 us, sd 0.45 us).
+# One capture each. Cost: about 24 KB of internal RAM.
+#
+# Only the path of an input-triggered pulse is covered. Code it calls that
+# stays in flash (other HAL writes, logging) can still stall on the cache.
+[mapping:tf_engine_iram]
+archive: libmain.a
+entries:
+    scheduler (noflash)
+    block_registry (noflash)
+    tf_event_log (noflash)
+    main:engine_task (noflash)
+    main:engine_lock (noflash)
+    main:engine_unlock (noflash)
+    hal_esp32s3:hal_pulse_output (noflash)
+    hal_esp32s3:rmt_pulse (noflash)
+    hal_esp32s3:rmt_slot_of (noflash)
+    hal_esp32s3:channel_gpio (noflash)
+    hal_esp32s3:channel_expander_bit (noflash)
+
+[mapping:tf_rmt_iram]
+archive: libesp_driver_rmt.a
+entries:
+    rmt_tx (noflash)
+    rmt_encoder (noflash)
+    rmt_encoder_copy (noflash)

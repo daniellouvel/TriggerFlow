@@ -65,4 +65,6 @@ idf_component_register(
         esp_http_server
     EMBED_TXTFILES
         "${TF_ROOT}/hal/esp32s3/web/index.html"
+    # Engine path in IRAM, see tf_iram.lf.
+    LDFRAGMENTS "tf_iram.lf"
 )

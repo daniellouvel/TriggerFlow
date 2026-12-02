@@ -46,3 +46,9 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # Module ESP32-S3-WROOM-1-N16R8 (16 Mo de flash, docs hardware/). Sans ça, IDF
 # suppose 2 Mo et refuse la table de partitions à deux slots OTA.
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+
+# The engine path is placed in IRAM (main/tf_iram.lf) so a pulse does not
+# wait on the flash cache while the other core uses it (Wi-Fi, NVS). The
+# FreeRTOS calls on that path (queue receive, mutex) are in flash by default
+# in IDF 6.0: this moves them to IRAM too (2026-12-02).
+CONFIG_FREERTOS_IN_IRAM=y

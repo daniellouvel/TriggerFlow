@@ -51,6 +51,7 @@ Flash et moniteur : voir les pièges ci-dessous. Ne pas flasher sans la présenc
 - **Core 1** : tâche `tf_engine`, seul propriétaire du scheduler et du graphe. Créée statique, épinglée.
 - **Core 0** : tâche TinyUSB / comms `tf_board`. Pile TinyUSB à 8192 octets (`tusb_cfg.task.size`), tâche épinglée Core 0.
 - **ISR GPTimer et GPIO** : `IRAM_ATTR`, priorité `ESP_INTR_FLAG_LEVEL3`. Elles ne font que poster un événement de 3 octets sur une queue statique (`xQueueSendFromISR`).
+- **Chemin moteur en IRAM** (2026-12-02) : `example_app/main/tf_iram.lf` et `CONFIG_FREERTOS_IN_IRAM=y`. Depuis la flash, le moteur attendait le cache quand le Wi-Fi l'occupait : jusqu'à 190 µs de retard au lieu de 50 µs. Une fonction ajoutée au chemin entrée → impulsion doit aussi aller dans ce fichier. Il reste environ 57 Ko de mémoire interne libre en V3.
 - **Interdit dans une ISR** : allocation, `ensure_*_configured()`, appel au driver RMT quand le canal est occupé.
 - **Verrou** : mutex statique à héritage de priorité autour de chaque accès scheduler/graphe. Le verrou n'est jamais tenu pendant l'écriture USB.
 - **Réarmement GPTimer** : après chaque commande, réarmer. Si l'échéance est déjà passée, réavancer le scheduler en boucle. Sinon l'alarme attend le débordement du compteur (~71 min) et le programme semble bloqué.
