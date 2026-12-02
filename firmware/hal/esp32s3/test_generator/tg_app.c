@@ -39,6 +39,14 @@ static SemaphoreHandle_t s_lock;
 static SemaphoreHandle_t s_done_sem;
 static volatile bool s_done_flag = false;
 static bool s_finite = false;
+/* Vrai tant qu'une transmission est en cours (ou infinie). S'il est vrai à
+ * la commande suivante, la transmission est interrompue (abort_output). */
+static volatile bool s_busy = false;
+/* Vrai si le dernier motif lancé était en boucle (SQUARE, TRAIN). Le canal
+ * est alors arrêté puis réactivé (abort_output) avant le motif suivant,
+ * pour repartir d'un mode sans boucle. Chemin vérifié sur capture
+ * (MIXTE D1 controle16, 2026-12-02). */
+static bool s_chan_looped = false;
 
 /* Tampons statiques : rmt_transmit() est asynchrone, le contenu doit
  * rester valide jusqu'à la fin de la transmission. */
@@ -63,6 +71,8 @@ static void release_output(void) {
     }
     s_state = TG_STATE_IDLE;
     s_finite = false;
+    s_busy = false;
+    s_chan_looped = false;
 }
 
 /* Rappel de fin de transmission (contexte ISR). */
@@ -73,6 +83,7 @@ static IRAM_ATTR bool tg_on_tx_done(rmt_channel_handle_t chan,
     (void)chan;
     (void)edata;
     (void)user_ctx;
+    s_busy = false;
     s_done_flag = true;
     xSemaphoreGiveFromISR(s_done_sem, &woken);
     return woken == pdTRUE;
@@ -87,28 +98,21 @@ static void tg_settle_task(void *arg) {
         xSemaphoreTake(s_done_sem, portMAX_DELAY);
         xSemaphoreTake(s_lock, portMAX_DELAY);
         if (s_finite && s_done_flag) {
-            release_output();
+            /* Fin d'un motif fini : le canal reste ouvert, la broche est déjà
+             * au repos (eot_level). Rien à relâcher. */
+            s_state = TG_STATE_IDLE;
+            s_finite = false;
         }
         xSemaphoreGive(s_lock);
     }
 }
 
-/* Lance le motif décrit par `c`. Renvoie tg_err (TG_OK si lancé). */
-static tg_err start_pattern(const tg_cmd *c) {
-    tg_pattern pat;
-    size_t n;
-    tg_err e = tg_build_pattern(c, (uint8_t)TG_IDLE_LEVEL, &pat);
-    if (e != TG_OK) return e;
-
-    n = tg_build_symbols(pat.seg, pat.nseg, s_syms, TG_MAX_SYMBOLS);
-    if (n == 0) return TG_E_TOO_LONG;
-
-    /* Tout est validé : on libère l'ancienne sortie, puis on réserve la nouvelle. */
-    release_output();
-    s_pin = c->gpio;
-
+/* Ouvre le canal RMT sur s_pin (canal, encodeur, rappel, activation), puis
+ * envoie une trame au niveau de repos. Appelé au démarrage et à chaque
+ * changement de broche seulement : le canal est ensuite réutilisé. */
+static tg_err open_channel(void) {
     rmt_tx_channel_config_t chan_cfg = {
-        .gpio_num = (gpio_num_t)c->gpio,
+        .gpio_num = (gpio_num_t)s_pin,
         .clk_src = RMT_CLK_SRC_DEFAULT,
         .resolution_hz = TG_TICK_HZ,
         .mem_block_symbols = 64,
@@ -121,7 +125,6 @@ static tg_err start_pattern(const tg_cmd *c) {
         release_output();
         return TG_E_RMT;
     }
-
     rmt_copy_encoder_config_t enc_cfg = { };
     if (rmt_new_copy_encoder(&enc_cfg, &s_enc) != ESP_OK) {
         release_output();
@@ -136,6 +139,72 @@ static tg_err start_pattern(const tg_cmd *c) {
         release_output();
         return TG_E_RMT;
     }
+    /* Juste après la création, la broche est à 0 jusqu'au premier démarrage
+     * du RMT (bas de 116 à 145 µs, captures du 2026-12-02 sur D1). La trame
+     * de repos limite ce bas au moment de l'ouverture : il reste visible
+     * (environ 120 µs, puis la trame), mais au démarrage ou au changement de
+     * broche, pas avant chaque commande. */
+    {
+        static rmt_symbol_word_t prime[2];
+        rmt_transmit_config_t prime_cfg = {
+            .loop_count = 0,
+            .flags = { .eot_level = TG_IDLE_LEVEL },
+        };
+        prime[0].duration0 = TG_TICKS_PER_US;
+        prime[0].level0 = TG_IDLE_LEVEL;
+        prime[0].duration1 = TG_TICKS_PER_US;
+        prime[0].level1 = TG_IDLE_LEVEL;
+        prime[1].val = 0;
+        s_busy = true;
+        if (rmt_transmit(s_chan, s_enc, prime, sizeof prime, &prime_cfg) != ESP_OK ||
+            rmt_tx_wait_all_done(s_chan, 100) != ESP_OK) {
+            release_output();
+            return TG_E_RMT;
+        }
+        s_busy = false;
+    }
+    return TG_OK;
+}
+
+/* Interrompt la transmission en cours sans supprimer le canal. Le RMT
+ * revient à son niveau de repos (eot_level de la dernière trame). Supprimer
+ * puis recréer le canal donnait le bas parasite de 137 µs. */
+static void abort_output(void) {
+    if (s_chan != NULL) {
+        rmt_disable(s_chan);            /* erreur ignorée : déjà à l'arrêt */
+        if (rmt_enable(s_chan) != ESP_OK) {
+            release_output();
+            return;
+        }
+    }
+    s_state = TG_STATE_IDLE;
+    s_finite = false;
+    s_busy = false;
+}
+
+/* Lance le motif décrit par `c`. Renvoie tg_err (TG_OK si lancé). */
+static tg_err start_pattern(const tg_cmd *c) {
+    tg_pattern pat;
+    size_t n;
+    tg_err e = tg_build_pattern(c, (uint8_t)TG_IDLE_LEVEL, &pat);
+    if (e != TG_OK) return e;
+
+    n = tg_build_symbols(pat.seg, pat.nseg, s_syms, TG_MAX_SYMBOLS);
+    if (n == 0) return TG_E_TOO_LONG;
+
+    /* Un seul canal, réutilisé tant que la broche ne change pas. Le recréer
+     * à chaque commande donnait un bas parasite de 116 à 145 µs avant chaque
+     * motif (captures du 2026-12-02). Un motif en cours, ou un motif en
+     * boucle précédent, est interrompu sans supprimer le canal. */
+    if (s_chan == NULL || s_pin != c->gpio) {
+        release_output();
+        s_pin = c->gpio;
+        if (open_channel() != TG_OK) return TG_E_RMT;
+    } else if (s_busy || s_chan_looped) {
+        abort_output();
+        if (s_chan == NULL) return TG_E_RMT;
+    }
+    s_chan_looped = (pat.loop_count != 0);
 
     for (size_t i = 0; i < n; i++) {
         s_words[i].duration0 = s_syms[i].dur0;
@@ -148,6 +217,7 @@ static tg_err start_pattern(const tg_cmd *c) {
      * après le rappel de fin. Motif infini (SQUARE) : rien à régler. */
     s_done_flag = false;
     s_finite = (pat.loop_count >= 0);
+    s_busy = true;
 
     /* eot_level = niveau de repos : sans cela le driver laisse la broche à 0
      * après le motif (H1, confirmé par la lecture de rmt_tx.c). */
@@ -206,7 +276,9 @@ static void handle_line(const char *line) {
     }
     switch (c.kind) {
     case TG_CMD_STOP:
-        release_output();
+        /* Le canal reste ouvert : la commande suivante n'a pas de bas
+         * parasite de création. */
+        abort_output();
         printf("OK\n");
         return;
     case TG_CMD_STATUS:
@@ -292,6 +364,12 @@ void app_main(void) {
 
     s_lock = xSemaphoreCreateMutex();
     s_done_sem = xSemaphoreCreateBinary();
+
+    /* Canal ouvert dès le démarrage sur la broche par défaut : le défaut de
+     * création tombe ici, avant toute commande. */
+    if (open_channel() != TG_OK) {
+        printf("TG warn rmt_unavailable at boot\n");
+    }
 
     printf("TG ready pin=%d idle=%u (SQUARE|PULSE|TRAIN|STOP|STATUS)\n",
            s_pin, (unsigned)TG_IDLE_LEVEL);

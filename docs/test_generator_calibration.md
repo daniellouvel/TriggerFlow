@@ -69,3 +69,57 @@ Min, max, moyenne et écart-type sur les fronts relevés. Les valeurs aberrantes
 3. `PULSE 100` : à refaire avec la même méthode, si on veut une mesure isolée.
 4. Base de temps de l'analyseur : non vérifiée (pas de correction de ppm).
 5. Conditions de mesure (tableau du haut) à compléter.
+
+## Campagne de correction (firmware `1f7e236`, eot_level = niveau de repos)
+
+Captures 12 MHz, déclenchement sur front descendant de D0, capture armée avant la commande. Impulsions réelles comptées hors bas initial (voir ci-dessous).
+
+| Capture | Impulsions réelles | Largeur | Période | Niveau final | Remarques |
+|---|---|---|---|---|---|
+| `PULSE 100 4` (1 capture) | 1 | 100,000 µs | — | haut | Réplique de 100,0 µs, 0,08 µs après la fin de la vraie impulsion. Défaut |
+| `TRAIN 100 10000 1 4` (1 capture) | 1 | 100,000 µs | — | haut | Pas de seconde impulsion à 10 ms (avant correction : 66-68 µs) |
+| `TRAIN 100 10000 2 4` (1 capture) | 2 | 100,000 µs | 10 000,4 µs | haut | Impulsions aux positions 0,145 ms et 10,145 ms |
+| `TRAIN 100 300 5 4` (1 capture) | 5 | 100,000 µs | 300,0 µs | haut | Première impulsion réelle à 0,139 ms, donc à 100 µs |
+| `TRAIN 100 1000 5 4` (1 capture) | 5 | 100,000 µs | 1000,0 µs | haut | |
+| `TRAIN 100 10000 500 4` (1 capture) | 500 | 100,000 µs | 10 000,4 µs | haut | Fin de capture au niveau haut. Le `STOP` n'est pas testé ici |
+
+**Bas initial** : toutes les captures commencent par un bas de 133,9 à 144,5 µs, à `t = 0`, avant la première impulsion réelle. Sa largeur varie d'une capture à l'autre, sans rapport avec la largeur programmée. Il est donc probablement lié au déclenchement, mais je ne l'ai pas démontré. Il n'est pas compté comme impulsion.
+
+**Ce que ça dit des hypothèses** :
+- H1 (bas de fin = `eot_level`) : confirmée sur `TRAIN 1` : la seconde impulsion de 66-68 µs à 10 ms a disparu. Pour `PULSE`, un défaut subsiste (réplique), donc H1 ne suffit pas.
+- H2 (découpage des longs intervalles) : infirmée pour l'impulsion initiale. Le `TRAIN 300 5` a sa première impulsion réelle à 100 µs. La longue première impulsion des captures précédentes était le bas initial.
+- H3 : la tâche de règlement n'a plus de rôle visible sur le repos final : toutes les captures finissent au niveau haut.
+
+**Reste ouvert** :
+- Réplique de `PULSE` : une seconde impulsion de 100 µs apparaît après la vraie. Hypothèse : le marqueur de fin du motif (symbole `{0,0,0,0}` ajouté par `tg_build_symbols`) est copié, puis le driver ajoute son propre marqueur. À tester en retirant le symbole de fin de `tg_build_symbols`.
+- `STOP` : niveau haut après `STOP`, 10 fois : 1 seule capture, non faite.
+- Niveau D0 bas avant la première commande : non étudié.
+- Base de temps de l'analyseur (ppm) : non vérifiée.
+
+### Correction de la réplique de PULSE (firmware du commit suivant `1f7e236`, repos de 1 µs)
+
+- Cause retenue : le repos après l'impulsion ne durait qu'un tick (0,1 µs). La trame était rejouée une fois (seconde impulsion de 100 µs à 0,08 µs de la première).
+- Ce qui n'était pas la cause : le terminateur `{0,0,0,0}` de `tg_build_symbols` (retiré, réplique toujours présente, 4 captures).
+- Après correction, `PULSE 100 4`, 3 captures (12 MHz, déclenchement front descendant) : une seule impulsion de 100,0 µs, pas de réplique, niveau haut ensuite. Fichiers : `PULSE 100 4 1.sr`, `2.sr`, `3.sr`.
+- Ces captures ne font que 0,4 ms : elles suffisent pour l'impulsion, pas pour un comptage sur la durée.
+
+### Bas parasite avant chaque motif : canal RMT unique (2026-12-02)
+
+**Voie D0 de l'analyseur défaillante.** Le 2026-12-02, la voie D0 a donné des bas trop longs, d'une durée au hasard (impulsions de 100 µs lues de 114 à 3804 µs, créneaux 1 kHz réduits à quelques hauts). Le défaut est apparu avec deux firmwares, dont `3f6d53d` qui donnait sur D0 des créneaux propres 30 min plus tôt (`SQUARE 1000 4 controle6 3f6d53d.sr` : 6056 demi-périodes sur 6064 entre 490 et 510 µs). Au repos, D0 restait stable (60 s sans front descendant). Sur D1, même câblage, tout est propre. On ne sait pas depuis quand D0 faiblit : les captures faites sur D0 avant cette date sont à reprendre si elles comptent. Les mesures ci-dessous sont toutes sur D1.
+
+**Cause du bas initial.** Le « bas initial » de la campagne ci-dessus (133,9 à 144,5 µs, supposé lié au déclenchement) n'est pas un artefact. C'est la création du canal RMT : la broche est à 0 entre la connexion du canal et le premier démarrage d'une transmission. `3f6d53d` recréait le canal à chaque commande, donc chaque motif en était précédé.
+
+| Capture (D1, 12 MHz, 8,3 s, 1 capture chacune) | Firmware | Mesuré |
+|---|---|---|
+| `PULSE 100 4 D1 controle12 3f6d53d.sr` : PULSE, PULSE, STOP, PULSE, PULSE | `3f6d53d` (canal recréé à chaque commande) | 4 impulsions de 100,000 µs, chacune précédée d'un bas de 138,0 à 142,1 µs puis d'un haut de 0,25 à 0,33 µs |
+| `MIXTE D1 controle15 separe.sr` | essai intermédiaire, canal recréé pour SQUARE et TRAIN | bas de création de 115,8 à 134,8 µs avant chaque SQUARE et avant le PULSE qui suit un SQUARE ou un STOP ; la trame de repos ne le supprime pas |
+| `MIXTE D1 controle16 canal unique.sr` : PULSE, SQUARE, STOP, PULSE, SQUARE, PULSE pendant le SQUARE, STOP | canal unique (essai) | aucun bas parasite ; SQUARE : 2999 et 3039 demi-périodes de 500,000 à 500,083 µs ; PULSE : 100,000 à 100,083 µs |
+| `MIXTE D1 controle17 final.sr` : PULSE, SQUARE, STOP, PULSE, TRAIN 100 1000 5, PULSE, SQUARE, PULSE pendant le SQUARE, STOP | canal unique (version commitée) | aucun bas parasite ; 5 PULSE de 100,000 µs ; SQUARE : 1999 et 2039 demi-périodes de 500,000 à 500,083 µs ; TRAIN : 5 impulsions de 100,000 µs, repos de 900,000 à 900,083 µs ; niveau haut à la fin |
+
+**Correction (`tg_app.c`).** Un seul canal RMT, ouvert au démarrage sur la broche par défaut, suivi d'une trame courte au niveau de repos. Il est réutilisé tant que la broche ne change pas. `STOP`, ou une commande reçue pendant un motif en cours, interrompt la transmission (`rmt_disable` puis `rmt_enable`) sans supprimer le canal.
+
+**Ce qui reste du défaut** :
+- Le bas de création (environ 120 µs) existe encore au démarrage et à chaque changement de broche. Au démarrage, il tombe avant toute commande. Le changement de broche n'est pas mesuré.
+- Une commande reçue pendant un `SQUARE` coupe la demi-période en cours (haut de 469,2 µs au lieu de 500 µs avant le `PULSE` de controle17).
+- Une seule capture par configuration : pas de statistique sur la reproductibilité.
+- Non mesuré : `PULSE` ×10, `TRAIN 1` et `TRAIN 2` ×3, `STOP` après `TRAIN 500` ×10, base de temps de l'analyseur (ppm).
