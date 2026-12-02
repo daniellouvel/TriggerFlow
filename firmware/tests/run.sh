@@ -10,6 +10,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     ../engine/src/scheduler.c \
     ../engine/src/block_registry.c \
     ../engine/src/tf_event_log.c \
+    ../engine/src/tf_status_led.c \
     ../hal/mock/hal_mock.c \
     ../hal/esp32s3/test_generator/tg_core.c \
     ../protocol/src/tf_json.c \
@@ -45,6 +46,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_hardening.c \
     test_http_guard.c \
     test_peek_log.c \
+    test_status_led.c \
     test_test_generator.c \
     main.c \
     -o "$OUT" -lm

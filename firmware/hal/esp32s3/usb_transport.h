@@ -50,4 +50,8 @@ typedef struct {
  * engine task to coordinate with. */
 void usb_transport_init(tf_device_t *dev, const usb_transport_hooks_t *hooks);
 
+/* True while a PC has the CDC serial port open (DTR set). Read by the status
+ * LED (2026-12-01); safe to call from any task. */
+bool usb_transport_connected(void);
+
 #endif /* TF_USB_TRANSPORT_H */

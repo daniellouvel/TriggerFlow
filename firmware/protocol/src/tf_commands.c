@@ -369,12 +369,14 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
             snprintf(buf, sizeof(buf), "{\"ok\":false,\"error\":\"%s\",\"node_index\":%d}",
                      escaped, res.node_index);
             dev->program_loaded = false;
+            dev->upload_error = (uint8_t)res.status;
             return respond(out_json, out_cap, buf);
         }
         memcpy(dev->raw_program_json, program_js, program_len);
         dev->raw_program_json[program_len] = '\0';
         dev->raw_program_len = program_len;
         dev->program_loaded = true;
+        dev->upload_error = 0;
         dev->state = TF_ENGINE_IDLE;
         dev->fault = NULL;
         scheduler_init(&dev->scheduler, &dev->graph);

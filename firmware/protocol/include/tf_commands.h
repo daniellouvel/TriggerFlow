@@ -49,6 +49,10 @@ typedef struct {
      * wasn't (2026-11-12). A short machine word ("branches"), sent as
      * "fault" by GET_STATUS until the next START or UPLOAD_PROGRAM. */
     const char *fault;
+    /* Code of the last UPLOAD_PROGRAM refused by the compiler, as its
+     * tf_compile_status_t value; 0 when the last upload was accepted or none
+     * was made. Read by the status LED (2026-12-01): N blinks = code N. */
+    uint8_t upload_error;
 
     /* Mise à jour firmware par USB (2026-11-06) : état de la mise à jour et
      * E/S vers la partition OTA, fournies par le HAL (tf_device_set_update_io). */

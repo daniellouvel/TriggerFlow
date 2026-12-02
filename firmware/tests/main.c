@@ -40,6 +40,7 @@ void test_loop_reentry(TestResult *r);
 void test_hardening(TestResult *r);
 void test_http_guard(TestResult *r);
 void test_peek_log(TestResult *r);
+void test_status_led(TestResult *r);
 void test_test_generator(TestResult *r);
 
 int main(void) {
@@ -84,6 +85,7 @@ int main(void) {
     test_hardening(&r);
     test_http_guard(&r);
     test_peek_log(&r);
+    test_status_led(&r);
     test_test_generator(&r);
 
     printf("\n%d passed, %d failed\n", r.passed, r.failed);

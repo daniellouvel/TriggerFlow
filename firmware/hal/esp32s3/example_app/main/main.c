@@ -12,6 +12,7 @@
 #include "board_v3.h"
 #include "usb_transport.h"
 #include "http_server.h"
+#include "tf_status_led.h"
 
 /*
  * Real integration of the ESP32-S3 HAL: a dedicated engine task on Core 1
@@ -358,6 +359,33 @@ static void board_task(void *arg) {
         }
     }
 }
+
+/* Status LED on the V3 board (LED1, MCP23017 U111 GPB1 = spare bit
+ * TF_V3_EXP_SPARE, active high, decided 2026-12-01). Pattern logic lives in
+ * engine/src/tf_status_led.c; this task only feeds it the state and writes
+ * the level. Core 0, low priority, every 20 ms. Written through the expander
+ * only when the level changes (tf_v3_expander_write checks that itself).
+ * Error code: the last refused UPLOAD_PROGRAM (dev.upload_error). Engine
+ * ERROR state is not signalled yet. */
+static StackType_t s_led_stack[2048];
+static StaticTask_t s_led_task_struct;
+
+static void status_led_task(void *arg) {
+    (void)arg;
+    tf_status_led_t led;
+    tf_status_led_init(&led, pdTICKS_TO_MS(xTaskGetTickCount()));
+    for (;;) {
+        tf_status_led_inputs_t in = { false, false, 0 };
+        engine_lock(NULL);
+        in.sequence_running = scheduler_active_context_count(&dev.scheduler) > 0;
+        in.error_blinks = dev.upload_error;
+        engine_unlock(NULL);
+        in.usb_connected = usb_transport_connected();
+        tf_v3_expander_write(TF_V3_EXP_SPARE,
+                             tf_status_led_level(&led, pdTICKS_TO_MS(xTaskGetTickCount()), &in));
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
 #endif
 
 void app_main(void) {
@@ -371,6 +399,8 @@ void app_main(void) {
     dev.input_test = &tf_v3_input_test_ops;
     xTaskCreateStaticPinnedToCore(board_task, "tf_board", sizeof(s_board_stack) / sizeof(StackType_t),
                                   NULL, 2, s_board_stack, &s_board_task_struct, 0);
+    xTaskCreateStaticPinnedToCore(status_led_task, "tf_led", sizeof(s_led_stack) / sizeof(StackType_t),
+                                  NULL, 1, s_led_stack, &s_led_task_struct, 0);
 #endif
 
     s_engine_queue = xQueueCreateStatic(ENGINE_QUEUE_LEN, sizeof(engine_event_t),

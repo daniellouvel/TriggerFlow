@@ -3,6 +3,7 @@
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "tinyusb_cdc_acm.h"
+#include "tusb.h"
 #include "esp_check.h"
 #include "freertos/FreeRTOS.h"
 #include <string.h>
@@ -167,6 +168,10 @@ static void on_cdc_rx(int itf, cdcacm_event_t *event) {
         drain_frames(); /* inside the loop: an oversized frame is swallowed as it streams in */
     }
     drain_frames();
+}
+
+bool usb_transport_connected(void) {
+    return tud_cdc_connected();
 }
 
 void usb_transport_init(tf_device_t *dev, const usb_transport_hooks_t *hooks) {

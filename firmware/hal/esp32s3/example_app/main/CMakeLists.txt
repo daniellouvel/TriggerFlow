@@ -25,6 +25,7 @@ idf_component_register(
         "${TF_ROOT}/engine/src/scheduler.c"
         "${TF_ROOT}/engine/src/block_registry.c"
         "${TF_ROOT}/engine/src/tf_event_log.c"
+        "${TF_ROOT}/engine/src/tf_status_led.c"
         "${TF_ROOT}/protocol/src/tf_json.c"
         "${TF_ROOT}/protocol/src/tf_framing.c"
         "${TF_ROOT}/protocol/src/tf_program_compiler.c"
