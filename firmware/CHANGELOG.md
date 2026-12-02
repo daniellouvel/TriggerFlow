@@ -13,7 +13,11 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
   - Mesuré sur la carte V3 avec une image d'essai au contenu identique, Wi-Fi actif, 1000 impulsions à 10 ms, entrée → Flash 1 (une capture par image, analyseur 12 MHz) :
     - 0.3.3 depuis la flash : 200 réactions au-dessus de 60 µs, liées au cycle Wi-Fi de 102,4 ms ; maximum 191,75 µs, écart-type 17,65 µs ;
     - avec le placement en IRAM : aucune au-dessus de 60 µs ; 48,58 à 56,25 µs, médiane 49,17 µs, écart-type 0,45 µs.
-  - L'image de production construite avec ce changement n'a pas encore été flashée ni mesurée.
+    - Le nombre de clients Wi-Fi n'a pas été relevé pendant ces deux captures.
+  - Image 0.3.4 de production, flashée et mesurée sur la carte V3 dans les mêmes conditions (`GET_INFO` = 0.3.4, une capture par cas) :
+    - Wi-Fi actif sans client (`GET_WIFI` : 0 client) : 1000 réactions sur 1000, aucune au-dessus de 60 µs ; 48,58 à 52,58 µs, médiane 49,17 µs, écart-type 0,31 µs ;
+    - Wi-Fi actif avec 3 clients (`GET_WIFI` : 3 clients avant et après la capture) : 1000 réactions sur 1000, aucune au-dessus de 60 µs ; 48,58 à 54,50 µs, médiane 49,17 µs, écart-type 0,34 µs. Le trafic réel de ces clients pendant la capture n'est pas connu.
+    - Largeur des impulsions : 102,08 à 102,17 µs dans les deux cas.
   - Coût : environ 24 Ko de mémoire interne (57,6 Ko libres en V3 au lieu d'environ 81 Ko).
   - Seul le chemin d'une impulsion déclenchée par une entrée est couvert : le code resté en flash (autres sorties, messages) peut encore attendre le cache.
 
