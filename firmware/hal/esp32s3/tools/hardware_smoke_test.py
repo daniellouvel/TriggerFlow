@@ -67,7 +67,10 @@ def encode_frame(frame_type: int, payload: bytes) -> bytes:
 
 
 def send_cmd(ser, cmd_obj, timeout_s=3.0):
-    payload = json.dumps(cmd_obj).encode("utf-8")
+    # ensure_ascii=False : le parseur JSON du firmware ne décode pas les
+    # échappements \uXXXX. « Entrée 1 » envoyé en "Entrée 1" devenait
+    # la voie « Entru00e9e 1 », liée à aucune broche (2026-12-02).
+    payload = json.dumps(cmd_obj, ensure_ascii=False).encode("utf-8")
     frame = encode_frame(FRAME_JSON, payload)
     ser.write(frame)
     ser.flush()

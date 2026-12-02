@@ -139,6 +139,9 @@ def main():
     if args.mode == "latence":
         r, _ = fronts(data, indice_voie(args.ref, noms), args.ref_front)
         c, _ = fronts(data, indice_voie(args.cible, noms), args.cible_front)
+        if len(c) == 0:
+            sys.exit(f"Aucun front {args.cible_front} sur {args.cible} : la sortie n'a pas "
+                     f"bougé ({len(r)} front(s) {args.ref_front} sur {args.ref}).")
         fen = int(args.fenetre_ms * 1e-3 * f)
         j = np.searchsorted(c, r)  # premier front cible >= front ref
         ok = j < len(c)
