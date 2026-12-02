@@ -20,13 +20,14 @@
  * agnostic and main.c provides the glue. All three run on the TinyUSB
  * task (Core 0), and any may be NULL.
  *
- * `lock`/`unlock` bracket the tf_dispatch_command() call. They matter
- * because a command mutates the very Scheduler/Graph that the engine
- * task on Core 1 is concurrently advancing: UPLOAD_PROGRAM replaces the
- * whole node table underneath it, STOP frees every context. That race
- * existed unguarded from the first day this transport ran on real
- * hardware; it was only survivable because the engine used to run in an
- * ISR that couldn't be preempted by this task on the same core.
+ * `lock`/`unlock` bracket the tf_dispatch_command() call: the command
+ * lock, so that USB, the web page and the board task send one command at a
+ * time. Since 2026-12-02 it is no longer the engine lock: the dispatcher
+ * takes that one itself, as briefly as each command allows (see
+ * tf_device_t.engine_lock). A command mutates the very Scheduler/Graph
+ * that the engine task on Core 1 is concurrently advancing (UPLOAD_PROGRAM
+ * replaces the whole node table underneath it, STOP frees every context),
+ * which is why the engine lock exists at all.
  *
  * `after_dispatch` is called once the command has been dispatched and
  * the lock released -- its job is re-arming the real GPTimer alarm after

@@ -70,10 +70,10 @@ static void usb_write_all(const uint8_t *data, size_t len) {
 
 static void dispatch_and_reply(const uint8_t *payload, size_t payload_len) {
     char *resp_json = s_resp_json;
-    /* The lock is held only across the dispatch itself, not the USB
-     * write: framing and flushing touch nothing the engine task owns,
-     * and holding a lock the real-time engine needs while talking to a
-     * USB endpoint would be exactly the wrong trade. */
+    /* The command lock is held only across the dispatch itself, not the
+     * USB write: framing and flushing touch nothing another command
+     * needs. The engine lock is taken inside the dispatch, as briefly as
+     * the command allows (2026-12-02). */
     if (s_hooks.lock != NULL) {
         s_hooks.lock(s_hooks.ctx);
     }

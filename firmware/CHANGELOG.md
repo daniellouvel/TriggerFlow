@@ -6,6 +6,20 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.5 — 2026-12-02
+
+### Corrigé
+- Réactions lentes pendant que la page web est chargée. Le serveur web et la liaison USB exécutaient chaque commande en tenant le verrou du moteur : une entrée arrivée pendant une commande attendait sa fin.
+  - Mesuré avec une image d'essai instrumentée (0.3.4 + relevé dans la tâche moteur), page rechargée en continu : 9 réactions sur 1000 au-dessus de 80 µs. Pour 7, la tâche `httpd` tenait le verrou ; le moteur l'a attendu de 79 à 938 µs. Pour les 2 autres (169 et 1409 µs entre le front et le réveil du moteur), personne ne tenait le verrou : cause non identifiée, non traitée ici.
+  - Un verrou des commandes fait maintenant passer une commande à la fois (USB, page web, surveillance du +5V) ; le moteur ne le prend jamais. `tf_dispatch_command` prend lui-même le verrou du moteur (`tf_device_t.engine_lock`).
+  - GET_STATUS, PEEK_LOG et GET_LOG ne tiennent le verrou du moteur que le temps de copier ce qu'elles lisent ; la réponse est construite après. CONNECT, GET_INFO, GET_WIFI, DOWNLOAD_PROGRAM et GET_TRIMS ne le prennent plus du tout. Les autres commandes le gardent pendant toute leur exécution, comme avant.
+  - PEEK_LOG et GET_TRIMS sont maintenant comptées en lecture seule : auparavant, chacune relançait la resynchronisation complète sous le verrou du moteur (toutes les 2 s avec la page ouverte).
+  - Mesuré sur la carte V3, image identique à celle-ci au numéro de version près (0.3.4 + correctif), page rechargée en continu, 3 clients Wi-Fi, 1000 impulsions à 10 ms, entrée → Flash 1, une capture (analyseur 12 MHz) :
+    - 0.3.4 : 5 réactions au-dessus de 60 µs, maximum 1158 µs ;
+    - avec le correctif : 1000 réactions sur 1000, aucune au-dessus de 60 µs ; 47,25 à 59,00 µs, médiane 49,25 µs, écart-type 0,69 µs ; impulsions de 102,08 à 102,17 µs.
+    - Les deux réveils tardifs sans cause n'ont pas reparu sur cette capture ; une seule capture ne permet pas de dire qu'ils ont disparu. Le trafic réel de la page pendant la capture n'est pas connu.
+  - L'image 0.3.5 elle-même n'a pas été flashée ni mesurée.
+
 ## 0.3.4 — 2026-12-02
 
 ### Modifié

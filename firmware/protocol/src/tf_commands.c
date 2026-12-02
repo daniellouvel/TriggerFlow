@@ -203,6 +203,7 @@ static bool is_read_only_cmd(const char *cmd) {
     static const char *const READ_ONLY[] = {
         "CONNECT", "GET_INFO", "GET_STATUS", "DOWNLOAD_PROGRAM",
         "GET_INPUTS", "GET_OUTPUTS", "GET_LOG", "GET_SENSORS", "WATCH_STATUS", "GET_WIFI", "PING_PLUG",
+        "PEEK_LOG", "GET_TRIMS",
     };
     for (size_t i = 0; i < sizeof(READ_ONLY) / sizeof(READ_ONLY[0]); i++) {
         if (strcmp(cmd, READ_ONLY[i]) == 0) return true;
@@ -247,91 +248,8 @@ static bool node_accepts_trim(const tf_device_t *dev, uint16_t node) {
     return strcmp(type, "DELAY") == 0 || strcmp(type, "DELAY_CALC") == 0 || pulse_output;
 }
 
-size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *out_json, size_t out_cap) {
-    static tf_json_token_t toks[TF_CMD_MAX_TOKENS];
-    int n = tf_json_parse(js, len, toks, TF_CMD_MAX_TOKENS);
-    if (n < 0 || toks[0].type != TF_JSON_OBJECT) {
-        return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"malformed command\"}");
-    }
-
-    int cmd_idx = tf_json_object_get(js, toks, 0, "cmd");
-    if (cmd_idx < 0) {
-        return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing cmd\"}");
-    }
-    char cmd[24];
-    tf_json_string(js, &toks[cmd_idx], cmd, sizeof(cmd));
-    if (!is_read_only_cmd(cmd)) {
-        dev->needs_sync = true;
-    }
-
-    if (strcmp(cmd, "CONNECT") == 0) {
-        return respond(out_json, out_cap, "{\"ok\":true}");
-    }
-
-    if (strcmp(cmd, "GET_INFO") == 0) {
-        return respond(out_json, out_cap,
-                        "{\"ok\":true,\"protocol_version\":1,\"firmware_version\":\"" TF_FW_VERSION "\"}");
-    }
-
-    if (strcmp(cmd, "GET_WIFI") == 0) {
-        /* The network the board creates (2026-11-13). The name is escaped: it
-         * is user text. The password is never sent. */
-        /* Live state (2026-11-13): up or not, devices connected, plug commands
-         * acknowledged and failed since boot. */
-        hal_wifi_status_t st;
-        hal_wifi_status(&st);
-        char ssid[40] = "";
-        char ip[16] = "";
-        bool stored = hal_wifi_read(ssid, sizeof(ssid), ip, sizeof(ip));
-        char escaped[80];
-        size_t n = 0;
-        for (const char *p = ssid; *p != '\0' && n + 2 < sizeof(escaped); p++) {
-            if (*p == '"' || *p == '\\') escaped[n++] = '\\';
-            escaped[n++] = *p;
-        }
-        escaped[n] = '\0';
-        char buf[256];
-        snprintf(buf, sizeof(buf),
-                 "{\"ok\":true,\"stored\":%s,\"ssid\":\"%s\",\"ip\":\"%s\",\"active\":%s,"
-                 "\"clients\":%u,\"plug_acks\":%u,\"plug_failures\":%u}",
-                 stored ? "true" : "false", escaped, ip, st.active ? "true" : "false",
-                 (unsigned)st.clients, (unsigned)st.plug_acks, (unsigned)st.plug_failures);
-        return respond(out_json, out_cap, buf);
-    }
-
-    if (strcmp(cmd, "GET_STATUS") == 0) {
-        /* dev->state only has explicit writers (START/STOP/RESET/PAUSE/
-         * RESUME) -- nothing marks a graph that finished on its own (last
-         * context ran off the end, zero active contexts left) back to
-         * IDLE. Checked here rather than pushed from the scheduler,
-         * matching this protocol's pull-only style (GET_LOG is the same:
-         * nothing streams, the client polls). The editor already polls
-         * GET_STATUS every second, so this surfaces within that window. */
-        if (dev->scheduler.context_overflow) {
-            /* A branch could not start (more than TF_MAX_CONTEXTS at once):
-             * the sequence is not doing what the program says. Stop it,
-             * outputs to their safe state, and say why (2026-11-12). */
-            scheduler_stop_all(&dev->scheduler);
-            dev->scheduler.context_overflow = false;
-            dev->state = TF_ENGINE_ERROR;
-            dev->fault = "branches";
-        }
-        refresh_engine_state(dev);
-        const char *state_name = "IDLE";
-        if (dev->state == TF_ENGINE_RUNNING) state_name = "RUNNING";
-        else if (dev->state == TF_ENGINE_PAUSED) state_name = "PAUSED";
-        else if (dev->state == TF_ENGINE_ERROR) state_name = "ERROR";
-        char buf[192];
-        int n = snprintf(buf, sizeof(buf), "{\"ok\":true,\"state\":\"%s\",\"program_loaded\":%s,\"waiting_input\":%s",
-                         state_name, dev->program_loaded ? "true" : "false",
-                         scheduler_waiting_input_count(&dev->scheduler) > 0 ? "true" : "false");
-        if (dev->fault != NULL) {
-            n += snprintf(buf + n, sizeof(buf) - (size_t)n, ",\"fault\":\"%s\"", dev->fault);
-        }
-        snprintf(buf + n, sizeof(buf) - (size_t)n, "}");
-        return respond(out_json, out_cap, buf);
-    }
-
+static size_t dispatch_locked(tf_device_t *dev, const char *js, const tf_json_token_t *toks, const char *cmd,
+                              char *out_json, size_t out_cap) {
     if (strcmp(cmd, "UPLOAD_PROGRAM") == 0) {
         refresh_engine_state(dev);
         if (dev->state == TF_ENGINE_RUNNING || dev->state == TF_ENGINE_PAUSED) {
@@ -393,23 +311,6 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
             }
         }
         return respond(out_json, out_cap, "{\"ok\":true}");
-    }
-
-    if (strcmp(cmd, "DOWNLOAD_PROGRAM") == 0) {
-        if (!dev->program_loaded) {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
-        }
-        /* An answer that doesn't fit must not go out cut in the middle of
-         * the program (sb_append() stops at the cap, which used to make
-         * invalid JSON here) -- say so instead. */
-        static const char prefix[] = "{\"ok\":true,\"program\":";
-        if (sizeof(prefix) - 1 + dev->raw_program_len + 2 > out_cap) {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"program too large for the reply buffer\"}");
-        }
-        tf_strbuf_t sb;
-        sb_init(&sb, out_json, out_cap);
-        sb_append(&sb, "%s%.*s}", prefix, (int)dev->raw_program_len, dev->raw_program_json);
-        return sb.len;
     }
 
     if (strcmp(cmd, "START") == 0) {
@@ -679,90 +580,6 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         return respond(out_json, out_cap, "{\"ok\":true}");
     }
 
-    /* Lecture seule, sans vider le journal (2026-11-14) : la page web s'en sert
-     * pour ses derniers événements, l'éditeur garde GET_LOG pour lui seul. */
-    if (strcmp(cmd, "PEEK_LOG") == 0) {
-        tf_log_event_t events[PEEK_LOG_MAX];
-        size_t count = tf_log_peek_recent(events, PEEK_LOG_MAX);
-        tf_strbuf_t sb;
-        sb_init(&sb, out_json, out_cap);
-        sb_append(&sb, "{\"ok\":true,\"events\":[");
-        render_log_events(dev, &sb, events, count);
-        sb_append(&sb, "]}");
-        return sb.len;
-    }
-
-    /* Décalage actuel de chaque délai et impulsion (2026-11-14) : la page le
-     * montre, au lieu de repartir de zéro à chaque ouverture. */
-    if (strcmp(cmd, "GET_TRIMS") == 0) {
-        if (!dev->program_loaded) {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
-        }
-        tf_strbuf_t sb;
-        sb_init(&sb, out_json, out_cap);
-        sb_append(&sb, "{\"ok\":true,\"trims\":[");
-        bool first = true;
-        for (uint16_t i = 0; i < dev->graph.node_count; i++) {
-            if (!node_accepts_trim(dev, i)) continue;
-            sb_append(&sb, "%s{\"node\":%u,\"trim_us\":%d}", first ? "" : ",", (unsigned)i, (int)dev->nodes[i].trim_us);
-            first = false;
-        }
-        sb_append(&sb, "]}");
-        return sb.len;
-    }
-
-    if (strcmp(cmd, "GET_LOG") == 0) {
-        tf_log_event_t events[TF_LOG_DRAIN_MAX];
-        size_t count = tf_log_drain(events, TF_LOG_DRAIN_MAX);
-        tf_strbuf_t sb;
-        sb_init(&sb, out_json, out_cap);
-        sb_append(&sb, "{\"ok\":true,\"events\":[");
-        for (size_t i = 0; i < count; i++) {
-            if (i > 0) sb_append(&sb, ",");
-            if (events[i].kind == TF_LOG_NODE_EXEC) {
-                /* `channel` holds a compiled node index here, not a HAL
-                 * channel -- shaped differently so the PC editor can tell
-                 * it apart without guessing from "channel" being empty. */
-                sb_append(&sb, "{\"tick\":%u,\"kind\":\"node_exec\",\"node_index\":%u}",
-                           (unsigned)events[i].tick, (unsigned)events[i].channel);
-                continue;
-            }
-            if (events[i].kind == TF_LOG_MEASURE || events[i].kind == TF_LOG_DELAY_CALC || events[i].kind == TF_LOG_PLUG) {
-                /* Same node_index shape (2026-11-02): a CHRONO's measure, a
-                 * DELAY_CALC's delay in microseconds, or a smart plug's command
-                 * (value 1 on / 0 off, 2026-11-13). */
-                sb_append(&sb, "{\"tick\":%u,\"kind\":\"%s\",\"node_index\":%u,\"value\":%u}",
-                           (unsigned)events[i].tick, log_kind_name(events[i].kind),
-                           (unsigned)events[i].channel, (unsigned)events[i].value);
-                continue;
-            }
-            const char *chan_name = events[i].channel < dev->graph.channel_count
-                                         ? dev->graph.channel_names[events[i].channel]
-                                         : "";
-            sb_append(&sb, "{\"tick\":%u,\"kind\":\"%s\",\"channel\":\"%s\",\"value\":%u}",
-                       (unsigned)events[i].tick, log_kind_name(events[i].kind), chan_name,
-                       (unsigned)events[i].value);
-        }
-        /* Plug commands not acknowledged since the last GET_LOG (2026-11-13). They
-         * come from the communication side, so they are appended after the engine's
-         * events, not interleaved with them. */
-        hal_plug_failure_t fails[TF_PLUG_FAIL_MAX];
-        size_t nfails = hal_plug_failures_take(fails, TF_PLUG_FAIL_MAX);
-        for (size_t f = 0; f < nfails; f++) {
-            if (count > 0 || f > 0) sb_append(&sb, ",");
-            sb_append(&sb, "{\"tick\":%u,\"kind\":\"plug_fail\",\"address\":\"%s\"}",
-                       (unsigned)fails[f].tick, fails[f].address);
-        }
-        sb_append(&sb, "]");
-        uint32_t dropped = tf_log_take_dropped();
-        if (dropped > 0) {
-            /* Events overwritten before this drain: the journal has a hole. */
-            sb_append(&sb, ",\"dropped\":%u", (unsigned)dropped);
-        }
-        sb_append(&sb, "}");
-        return sb.len;
-    }
-
     /* Mise à jour firmware par USB (2026-11-06, docs/04 §4.8). Refusée pendant
      * une séquence : la carte redémarre à la fin. */
     if (strcmp(cmd, "UPDATE_BEGIN") == 0) {
@@ -960,4 +777,227 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
     }
 
     return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"unknown or unsupported command\"}");
+}
+
+static void engine_take(tf_device_t *dev) {
+    if (dev->engine_lock != NULL) dev->engine_lock(dev->engine_lock_ctx);
+}
+
+static void engine_give(tf_device_t *dev) {
+    if (dev->engine_unlock != NULL) dev->engine_unlock(dev->engine_lock_ctx);
+}
+
+/* Commands the web page and the editor send all the time (2026-12-02). Each one
+ * holds the engine lock only to copy what it reads, then builds its answer with
+ * the lock released. Measured on the V3 board, page reloaded without pause:
+ * while the whole command ran under the lock, the engine waited for the web
+ * server up to 938 us after an input edge (7 reactions in 1000 slower than
+ * 80 us). Returns false for any other command.
+ *
+ * What these read without the engine lock (program text, node trims, channel
+ * names) only changes through another command, and the caller runs commands
+ * one at a time (see tf_dispatch_command() in tf_commands.h). */
+static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_json, size_t out_cap, size_t *out_len) {
+    if (strcmp(cmd, "CONNECT") == 0) {
+        *out_len = respond(out_json, out_cap, "{\"ok\":true}");
+        return true;
+    }
+
+    if (strcmp(cmd, "GET_INFO") == 0) {
+        *out_len = respond(out_json, out_cap,
+                           "{\"ok\":true,\"protocol_version\":1,\"firmware_version\":\"" TF_FW_VERSION "\"}");
+        return true;
+    }
+
+    if (strcmp(cmd, "GET_WIFI") == 0) {
+        /* The network the board creates (2026-11-13). The name is escaped: it
+         * is user text. The password is never sent. */
+        /* Live state (2026-11-13): up or not, devices connected, plug commands
+         * acknowledged and failed since boot. Nothing of the engine: no lock. */
+        hal_wifi_status_t st;
+        hal_wifi_status(&st);
+        char ssid[40] = "";
+        char ip[16] = "";
+        bool stored = hal_wifi_read(ssid, sizeof(ssid), ip, sizeof(ip));
+        char escaped[80];
+        size_t n = 0;
+        for (const char *p = ssid; *p != '\0' && n + 2 < sizeof(escaped); p++) {
+            if (*p == '"' || *p == '\\') escaped[n++] = '\\';
+            escaped[n++] = *p;
+        }
+        escaped[n] = '\0';
+        char buf[256];
+        snprintf(buf, sizeof(buf),
+                 "{\"ok\":true,\"stored\":%s,\"ssid\":\"%s\",\"ip\":\"%s\",\"active\":%s,"
+                 "\"clients\":%u,\"plug_acks\":%u,\"plug_failures\":%u}",
+                 stored ? "true" : "false", escaped, ip, st.active ? "true" : "false",
+                 (unsigned)st.clients, (unsigned)st.plug_acks, (unsigned)st.plug_failures);
+        *out_len = respond(out_json, out_cap, buf);
+        return true;
+    }
+
+    if (strcmp(cmd, "GET_STATUS") == 0) {
+        /* dev->state only has explicit writers (START/STOP/RESET/PAUSE/
+         * RESUME) -- nothing marks a graph that finished on its own (last
+         * context ran off the end, zero active contexts left) back to
+         * IDLE. Checked here rather than pushed from the scheduler,
+         * matching this protocol's pull-only style (GET_LOG is the same:
+         * nothing streams, the client polls). The editor already polls
+         * GET_STATUS every second, so this surfaces within that window. */
+        engine_take(dev);
+        if (dev->scheduler.context_overflow) {
+            /* A branch could not start (more than TF_MAX_CONTEXTS at once):
+             * the sequence is not doing what the program says. Stop it,
+             * outputs to their safe state, and say why (2026-11-12). */
+            scheduler_stop_all(&dev->scheduler);
+            dev->scheduler.context_overflow = false;
+            dev->state = TF_ENGINE_ERROR;
+            dev->fault = "branches";
+        }
+        refresh_engine_state(dev);
+        tf_engine_state_t state = dev->state;
+        bool loaded = dev->program_loaded;
+        bool waiting = scheduler_waiting_input_count(&dev->scheduler) > 0;
+        const char *fault = dev->fault;
+        engine_give(dev);
+
+        const char *state_name = "IDLE";
+        if (state == TF_ENGINE_RUNNING) state_name = "RUNNING";
+        else if (state == TF_ENGINE_PAUSED) state_name = "PAUSED";
+        else if (state == TF_ENGINE_ERROR) state_name = "ERROR";
+        char buf[192];
+        int n = snprintf(buf, sizeof(buf), "{\"ok\":true,\"state\":\"%s\",\"program_loaded\":%s,\"waiting_input\":%s",
+                         state_name, loaded ? "true" : "false", waiting ? "true" : "false");
+        if (fault != NULL) {
+            n += snprintf(buf + n, sizeof(buf) - (size_t)n, ",\"fault\":\"%s\"", fault);
+        }
+        snprintf(buf + n, sizeof(buf) - (size_t)n, "}");
+        *out_len = respond(out_json, out_cap, buf);
+        return true;
+    }
+
+    if (strcmp(cmd, "DOWNLOAD_PROGRAM") == 0) {
+        /* Written only by UPLOAD_PROGRAM, another command: no engine lock. */
+        if (!dev->program_loaded) {
+            *out_len = respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
+            return true;
+        }
+        /* An answer that doesn't fit must not go out cut in the middle of
+         * the program (sb_append() stops at the cap, which used to make
+         * invalid JSON here) -- say so instead. */
+        static const char prefix[] = "{\"ok\":true,\"program\":";
+        if (sizeof(prefix) - 1 + dev->raw_program_len + 2 > out_cap) {
+            *out_len = respond(out_json, out_cap, "{\"ok\":false,\"error\":\"program too large for the reply buffer\"}");
+            return true;
+        }
+        tf_strbuf_t sb;
+        sb_init(&sb, out_json, out_cap);
+        sb_append(&sb, "%s%.*s}", prefix, (int)dev->raw_program_len, dev->raw_program_json);
+        *out_len = sb.len;
+        return true;
+    }
+
+    /* Lecture seule, sans vider le journal (2026-11-14) : la page web s'en sert
+     * pour ses derniers événements, l'éditeur garde GET_LOG pour lui seul. */
+    if (strcmp(cmd, "PEEK_LOG") == 0) {
+        tf_log_event_t events[PEEK_LOG_MAX];
+        engine_take(dev);
+        size_t count = tf_log_peek_recent(events, PEEK_LOG_MAX);
+        engine_give(dev);
+        tf_strbuf_t sb;
+        sb_init(&sb, out_json, out_cap);
+        sb_append(&sb, "{\"ok\":true,\"events\":[");
+        render_log_events(dev, &sb, events, count);
+        sb_append(&sb, "]}");
+        *out_len = sb.len;
+        return true;
+    }
+
+    /* Décalage actuel de chaque délai et impulsion (2026-11-14) : la page le
+     * montre, au lieu de repartir de zéro à chaque ouverture. Les décalages ne
+     * changent que par SET_TRIM ou UPLOAD_PROGRAM, d'autres commandes : pas de
+     * verrou du moteur. */
+    if (strcmp(cmd, "GET_TRIMS") == 0) {
+        if (!dev->program_loaded) {
+            *out_len = respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
+            return true;
+        }
+        tf_strbuf_t sb;
+        sb_init(&sb, out_json, out_cap);
+        sb_append(&sb, "{\"ok\":true,\"trims\":[");
+        bool first = true;
+        for (uint16_t i = 0; i < dev->graph.node_count; i++) {
+            if (!node_accepts_trim(dev, i)) continue;
+            sb_append(&sb, "%s{\"node\":%u,\"trim_us\":%d}", first ? "" : ",", (unsigned)i, (int)dev->nodes[i].trim_us);
+            first = false;
+        }
+        sb_append(&sb, "]}");
+        *out_len = sb.len;
+        return true;
+    }
+
+    if (strcmp(cmd, "GET_LOG") == 0) {
+        tf_log_event_t events[TF_LOG_DRAIN_MAX];
+        hal_plug_failure_t fails[TF_PLUG_FAIL_MAX];
+        engine_take(dev);
+        size_t count = tf_log_drain(events, TF_LOG_DRAIN_MAX);
+        /* Plug commands not acknowledged since the last GET_LOG (2026-11-13). */
+        size_t nfails = hal_plug_failures_take(fails, TF_PLUG_FAIL_MAX);
+        uint32_t dropped = tf_log_take_dropped();
+        engine_give(dev);
+
+        tf_strbuf_t sb;
+        sb_init(&sb, out_json, out_cap);
+        sb_append(&sb, "{\"ok\":true,\"events\":[");
+        /* A NODE_EXEC event's `channel` holds a compiled node index, not a HAL
+         * channel -- shaped differently so the PC editor can tell it apart
+         * (see render_log_events()). */
+        render_log_events(dev, &sb, events, count);
+        /* Plug failures come from the communication side, so they are
+         * appended after the engine's events, not interleaved with them. */
+        for (size_t f = 0; f < nfails; f++) {
+            if (count > 0 || f > 0) sb_append(&sb, ",");
+            sb_append(&sb, "{\"tick\":%u,\"kind\":\"plug_fail\",\"address\":\"%s\"}",
+                      (unsigned)fails[f].tick, fails[f].address);
+        }
+        sb_append(&sb, "]");
+        if (dropped > 0) {
+            /* Events overwritten before this drain: the journal has a hole. */
+            sb_append(&sb, ",\"dropped\":%u", (unsigned)dropped);
+        }
+        sb_append(&sb, "}");
+        *out_len = sb.len;
+        return true;
+    }
+
+    return false;
+}
+
+size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *out_json, size_t out_cap) {
+    /* Shared between calls: the caller runs one command at a time. */
+    static tf_json_token_t toks[TF_CMD_MAX_TOKENS];
+    int n = tf_json_parse(js, len, toks, TF_CMD_MAX_TOKENS);
+    if (n < 0 || toks[0].type != TF_JSON_OBJECT) {
+        return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"malformed command\"}");
+    }
+
+    int cmd_idx = tf_json_object_get(js, toks, 0, "cmd");
+    if (cmd_idx < 0) {
+        return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing cmd\"}");
+    }
+    char cmd[24];
+    tf_json_string(js, &toks[cmd_idx], cmd, sizeof(cmd));
+
+    size_t out_len = 0;
+    if (dispatch_short_lock(dev, cmd, out_json, out_cap, &out_len)) {
+        return out_len;
+    }
+
+    engine_take(dev);
+    if (!is_read_only_cmd(cmd)) {
+        dev->needs_sync = true;
+    }
+    out_len = dispatch_locked(dev, js, toks, cmd, out_json, out_cap);
+    engine_give(dev);
+    return out_len;
 }

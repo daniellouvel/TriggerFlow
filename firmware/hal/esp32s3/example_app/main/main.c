@@ -115,6 +115,25 @@ static void engine_unlock(void *ctx) {
     xSemaphoreGive(s_engine_mutex);
 }
 
+/* Command lock (2026-12-02): one command at a time, whoever sends it (USB,
+ * web page, board task). The engine task never takes it; tf_dispatch_command()
+ * takes the engine lock itself, only as long as each command needs it (see
+ * tf_device_t.engine_lock). Before this, the transports held the engine lock
+ * for the whole command, and the engine waited for the web server up to
+ * 938 us after an input edge while the page was being reloaded. */
+static StaticSemaphore_t s_cmd_mutex_struct;
+static SemaphoreHandle_t s_cmd_mutex;
+
+static void cmd_lock(void *ctx) {
+    (void)ctx;
+    xSemaphoreTake(s_cmd_mutex, portMAX_DELAY);
+}
+
+static void cmd_unlock(void *ctx) {
+    (void)ctx;
+    xSemaphoreGive(s_cmd_mutex);
+}
+
 static bool on_gptimer_alarm(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx);
 
 /* Arms the GPTimer for whatever CTX_WAITING_TIMER context is due next.
@@ -353,15 +372,19 @@ static StaticTask_t s_board_task_struct;
  * marked ERROR so the editor shows that it did not end normally. A new
  * START is still accepted once the supply is back. */
 static void stop_on_power_loss(void) {
+    cmd_lock(NULL);
     engine_lock(NULL);
     bool active = dev.state == TF_ENGINE_RUNNING || dev.state == TF_ENGINE_PAUSED;
+    engine_unlock(NULL);
     if (active) {
         static const char stop_cmd[] = "{\"cmd\":\"STOP\"}";
         char resp[64];
         tf_dispatch_command(&dev, stop_cmd, sizeof(stop_cmd) - 1, resp, sizeof(resp));
+        engine_lock(NULL);
         dev.state = TF_ENGINE_ERROR;
+        engine_unlock(NULL);
     }
-    engine_unlock(NULL);
+    cmd_unlock(NULL);
     if (active) {
         printf("+5V lost: program stopped\n");
         after_command(NULL);
@@ -424,19 +447,23 @@ void app_main(void) {
     s_engine_queue = xQueueCreateStatic(ENGINE_QUEUE_LEN, sizeof(engine_event_t),
                                         s_engine_queue_storage, &s_engine_queue_struct);
     s_engine_mutex = xSemaphoreCreateMutexStatic(&s_engine_mutex_struct);
+    s_cmd_mutex = xSemaphoreCreateMutexStatic(&s_cmd_mutex_struct);
+    dev.engine_lock = engine_lock;
+    dev.engine_unlock = engine_unlock;
+    dev.engine_lock_ctx = NULL;
     /* Highest practical priority on Core 1, which is reserved for the
      * engine -- a timer deadline must not queue behind anything. */
     xTaskCreateStaticPinnedToCore(engine_task, "tf_engine", sizeof(s_engine_stack) / sizeof(StackType_t),
                                   NULL, configMAX_PRIORITIES - 2, s_engine_stack, &s_engine_task_struct, 1);
 
     static const usb_transport_hooks_t hooks = {
-        .lock = engine_lock,
-        .unlock = engine_unlock,
+        .lock = cmd_lock,
+        .unlock = cmd_unlock,
         .after_dispatch = after_command,
         .ctx = NULL,
     };
     usb_transport_init(&dev, &hooks);
-    /* Page web de pilotage sur le Wi-Fi de la carte (2026-11-13), même verrous. */
+    /* Page web de pilotage sur le Wi-Fi de la carte (2026-11-13), même verrou des commandes. */
     http_server_start(&dev, &hooks);
 
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
@@ -444,14 +471,14 @@ void app_main(void) {
      * valve at every power-up. Pins are still bound and parked at rest. */
     after_command(NULL);
 #else
-    /* The boot demo touches the same device the engine task and the USB
-     * task do, so it takes the same lock as everyone else. */
+    /* The boot demo sends commands like the USB task does, so it takes the
+     * same command lock. */
     char upload_cmd[768]; /* TEST_JSON grew past 512 bytes once the PHOTOGATE branch was added */
     snprintf(upload_cmd, sizeof(upload_cmd), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", TEST_JSON);
     char resp[512];
-    engine_lock(NULL);
+    cmd_lock(NULL);
     tf_dispatch_command(&dev, upload_cmd, strlen(upload_cmd), resp, sizeof(resp));
-    engine_unlock(NULL);
+    cmd_unlock(NULL);
     printf("upload: %s\n", resp);
 
     /* Arms a GPIO ISR for every input channel the compiled program
@@ -465,9 +492,9 @@ void app_main(void) {
     engine_unlock(NULL);
 
     const char *start_cmd = "{\"cmd\":\"START\"}";
-    engine_lock(NULL);
+    cmd_lock(NULL);
     tf_dispatch_command(&dev, start_cmd, strlen(start_cmd), resp, sizeof(resp));
-    engine_unlock(NULL);
+    cmd_unlock(NULL);
     after_command(NULL);
 #endif
 

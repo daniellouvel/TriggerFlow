@@ -69,7 +69,7 @@ typedef struct {
     /* GET_SENSORS (2026-11-01): optional board hook, NULL where the board
      * has no sensor front end (DevKit, host tests). Writes the complete
      * JSON response into `out` and returns its length, 0 if it didn't
-     * fit. Runs under the same lock as every command, so it must answer
+     * fit. Runs under the engine lock, so it must answer
      * from cached values rather than touch a bus -- the protocol layer
      * stays HAL-agnostic, the board supplies this. */
     size_t (*sensors_json)(char *out, size_t cap);
@@ -90,6 +90,15 @@ typedef struct {
      * the editor's once-a-second poll costs the engine no lock
      * (2026-11-04). Starts true. */
     volatile bool needs_sync;
+
+    /* Engine lock (2026-12-02), NULL where nothing runs beside the commands
+     * (host tests). tf_dispatch_command() takes it itself: for the whole
+     * command in general, but only to copy what they read for the commands
+     * the web page and the editor poll (GET_STATUS, PEEK_LOG, ...), so the
+     * engine never waits for an answer being built. */
+    void (*engine_lock)(void *ctx);
+    void (*engine_unlock)(void *ctx);
+    void *engine_lock_ctx;
 } tf_device_t;
 
 void tf_device_init(tf_device_t *dev);
@@ -98,7 +107,12 @@ void tf_device_init(tf_device_t *dev);
  * UPDATE_* répondent « non supporté »). */
 void tf_device_set_update_io(tf_device_t *dev, const tf_update_io_t *io);
 
-/* `js`/`len` is one command object, e.g. {"cmd":"START"}. Writes the JSON
+/* Commands must run one at a time: the caller serializes every call (on the
+ * board, a command lock shared by USB, the web page and the board task, that
+ * the engine never takes). The engine lock is taken here, see
+ * tf_device_t.engine_lock.
+ *
+ * `js`/`len` is one command object, e.g. {"cmd":"START"}. Writes the JSON
  * response into `out_json` (capacity `out_cap`) and returns its length
  * (excluding the NUL terminator, which is still written), or 0 if
  * `out_cap` was too small for the response. */
