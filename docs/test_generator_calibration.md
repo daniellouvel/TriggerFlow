@@ -211,3 +211,28 @@ La même capture a montré un **défaut** : `TRAIN 2000000 3000000 3 4` a répon
 | `STATUS` final | `mode=IDLE pin=4` |
 
 **Limites** : une capture par cas. Les seuils exacts (95 et 96 symboles) sont testés sur l'hôte, pas à l'analyseur : seuls les cas ci-dessus l'ont été.
+
+### Contrôle sur le firmware final 6bb9107 (2026-12-02)
+
+Les captures précédentes ont été faites sur des versions intermédiaires. Ces deux-ci refont le démarrage et `STOP` sur le binaire de `6bb9107`, compilé avec `CONFIG_TF_TEST_GENERATOR=y` (`idf.py build` n'a rien recompilé, aucun fichier firmware modifié hors commit) et reflashé. 12 MHz, 8,3 s, déclenchement sur front descendant de D1.
+
+**`Reset sans commande 6bb9107 D1 D2.sr`** — reset par RTS pendant l'acquisition, aucune commande de signal, puis `STATUS` → `mode=IDLE pin=4`. Console : `TG ready pin=4 idle=1`.
+
+| Voie | Mesuré (depuis le début de la capture, au bas du reset) |
+|---|---|
+| D1 / GPIO4 | bas jusqu'à 298,811 ms, puis haut. Bas de 126,583 µs à 299,549 ms (ouverture du canal RMT), puis haut jusqu'à la fin |
+| D2 / GPIO5 | bas jusqu'à 298,941 ms, puis haut jusqu'à la fin |
+
+D1 n'est donc pas haut sans interruption dès le reset : le bas d'ouverture du canal (116 à 145 µs déjà mesurés) reste présent une fois au démarrage, avant toute commande.
+
+**`TRAIN 100 10000 500 STOP x10 6bb9107 D1.sr`** — (`TRAIN 100 10000 500 4`, `STOP` 300 ms après) ×10, puis `STATUS` → `mode=IDLE pin=4`.
+
+| Mesure | Résultat |
+|---|---|
+| Salves | 10, de 32 à 36 impulsions (338 au total) |
+| Largeur | 100,000 à 100,083 µs pour les 338 impulsions : aucune coupée par `STOP` |
+| Période | 10 000,417 à 10 000,500 µs |
+| Réponse de `STOP` | `OK` en 33 à 46 ms, 10 fois sur 10 |
+| Niveau final | haut |
+
+**Limites** : une capture par cas, `STOP` toujours envoyé 300 ms après le `TRAIN` (son instant dans la période n'est pas maîtrisé).
