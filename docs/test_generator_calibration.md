@@ -136,4 +136,24 @@ Captures 12 MHz, 8,3 s, déclenchement sur front descendant de D1, une capture p
 
 **Impulsion coupée par `STOP`** : 3 fois sur 10, le `STOP` est arrivé pendant une impulsion. La dernière impulsion du train ne dure alors que 27,167, 17,000 et 6,917 µs. Le `STOP` est immédiat : il ne laisse pas finir l'impulsion en cours. Une carte V3 qui mesure ce signal verrait une impulsion courte en plus.
 
+*Corrigé ensuite, voir « STOP sans impulsion coupée » ci-dessous.*
+
 **Écart de période** : la période d'un train de 10 ms mesure 10 000,417 µs (de 10 000,417 à 10 000,500 µs), soit +42 ppm environ. C'est cohérent avec la moyenne de 1000,043 µs de `SQUARE 1000`. Cet écart peut venir du quartz de l'ESP32 ou de la base de temps de l'analyseur : sans référence externe, on ne peut pas trancher.
+
+### STOP sans impulsion coupée, changement de broche sans recréer le canal (2026-12-02)
+
+Décision : `STOP`, ou une nouvelle commande pendant un motif, laisse finir l'impulsion en cours. Pour `SQUARE` et `TRAIN`, le mode boucle du RMT est coupé : le matériel finit la passe en cours puis s'arrête au niveau de repos. Pour `PULSE`, on attend la fin de la transmission. Une commande sur une autre broche déplace le canal (`rmt_tx_switch_gpio`) au lieu de le recréer.
+
+Captures 12 MHz, 8,3 s, déclenchement sur front descendant de D1, une capture par ligne. Toutes les commandes ont répondu `OK`, et `STATUS` a répondu `mode=IDLE` à la fin.
+
+| Capture | Commandes | Mesuré |
+|---|---|---|
+| `STOP fin impulsion TRAIN 1000 2000 x10 D1.sr` | (`TRAIN 1000 2000 1000 4`, `STOP` 300 ms après) ×10 | 10 fois sur 10, pas d'impulsion coupée : les 1525 impulsions mesurent de 1000,000 à 1000,083 µs. Niveau haut après chaque `STOP` |
+| `STOP fin impulsion SQUARE 1000 D1.sr` | (`SQUARE 1000 4`, `STOP`) ×5, puis (`SQUARE 1000 4`, `PULSE 100 4`) ×3 | `STOP` : 5 fois sur 5, toutes les demi-périodes actives de 500,000 à 500,083 µs. `PULSE` pendant le `SQUARE` : le créneau finit sa période, puis l'impulsion de 100,000 µs part 19,8 à 19,9 ms plus tard |
+| `Changement broche 4-5 D1 D2.sr` (GPIO4 sur D1, GPIO5 sur D2) | `PULSE 100 4`, `PULSE 100 5` ×2, `PULSE 100 4`, `SQUARE 1000 5`, `PULSE 100 4` pendant le créneau, `PULSE 100 5`, `STOP` | GPIO4 : 3 impulsions de 100,000 µs, aucun bas parasite. GPIO5 : 3 impulsions de 100,000 µs, créneau de 511 demi-périodes actives de 500,000 à 500,083 µs, fini proprement avant le `PULSE` sur GPIO4. Les deux broches finissent au niveau haut |
+
+**Limites** :
+- GPIO5 est resté bas depuis le démarrage jusqu'à sa première commande (630 ms ici) : le firmware ne pilote pas une broche avant de la viser. Elle passe au repos 107 µs avant sa première impulsion.
+- Le retard d'environ 20 ms d'une commande lancée pendant un motif vient de l'attente par ticks FreeRTOS (10 ms).
+- Non mesuré : `SQUARE` à demi-période très courte (proche de 500 kHz), `STOP` pendant une impulsion longue (plusieurs secondes).
+- Une seule capture par cas.

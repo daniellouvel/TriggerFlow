@@ -10,6 +10,9 @@
 #include "driver/gpio.h"
 #include "driver/rmt_tx.h"
 #include "driver/rmt_encoder.h"
+#include "esp_private/rmt.h"   /* rmt_get_channel_id : arrêt propre d'une boucle */
+#include "hal/rmt_ll.h"
+#include "soc/rmt_struct.h"
 #include "esp_attr.h"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
@@ -26,6 +29,9 @@ typedef enum { TG_STATE_IDLE = 0, TG_STATE_RUNNING } tg_state;
 static tg_state s_state = TG_STATE_IDLE;
 static tg_cmd s_cmd;                      /* dernière commande acceptée */
 static uint32_t s_period_ticks;           /* période effective, si significative */
+/* Durée d'une passe du motif en cours, en ticks : période (SQUARE, TRAIN)
+ * ou impulsion plus repos (PULSE). Sert à attendre la fin d'une passe. */
+static uint32_t s_pass_ticks;
 static int s_pin = -1;                    /* broche actuellement pilotée */
 
 static rmt_channel_handle_t s_chan = NULL;
@@ -182,6 +188,62 @@ static void abort_output(void) {
     s_busy = false;
 }
 
+/* Attend au moins `ticks` ticks RMT (100 ns), arrondi au tick FreeRTOS
+ * supérieur plus une marge. Attendre plus longtemps est sans effet : le RMT
+ * est déjà arrêté au niveau de repos. */
+static void wait_rmt_ticks(uint32_t ticks) {
+    uint32_t ms = ticks / (TG_TICK_HZ / 1000u) + 1u;
+    vTaskDelay(pdMS_TO_TICKS(ms) + 2);
+}
+
+/* Arrête le motif en cours sans couper l'impulsion en cours (STOP, ou
+ * nouvelle commande pendant un motif). Décision du 2026-12-02 : un arrêt
+ * immédiat laissait une impulsion tronquée (7 à 27 µs constatés), qu'une
+ * carte V3 aurait comptée.
+ * - Boucle (SQUARE, TRAIN) : on coupe le mode boucle du RMT. Le matériel
+ *   finit la passe en cours (impulsion puis repos) et s'arrête au niveau de
+ *   repos. On attend au plus une passe, puis on désactive le canal.
+ * - PULSE : on attend la fin de la transmission.
+ * STOP peut donc mettre jusqu'à une période (10 s au plus) à répondre. */
+static void finish_output(void) {
+    if (s_chan != NULL && s_busy) {
+        if (s_chan_looped) {
+            int id = -1;
+            if (rmt_get_channel_id(s_chan, &id) == ESP_OK && id >= 0) {
+                rmt_ll_tx_enable_loop(&RMT, (uint32_t)id, false);
+                RMT.chnconf0[id].conf_update_chn = 1;   /* prise en compte (S3) */
+                wait_rmt_ticks(s_pass_ticks);
+            }
+        } else {
+            rmt_tx_wait_all_done(s_chan, (int)(s_pass_ticks / (TG_TICK_HZ / 1000u)) + 20);
+        }
+    }
+    abort_output();
+}
+
+/* Déplace le canal vers une autre broche sans le recréer (le recréer donne
+ * le bas de création d'environ 120 µs). L'ancienne broche est rendue au
+ * GPIO, au niveau de repos. */
+static tg_err switch_pin(int gpio) {
+    int old = s_pin;
+    finish_output();
+    if (s_chan == NULL) return TG_E_RMT;
+    rmt_disable(s_chan);
+    gpio_set_level((gpio_num_t)gpio, TG_IDLE_LEVEL);
+    if (rmt_tx_switch_gpio(s_chan, (gpio_num_t)gpio, false) != ESP_OK) {
+        release_output();
+        return TG_E_RMT;
+    }
+    gpio_set_level((gpio_num_t)old, TG_IDLE_LEVEL);
+    gpio_set_direction((gpio_num_t)old, GPIO_MODE_OUTPUT);
+    s_pin = gpio;
+    if (rmt_enable(s_chan) != ESP_OK) {
+        release_output();
+        return TG_E_RMT;
+    }
+    return TG_OK;
+}
+
 /* Lance le motif décrit par `c`. Renvoie tg_err (TG_OK si lancé). */
 static tg_err start_pattern(const tg_cmd *c) {
     tg_pattern pat;
@@ -192,19 +254,22 @@ static tg_err start_pattern(const tg_cmd *c) {
     n = tg_build_symbols(pat.seg, pat.nseg, s_syms, TG_MAX_SYMBOLS);
     if (n == 0) return TG_E_TOO_LONG;
 
-    /* Un seul canal, réutilisé tant que la broche ne change pas. Le recréer
-     * à chaque commande donnait un bas parasite de 116 à 145 µs avant chaque
-     * motif (captures du 2026-12-02). Un motif en cours, ou un motif en
-     * boucle précédent, est interrompu sans supprimer le canal. */
-    if (s_chan == NULL || s_pin != c->gpio) {
+    /* Un seul canal, jamais recréé après le démarrage : le recréer donnait un
+     * bas parasite de 116 à 145 µs avant le motif (captures du 2026-12-02).
+     * Un motif en cours est terminé proprement (finish_output), puis le
+     * canal est réutilisé, ou déplacé sur la nouvelle broche. */
+    if (s_chan == NULL) {
         release_output();
         s_pin = c->gpio;
         if (open_channel() != TG_OK) return TG_E_RMT;
+    } else if (s_pin != c->gpio) {
+        if (switch_pin(c->gpio) != TG_OK) return TG_E_RMT;
     } else if (s_busy || s_chan_looped) {
-        abort_output();
+        finish_output();
         if (s_chan == NULL) return TG_E_RMT;
     }
     s_chan_looped = (pat.loop_count != 0);
+    s_pass_ticks = pat.seg[0].ticks + pat.seg[1].ticks;
 
     for (size_t i = 0; i < n; i++) {
         s_words[i].duration0 = s_syms[i].dur0;
@@ -277,8 +342,8 @@ static void handle_line(const char *line) {
     switch (c.kind) {
     case TG_CMD_STOP:
         /* Le canal reste ouvert : la commande suivante n'a pas de bas
-         * parasite de création. */
-        abort_output();
+         * parasite de création. L'impulsion en cours est terminée. */
+        finish_output();
         printf("OK\n");
         return;
     case TG_CMD_STATUS:

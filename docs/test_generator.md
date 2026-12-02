@@ -40,7 +40,7 @@ Console UART0, **115200 bauds**, une commande par ligne. Réponse : une ligne, `
 | `SQUARE <freq_hz> <gpio>` | Créneau 50 % continu. Ex. `SQUARE 10000 4`. |
 | `PULSE <largeur_us> <gpio>` | Une impulsion active de la largeur donnée, puis repos. Ex. `PULSE 100 4`. |
 | `TRAIN <largeur_us> <periode_us> <nombre> <gpio>` | `nombre` impulsions espacées de `periode_us`. Ex. `TRAIN 100 10000 50 4`. |
-| `STOP` | Arrête le signal, la broche revient au repos. |
+| `STOP` | Arrête le signal après la fin de l'impulsion en cours, puis la broche reste au repos. Peut mettre jusqu'à une période (10 s au plus) à répondre. |
 | `STATUS` | Mode, broche, niveau de repos, paramètres, fréquence effective. |
 
 Commandes insensibles à la casse. Les lignes vides sont ignorées.
@@ -94,7 +94,9 @@ Les refus de 26 à 32, 33 à 37 et 43-44 vont au-delà de la liste demandée, po
 ## 5. Fonctionnement
 
 - Génération **matérielle** par le périphérique RMT en TX, résolution **10 MHz** (100 ns). Pas de `esp_timer` ni de `delay` logiciel.
-- Chaque commande valide libère l'ancien canal RMT et en réserve un nouveau sur la broche demandée. `STOP` libère le canal et remet la broche au repos.
+- Un seul canal RMT, ouvert au démarrage sur la broche par défaut et jamais recréé : le recréer mettait la broche à 0 pendant 116 à 145 µs avant chaque motif. Une commande sur une autre broche déplace le canal (`rmt_tx_switch_gpio`) ; l'ancienne broche reste au repos, pilotée par le GPIO.
+- `STOP`, ou une nouvelle commande pendant un motif, ne coupe jamais une impulsion : le motif finit sa période en cours (impulsion puis repos), puis s'arrête. Pour `SQUARE` et `TRAIN`, cela passe par le registre de boucle du RMT (en-têtes privés d'ESP-IDF `esp_private/rmt.h` et `hal/rmt_ll.h`, à revérifier à chaque mise à jour d'ESP-IDF). La nouvelle commande part environ 20 ms après la fin de cette période.
+- Une broche jamais utilisée depuis le démarrage n'est pas pilotée : son niveau est indéfini jusqu'à la première commande qui la vise. Elle passe au repos environ 107 µs avant sa première impulsion (mesuré sur GPIO5).
 - Repos : **niveau haut** par défaut (`CONFIG_TF_TG_IDLE_HIGH`). Les impulsions sont générées à l'opposé du repos.
 - Sortie **push-pull** seulement. Le driver RMT d'ESP-IDF 6 ne propose pas de drain ouvert ; le choix « drain ouvert » du cahier des charges n'est donc pas implémenté.
 - Une tâche unique, épinglée sur le cœur 1. Pas d'interruption utilisateur.
@@ -113,6 +115,6 @@ Le calibrage mesure l'erreur propre du générateur, à soustraire ensuite des m
 ## 7. Limites connues
 
 - Le pilotage RMT et la console UART ne sont **pas testés sur l'hôte** : seule la logique pure (parseur, bornes, motif, symboles) l'est.
-- Le comportement de `STOP` sur le matériel (pin au repos après suppression du canal RMT) reste à vérifier à l'oscilloscope ou à l'analyseur.
+- `STOP` et le changement de broche sont vérifiés à l'analyseur (2026-12-02, une capture par cas, voir `docs/test_generator_calibration.md`). Le cas d'une demi-période très courte (`SQUARE` proche de 500 kHz) n'est pas mesuré.
 - La console lit caractère par caractère sur l'UART0 par défaut (pas `fgets` : il rendait des lignes partielles). Testée sur la DevKit le 2026-12-02 : commandes rapides (60 ms d'écart), commande coupée en trois paquets, 25 s d'inactivité sans watchdog.
 - Le défaut « ERR line_too_long » intermittent du premier essai n'a pas été reproduit après correction, mais sa cause exacte n'est pas démontrée : c'est une hypothèse (lecture partielle de `fgets`).
