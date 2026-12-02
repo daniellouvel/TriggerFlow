@@ -105,6 +105,26 @@ void test_test_generator(TestResult *r) {
     TF_CHECK(r, tg_parse_line("SQUARE 1000 48", &c) == TG_OK);
     TF_CHECK(r, tg_parse_line("SQUARE 1000 -1", &c) == TG_E_NUMBER);
 
+    /* --- Liste des broches au démarrage (CONFIG_TF_TG_BOOT_PINS) --- */
+    {
+        int pl[4];
+        size_t n = 99;
+        TF_CHECK(r, tg_parse_pin_list("4,5", pl, 4, &n) == TG_OK && n == 2 && pl[0] == 4 && pl[1] == 5);
+        TF_CHECK(r, tg_parse_pin_list(" 4 , 48 ", pl, 4, &n) == TG_OK && n == 2 && pl[1] == 48);
+        TF_CHECK(r, tg_parse_pin_list("4 5", pl, 4, &n) == TG_OK && n == 2);
+        TF_CHECK(r, tg_parse_pin_list("", pl, 4, &n) == TG_OK && n == 0);
+        TF_CHECK(r, tg_parse_pin_list(NULL, pl, 4, &n) == TG_OK && n == 0);
+        TF_CHECK(r, tg_parse_pin_list("4,0", pl, 4, &n) == TG_E_PIN_FORBIDDEN && n == 0);
+        TF_CHECK(r, tg_parse_pin_list("4,43", pl, 4, &n) == TG_E_PIN_FORBIDDEN && n == 0);
+        TF_CHECK(r, tg_parse_pin_list("23", pl, 4, &n) == TG_E_PIN_RANGE && n == 0);
+        TF_CHECK(r, tg_parse_pin_list("49", pl, 4, &n) == TG_E_PIN_RANGE && n == 0);
+        TF_CHECK(r, tg_parse_pin_list("99999999999", pl, 4, &n) == TG_E_PIN_RANGE && n == 0);
+        TF_CHECK(r, tg_parse_pin_list("4;5", pl, 4, &n) == TG_E_NUMBER && n == 0);
+        TF_CHECK(r, tg_parse_pin_list("-4", pl, 4, &n) == TG_E_NUMBER && n == 0);
+        TF_CHECK(r, tg_parse_pin_list("4a", pl, 4, &n) == TG_E_NUMBER && n == 0);
+        TF_CHECK(r, tg_parse_pin_list("4,5,6,7,8", pl, 4, &n) == TG_E_TOO_LONG && n == 0);
+    }
+
     /* Carte complète : valides exactement ceux hors liste. */
     {
         int valid = 0;

@@ -27,6 +27,18 @@ menu "TriggerFlow"
         range 0 48
         default 4
 
+    config TF_TG_BOOT_PINS
+        string "Générateur : broches mises au repos au démarrage"
+        depends on TF_TEST_GENERATOR
+        default "4,5"
+        help
+            Liste de GPIO séparés par des virgules, passés en sortie au
+            niveau de repos dès le démarrage, avant toute commande. Les
+            autres broches restent non pilotées jusqu'à leur première
+            commande. Ne mettre que des broches reliées au banc : celles
+            de la liste sont pilotées en push-pull. Liste invalide :
+            ignorée en entier, avec un avertissement à la console.
+
     config TF_TG_IDLE_HIGH
         bool "Générateur : repos au niveau haut (sinon bas)"
         depends on TF_TEST_GENERATOR

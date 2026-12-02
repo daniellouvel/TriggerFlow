@@ -74,6 +74,13 @@ tg_err tg_parse_line(const char *line, tg_cmd *out);
 /* Règles de broches : TG_OK ou TG_E_PIN_RANGE / TG_E_PIN_FORBIDDEN. */
 tg_err tg_check_pin(int gpio);
 
+/* Liste de broches mises au repos au démarrage (CONFIG_TF_TG_BOOT_PINS),
+ * ex. "4,5" ou "4 5". Chaîne vide : aucune broche. Écrit au plus cap
+ * broches dans pins, leur nombre dans *n. Erreur sur la première entrée
+ * invalide : TG_E_NUMBER (pas un entier), erreur de tg_check_pin, ou
+ * TG_E_TOO_LONG (plus de cap broches). *n vaut alors 0. */
+tg_err tg_parse_pin_list(const char *s, int *pins, size_t cap, size_t *n);
+
 /* Texte court pour "ERR <raison>". */
 const char *tg_err_reason(tg_err e);
 

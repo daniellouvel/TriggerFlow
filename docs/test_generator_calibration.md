@@ -157,3 +157,20 @@ Captures 12 MHz, 8,3 s, déclenchement sur front descendant de D1, une capture p
 - Le retard d'environ 20 ms d'une commande lancée pendant un motif vient de l'attente par ticks FreeRTOS (10 ms).
 - Non mesuré : `SQUARE` à demi-période très courte (proche de 500 kHz), `STOP` pendant une impulsion longue (plusieurs secondes).
 - Une seule capture par cas.
+
+*Premier point corrigé ensuite, voir « Broches au repos au démarrage » ci-dessous.*
+
+### Broches au repos au démarrage (2026-12-02)
+
+Décision : une liste réglable `CONFIG_TF_TG_BOOT_PINS` (par défaut `4,5`) passe en sortie au repos au début de `app_main`. Les autres broches restent non pilotées, pour ne pas forcer ce qui serait branché dessus (dont la LED RGB de la DevKit).
+
+Capture `Demarrage broches repos 4 5 D1 D2.sr` : 12 MHz, 8,3 s, GPIO4 sur D1, GPIO5 sur D2. Reset de la carte par RTS pendant l'acquisition, puis `PULSE 100 4` 2 s plus tard, `PULSE 100 5` 1 s après, `STATUS`. La console a affiché `TG ready pin=4 idle=1`, toutes les commandes ont répondu `OK`, et `STATUS` a répondu `mode=IDLE pin=5`.
+
+| Voie | Mesuré (temps depuis le début de la capture, qui démarre au bas du reset) |
+|---|---|
+| D1 / GPIO4 | bas jusqu'à 298,930 ms, puis haut. Bas de 141,167 µs à 299,655 ms (ouverture du canal RMT au démarrage). Impulsion de 100,000 µs à 2048,837 ms. Fin au niveau haut |
+| D2 / GPIO5 | bas jusqu'à 299,057 ms, puis haut sans interruption jusqu'à l'impulsion de 100,000 µs à 3108,871 ms. Fin au niveau haut |
+
+**Lecture** : GPIO5 est au repos 2,8 s avant sa première commande, au lieu d'être bas jusqu'à elle comme avant. Pendant les 299 ms qui suivent le reset, le firmware ne tourne pas encore : les deux broches sont lues à 0. Le bas de 141 µs sur GPIO4 au démarrage est le défaut de création du canal, connu (116 à 145 µs) et placé avant toute commande.
+
+**Limites** : une seule capture. Le moment exact du reset par rapport au début de la capture n'est pas connu (la capture démarre déjà au niveau bas), donc les 299 ms sont une borne basse.

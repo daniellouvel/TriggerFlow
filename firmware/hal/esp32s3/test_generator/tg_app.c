@@ -422,6 +422,20 @@ static void tg_console_task(void *arg) {
 }
 
 void app_main(void) {
+    /* Broches du banc au repos dès le démarrage : sans cela, une broche
+     * jamais visée reste non pilotée jusqu'à sa première commande. */
+    int boot_pins[16];
+    size_t n_boot = 0;
+    tg_err be = tg_parse_pin_list(CONFIG_TF_TG_BOOT_PINS, boot_pins, 16, &n_boot);
+    if (be != TG_OK) {
+        printf("TG warn boot_pins %s, list ignored\n", tg_err_reason(be));
+    }
+    for (size_t i = 0; i < n_boot; i++) {
+        gpio_reset_pin((gpio_num_t)boot_pins[i]);
+        gpio_set_level((gpio_num_t)boot_pins[i], TG_IDLE_LEVEL);
+        gpio_set_direction((gpio_num_t)boot_pins[i], GPIO_MODE_OUTPUT);
+    }
+
     gpio_reset_pin((gpio_num_t)CONFIG_TF_TG_DEFAULT_PIN);
     gpio_set_direction((gpio_num_t)CONFIG_TF_TG_DEFAULT_PIN, GPIO_MODE_OUTPUT);
     gpio_set_level((gpio_num_t)CONFIG_TF_TG_DEFAULT_PIN, TG_IDLE_LEVEL);

@@ -33,6 +33,29 @@ tg_err tg_check_pin(int gpio) {
     return TG_OK;
 }
 
+tg_err tg_parse_pin_list(const char *s, int *pins, size_t cap, size_t *n) {
+    size_t k = 0;
+    *n = 0;
+    if (s == NULL) return TG_OK;
+    while (*s) {
+        if (*s == ',' || *s == ' ' || *s == '\t') { s++; continue; }
+        if (*s < '0' || *s > '9') return TG_E_NUMBER;
+        int v = 0;
+        while (*s >= '0' && *s <= '9') {
+            if (v > 99) return TG_E_PIN_RANGE;   /* évite le débordement */
+            v = v * 10 + (*s - '0');
+            s++;
+        }
+        if (*s && *s != ',' && *s != ' ' && *s != '\t') return TG_E_NUMBER;
+        tg_err e = tg_check_pin(v);
+        if (e != TG_OK) return e;
+        if (k >= cap) return TG_E_TOO_LONG;
+        pins[k++] = v;
+    }
+    *n = k;
+    return TG_OK;
+}
+
 /* ---- Texte d'erreur -------------------------------------------------- */
 
 const char *tg_err_reason(tg_err e) {
