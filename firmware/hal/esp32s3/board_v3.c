@@ -781,6 +781,9 @@ static int test_flash_latency(const char *name, uint16_t spare_channel, uint32_t
     int target = falling ? 0 : 1;
     if (gpio_get_level(s_test_gpio) == target) return TF_FLASH_TEST_ALREADY_ON;
     hal_esp32s3_bind_channel(spare_channel, name);
+    /* hal_pulse_output() no longer creates the RMT channel (2026-12-02):
+     * do it here, out of the timed section. */
+    hal_pulse_prepare(spare_channel);
     uint32_t t0 = hal_now_ticks();
     hal_pulse_output(spare_channel, pulse_us);
     int rc = TF_FLASH_TEST_NO_FLASH;

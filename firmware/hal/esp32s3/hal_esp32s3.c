@@ -448,8 +448,9 @@ static int rmt_slot_of(gpio_num_t gpio) {
 /* Returns the RMT slot driving `gpio`, claiming a free one if the pin is
  * allowed to have one, or -1 for "use the esp_timer fallback". On the V3
  * board only pins marked precise_pulse may claim (the four flashes); on
- * the DevKit build the first four pins to pulse do. A slot is never
- * handed back: the pin stays owned by RMT for the life of the firmware. */
+ * the DevKit build the first four pins prepared do. A slot is never
+ * handed back: the pin stays owned by RMT for the life of the firmware.
+ * Only hal_pulse_prepare() calls this, never the engine task. */
 static int ensure_rmt_configured(gpio_num_t gpio) {
     int slot = rmt_slot_of(gpio);
     if (slot >= 0) {
@@ -642,7 +643,13 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
     if (gpio == GPIO_NUM_NC) {
         return;
     }
-    int slot = ensure_rmt_configured(gpio);
+    /* Never creates the RMT channel here (2026-12-02): this runs in the
+     * engine task on Core 1, where creating one failed on the V3 board, and
+     * a failed creation was retried -- and logged on the UART console -- at
+     * every pulse, holding the engine 10-20 ms each time. The channel is
+     * created beforehand by hal_pulse_prepare(), from Core 0; a pin without
+     * one gets the esp_timer pulse. */
+    int slot = rmt_slot_of(gpio);
     if (slot >= 0) {
         rmt_pulse(slot, width_ticks);
     } else {
@@ -650,12 +657,19 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
     }
 }
 
-/* Creates the RMT channel for `channel` now, at UPLOAD_PROGRAM time, instead of
- * on its first pulse (2026-11-12). Measured on the board: the first pulse on a
- * pin took 11-21 ms, all spent in channel setup inside the engine. The expander
- * (V3 MCP23017) pulses and pins without a precise RMT channel have nothing to
- * prepare -- ensure_rmt_configured() returns -1 and the soft path is used as
- * before. */
+/* Creates the RMT channel for `channel` before any pulse, out of the engine
+ * task: hal_pulse_output() only uses a channel that already exists. Must be
+ * called once the channel is bound to its pin (hal_esp32s3_bind_channel()):
+ * main.c's after_command() does it for every pulse channel of the loaded
+ * program, right after binding. The expander (V3 MCP23017) pulses and pins
+ * without a precise RMT channel have nothing to prepare --
+ * ensure_rmt_configured() returns -1 and the soft path is used.
+ *
+ * History: added 2026-11-12 after "the first pulse on a pin took 11-21 ms".
+ * Found 2026-12-02 that the call made at UPLOAD_PROGRAM (tf_commands.c) runs
+ * before the new program's channels are bound, so on the V3 board it
+ * prepared nothing after a boot, and the 11-21 ms was the failed creation
+ * in the engine described in hal_pulse_output(), repeated at every pulse. */
 void hal_pulse_prepare(uint16_t channel) {
     if (channel_expander_bit(channel) >= 0) {
         return;

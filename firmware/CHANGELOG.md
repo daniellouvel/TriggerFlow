@@ -6,6 +6,18 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.3 — 2026-12-02
+
+### Corrigé
+- Impulsions Flash (RMT) après une mise sous tension. Le canal RMT était préparé à `UPLOAD_PROGRAM` avant que les voies du programme soient reliées à leurs broches : après un démarrage, rien n'était préparé. La première impulsion émise par le moteur (cœur 1) tentait alors de créer le canal, échouait, et recommençait à chaque impulsion en écrivant un avertissement sur la console série : le moteur restait bloqué 10 à 20 ms à chaque flash, et l'impulsion partait par la méthode de secours (109 à 118 µs mesurés pour 100 µs demandés). Un programme « entrée → flash » en boucle à 10 ms ne réagissait qu'à une impulsion sur deux. Le défaut restait masqué si un programme sans entrée avait émis une impulsion avant (création réussie depuis la tâche USB).
+  - Les canaux sont maintenant préparés dans `after_command` (`main.c`), juste après la liaison des voies, sur le cœur 0.
+  - `hal_pulse_output` ne crée plus jamais de canal : canal existant, sinon impulsion de secours, sans nouvelle tentative ni message.
+  - `FLASH_TEST` prépare son canal lui-même.
+  - Vérifié sur la carte V3 juste après un démarrage, Wi-Fi actif : 1000 réactions sur 1000 à 10 ms, impulsions de 102,08 à 102,17 µs, latence entrée → flash médiane 49,83 µs (une capture, analyseur 12 MHz). La raison exacte de l'échec de création sur le cœur 1 n'est pas vérifiée (le message part sur la console série).
+
+### Ajouté
+- LED d'état de la carte V3 (LED1, MCP23017 GPB1) : séquence en cours = éteinte, double clignotement au démarrage, code d'erreur du dernier programme refusé (N clignotements), USB connecté = clignotement rapide, repos = battement lent. Logique testée sur l'hôte ; le comportement de la LED n'a pas été observé sur la carte.
+
 ## 0.3.2 — 2026-11-18
 
 ### Modifié

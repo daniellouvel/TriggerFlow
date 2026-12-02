@@ -170,6 +170,23 @@ static void sync_channel_bindings_locked(void) {
     }
 }
 
+/* Creates the RMT channel of every pulse channel of the loaded program
+ * (2026-12-02). Must run after sync_channel_bindings_locked(): before it, a
+ * channel index still points at the previous program's pin, or at no pin
+ * after a boot -- which is why the call tf_commands.c makes at
+ * UPLOAD_PROGRAM prepared nothing on the V3 board. Runs here, in the
+ * TinyUSB task on Core 0, never in the engine task: hal_pulse_output() no
+ * longer creates channels (see its comment in hal_esp32s3.c). Cheap when
+ * nothing changed: the HAL finds the existing slot and returns. Caller
+ * holds s_engine_mutex (it reads the graph). */
+static void sync_pulse_channels_locked(void) {
+    for (uint16_t ch = 0; ch < dev.graph.channel_count; ch++) {
+        if (dev.graph.channel_is_pulse[ch]) {
+            hal_pulse_prepare(ch);
+        }
+    }
+}
+
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
 /* What was last handed to tf_v3_set_input_override() per sensor input,
  * so the once-a-second GET_STATUS poll doesn't touch the chips (or wait
@@ -255,6 +272,7 @@ static void after_command(void *ctx) {
     engine_lock(NULL);
     dev.needs_sync = false;
     sync_channel_bindings_locked();
+    sync_pulse_channels_locked();
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
     sync_input_settings_locked();
 #endif

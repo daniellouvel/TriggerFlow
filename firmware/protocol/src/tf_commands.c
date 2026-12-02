@@ -382,7 +382,11 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
         scheduler_init(&dev->scheduler, &dev->graph);
         tf_log_reset();
         /* Set up every pulse channel now, while nothing is running, so the
-         * first pulse of the sequence does not pay for it (2026-11-12). */
+         * first pulse of the sequence does not pay for it (2026-11-12).
+         * On the ESP32-S3 HAL this call is not enough on its own: the new
+         * program's channels are bound to their pins only after this
+         * command returns, so main.c's after_command() prepares them again
+         * once bound (2026-12-02). */
         for (uint16_t c = 0; c < dev->graph.channel_count; c++) {
             if (dev->graph.channel_is_pulse[c]) {
                 hal_pulse_prepare(c);
