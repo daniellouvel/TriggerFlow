@@ -122,4 +122,18 @@ Captures 12 MHz, déclenchement sur front descendant de D0, capture armée avant
 - Le bas de création (environ 120 µs) existe encore au démarrage et à chaque changement de broche. Au démarrage, il tombe avant toute commande. Le changement de broche n'est pas mesuré.
 - Une commande reçue pendant un `SQUARE` coupe la demi-période en cours (haut de 469,2 µs au lieu de 500 µs avant le `PULSE` de controle17).
 - Une seule capture par configuration : pas de statistique sur la reproductibilité.
-- Non mesuré : `PULSE` ×10, `TRAIN 1` et `TRAIN 2` ×3, `STOP` après `TRAIN 500` ×10, base de temps de l'analyseur (ppm).
+- Non mesuré : base de temps de l'analyseur (ppm). Les mesures T6 sont ci-dessous.
+
+### Mesures T6 (D1, firmware `bf5781a`, 2026-12-02)
+
+Captures 12 MHz, 8,3 s, déclenchement sur front descendant de D1, une capture par ligne. Commandes envoyées toutes les 600 à 700 ms. Toutes les commandes ont répondu `OK`.
+
+| Capture | Commandes | Mesuré |
+|---|---|---|
+| `T6 PULSE 100 4 x10 D1.sr` | `PULSE 100 4` ×10 | 10 impulsions, toutes de 100,000 µs. Aucun bas parasite. Niveau haut entre les impulsions et à la fin |
+| `T6 TRAIN 1 x3 TRAIN 2 x3 D1.sr` | `TRAIN 100 10000 1 4` ×3, puis `TRAIN 100 10000 2 4` ×3, puis `STATUS` | `TRAIN 1` : 1 impulsion de 100,000 µs, 3 fois sur 3. `TRAIN 2` : 2 impulsions de 100,000 à 100,083 µs, période 10 000,417 µs, 3 fois sur 3. `STATUS` : `mode=IDLE` |
+| `T6 STOP apres TRAIN 500 x10 D1.sr` | (`TRAIN 100 10000 500 4`, `STOP` 300 ms après) ×10, puis `STATUS` | 10 fois sur 10 : le train s'arrête au `STOP` (30 à 34 impulsions par train, période 10 000,417 à 10 000,500 µs), puis la broche reste au niveau haut jusqu'au train suivant (repos de 320 à 360 ms). `STATUS` : `mode=IDLE` |
+
+**Impulsion coupée par `STOP`** : 3 fois sur 10, le `STOP` est arrivé pendant une impulsion. La dernière impulsion du train ne dure alors que 27,167, 17,000 et 6,917 µs. Le `STOP` est immédiat : il ne laisse pas finir l'impulsion en cours. Une carte V3 qui mesure ce signal verrait une impulsion courte en plus.
+
+**Écart de période** : la période d'un train de 10 ms mesure 10 000,417 µs (de 10 000,417 à 10 000,500 µs), soit +42 ppm environ. C'est cohérent avec la moyenne de 1000,043 µs de `SQUARE 1000`. Cet écart peut venir du quartz de l'ESP32 ou de la base de temps de l'analyseur : sans référence externe, on ne peut pas trancher.
