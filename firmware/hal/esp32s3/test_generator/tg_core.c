@@ -183,6 +183,7 @@ tg_err tg_build_pattern(const tg_cmd *c, uint8_t idle, tg_pattern *out) {
     uint8_t lvl_active = (uint8_t)(1u - lvl_idle);
 
     memset(out, 0, sizeof *out);
+    out->eot_level = lvl_idle;
 
     switch (c->kind) {
     case TG_CMD_SQUARE:

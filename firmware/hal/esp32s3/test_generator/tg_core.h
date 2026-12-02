@@ -97,6 +97,10 @@ typedef struct {
     size_t nseg;
     int loop_count;           /* -1 = boucle infinie, n = nombre total de trames (RMT) */
     uint32_t period_ticks;    /* période effective (SQUARE, TRAIN), 0 sinon */
+    /* Niveau de sortie après la fin de la transmission. Le driver RMT le
+     * prend comme eot_level (rmt_transmit_config_t) : sans lui, la broche
+     * retombe à 0 après chaque motif (rmt_tx.c, lignes 610-614 et 753). */
+    uint8_t eot_level;
 } tg_pattern;
 
 /* Motif à partir d'une commande déjà validée. idle = niveau de repos (0/1).

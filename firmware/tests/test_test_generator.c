@@ -128,6 +128,10 @@ void test_test_generator(TestResult *r) {
     TF_CHECK(r, p.seg[0].ticks == 500u && p.seg[0].level == 0u);
     TF_CHECK(r, p.seg[1].ticks == 500u && p.seg[1].level == 1u);
     TF_CHECK(r, p.loop_count == -1);
+    /* Niveau de fin = niveau de repos, dans les deux polarités. */
+    TF_CHECK(r, p.eot_level == 1);
+    TF_CHECK(r, tg_build_pattern(&c, 0, &p) == TG_OK && p.eot_level == 0);
+    TF_CHECK(r, tg_build_pattern(&c, 1, &p) == TG_OK);
     {
         size_t n = tg_build_symbols(p.seg, p.nseg, s_buf, TG_MAX_SYMBOLS);
         TF_CHECK(r, n == 2);                 /* 2 demi-cycles -> 1 symbole + terminateur */

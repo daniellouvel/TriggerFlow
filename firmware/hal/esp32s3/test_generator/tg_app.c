@@ -149,7 +149,12 @@ static tg_err start_pattern(const tg_cmd *c) {
     s_done_flag = false;
     s_finite = (pat.loop_count >= 0);
 
-    rmt_transmit_config_t tx_cfg = { .loop_count = pat.loop_count };
+    /* eot_level = niveau de repos : sans cela le driver laisse la broche à 0
+     * après le motif (H1, confirmé par la lecture de rmt_tx.c). */
+    rmt_transmit_config_t tx_cfg = {
+        .loop_count = pat.loop_count,
+        .flags = { .eot_level = pat.eot_level },
+    };
     if (rmt_transmit(s_chan, s_enc, s_words, n * sizeof(rmt_symbol_word_t), &tx_cfg) != ESP_OK) {
         release_output();
         return TG_E_RMT;
