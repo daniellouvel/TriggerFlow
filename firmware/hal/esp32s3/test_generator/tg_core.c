@@ -207,7 +207,9 @@ tg_err tg_build_pattern(const tg_cmd *c, uint8_t idle, tg_pattern *out) {
         w = c->width_us * TG_TICKS_PER_US;
         out->seg[0].ticks = w;
         out->seg[0].level = lvl_active;
-        out->seg[1].ticks = 1u;
+        /* Repos de 1 µs (10 ticks), pas 1 tick : une demi-symbole de 1 tick
+         * suivie du marqueur de fin rejouait la trame (PULSE, 2026-12-02). */
+        out->seg[1].ticks = TG_TICKS_PER_US;
         out->seg[1].level = lvl_idle;
         out->nseg = 2;
         out->loop_count = 0;

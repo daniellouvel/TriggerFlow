@@ -163,7 +163,7 @@ void test_test_generator(TestResult *r) {
     TF_CHECK(r, tg_parse_line("PULSE 100 4", &c) == TG_OK);
     TF_CHECK(r, tg_build_pattern(&c, 1, &p) == TG_OK);
     TF_CHECK(r, p.seg[0].ticks == 1000u && p.seg[0].level == 0u);
-    TF_CHECK(r, p.seg[1].ticks == 1u && p.seg[1].level == 1u);
+    TF_CHECK(r, p.seg[1].ticks == 10u && p.seg[1].level == 1u);
     TF_CHECK(r, p.loop_count == 0);
     {
         size_t n = tg_build_symbols(p.seg, p.nseg, s_buf, TG_MAX_SYMBOLS);
@@ -171,7 +171,7 @@ void test_test_generator(TestResult *r) {
         size_t k = expand(s_buf, n, lv, tk, 64);
         TF_CHECK(r, k == 2);
         TF_CHECK(r, k == 2 && tk[0] == 1000u && lv[0] == 0u);
-        TF_CHECK(r, k == 2 && tk[1] == 1u && lv[1] == 1u);
+        TF_CHECK(r, k == 2 && tk[1] == 10u && lv[1] == 1u);
     }
 
     /* --- Motif TRAIN : 100 µs toutes les 10 ms, 50 fois --- */
@@ -189,7 +189,7 @@ void test_test_generator(TestResult *r) {
         size_t n = tg_build_symbols(p.seg, p.nseg, s_buf, TG_MAX_SYMBOLS);
         TF_CHECK(r, n > 0 && n <= TG_MAX_SYMBOLS);
         TF_CHECK(r, is_valid_symbols(s_buf, n));
-        TF_CHECK(r, total_ticks(s_buf, n) == 100000001u);
+        TF_CHECK(r, total_ticks(s_buf, n) == 100000010u);
     }
     /* Capacité insuffisante : 0, pas de dépassement. */
     {
