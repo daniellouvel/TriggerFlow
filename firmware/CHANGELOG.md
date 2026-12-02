@@ -18,7 +18,7 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
     - 0.3.4 : 5 réactions au-dessus de 60 µs, maximum 1158 µs ;
     - avec le correctif : 1000 réactions sur 1000, aucune au-dessus de 60 µs ; 47,25 à 59,00 µs, médiane 49,25 µs, écart-type 0,69 µs ; impulsions de 102,08 à 102,17 µs.
     - Les deux réveils tardifs sans cause n'ont pas reparu sur cette capture ; une seule capture ne permet pas de dire qu'ils ont disparu. Le trafic réel de la page pendant la capture n'est pas connu.
-  - L'image 0.3.5 elle-même n'a pas été flashée ni mesurée.
+  - Image 0.3.5 de production, flashée et mesurée dans les mêmes conditions (`GET_INFO` = 0.3.5, `GET_WIFI` : 3 clients, une capture) : 1000 réactions sur 1000, aucune au-dessus de 60 µs ; 47,00 à 59,50 µs, médiane 49,17 µs, écart-type 0,71 µs ; impulsions de 102,00 à 102,17 µs. Les deux réveils tardifs sans cause n'ont pas reparu (deux captures). Le trafic réel de la page pendant la capture n'est pas connu.
 
 ## 0.3.4 — 2026-12-02
 
