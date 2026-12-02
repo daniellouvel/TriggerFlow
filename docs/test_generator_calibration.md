@@ -174,3 +174,40 @@ Capture `Demarrage broches repos 4 5 D1 D2.sr` : 12 MHz, 8,3 s, GPIO4 sur D1, GP
 **Lecture** : GPIO5 est au repos 2,8 s avant sa première commande, au lieu d'être bas jusqu'à elle comme avant. Pendant les 299 ms qui suivent le reset, le firmware ne tourne pas encore : les deux broches sont lues à 0. Le bas de 141 µs sur GPIO4 au démarrage est le défaut de création du canal, connu (116 à 145 µs) et placé avant toute commande.
 
 **Limites** : une seule capture. Le moment exact du reset par rapport au début de la capture n'est pas connu (la capture démarre déjà au niveau bas), donc les 299 ms sont une borne basse.
+
+### SQUARE 500 kHz, STOP pendant une impulsion longue, limite des motifs répétés (2026-12-02)
+
+Captures 12 MHz, 8,3 s, GPIO4 sur D1, déclenchement sur front descendant. Le délai de réponse est mesuré par le script PC (écriture de la commande jusqu'à la ligne de réponse), pas par l'analyseur.
+
+**`SQUARE 500k STOP D1.sr`** — (`SQUARE 500000 4`, `STOP`), (`SQUARE 500000 4`, `PULSE 100 4`), (`SQUARE 500000 4`, `STOP`), puis `STATUS` → `mode=IDLE`.
+
+| Mesure | Résultat |
+|---|---|
+| Demi-périodes basses (3 salves, 2 289 894 au total) | 11, 12 ou 13 échantillons, soit 0,917 à 1,083 µs ; 12 échantillons (1,000 µs) dans 99,96 % des cas. L'écart de ±1 échantillon est la résolution de l'analyseur à 12 MHz |
+| Hauts internes | 11 à 13 échantillons, même répartition |
+| Période moyenne (chaque salve) | 2,000086 µs, soit 499 978,6 Hz (+43 ppm, même écart qu'à 1 kHz) |
+| Première et dernière demi-période de chaque salve | 1,000 µs : pas de demi-période coupée au départ ni au `STOP` |
+| `PULSE 100 4` pendant le créneau | 100,000 µs, 20,0 ms après la fin du créneau |
+| Délai de réponse de `STOP` | 34 et 26 ms |
+
+**`STOP impulsion longue D1.sr`** — `PULSE 3000000 4`, puis `STOP` 44 ms plus tard.
+
+| Mesure | Résultat |
+|---|---|
+| Impulsion | 3 000 128,333 µs (+43 ppm), entière |
+| Réponse de `STOP` | 2981 ms : `STOP` attend la fin de l'impulsion, comme prévu |
+
+La même capture a montré un **défaut** : `TRAIN 2000000 3000000 3 4` a répondu `OK`, mais la console a d'abord affiché l'erreur du driver `E rmt: encoding artifacts can't exceed hw memory block for loop transmission`. La broche est restée basse 3 559,5 ms sans interruption, jusqu'au `STOP` suivant, qui l'a coupée. Cause, lue dans `rmt_tx.c` : un motif en boucle doit tenir en entier dans la mémoire du canal (2 blocs de 48 symboles, marque de fin comprise) ; sinon le driver écrit ce message et transmet quand même un motif tronqué.
+
+**Correction** (décision du 2026-12-02 : refuser plutôt que relancer par logiciel) : `tg_check_loop_fit` refuse un motif en boucle de plus de 95 symboles avec `ERR pattern_too_long`, avant de toucher au canal. Limites qui en découlent : `SQUARE` à partir de 2 Hz, `TRAIN` de période jusqu'à environ 0,6 s.
+
+**`Limite boucle RMT D1.sr`** (après correction) — `SQUARE 2 4`, `TRAIN 2000000 3000000 3 4`, `SQUARE 1 4`, `STOP`, `TRAIN 100 600000 3 4`, `STATUS`.
+
+| Mesure | Résultat |
+|---|---|
+| `TRAIN 2000000 3000000 3 4`, `SQUARE 1 4` | `ERR pattern_too_long` (réponse en 28 et 23 ms) |
+| `SQUARE 2 4` | 7 bas de 250 010,667 à 250 010,750 µs, période 500 021,417 à 500 021,500 µs (+43 ppm). Pas interrompu par les deux commandes refusées. `STOP` répond en 527 ms, après la fin de la période |
+| `TRAIN 100 600000 3 4` | 3 impulsions de 100,000 µs, période 600 025,667 à 600 025,750 µs (+43 ppm) |
+| `STATUS` final | `mode=IDLE pin=4` |
+
+**Limites** : une capture par cas. Les seuils exacts (95 et 96 symboles) sont testés sur l'hôte, pas à l'analyseur : seuls les cas ci-dessus l'ont été.

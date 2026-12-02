@@ -20,7 +20,15 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
+#include "soc/soc_caps.h"
+
 #include "tg_core.h"
+
+/* TG_LOOP_MAX_SYMBOLS suppose 48 mots par bloc et 2 blocs par canal. */
+_Static_assert(SOC_RMT_MEM_WORDS_PER_CHANNEL == TG_RMT_BLOCK_WORDS,
+               "taille de bloc RMT differente : revoir TG_LOOP_MAX_SYMBOLS");
+_Static_assert((TG_MEM_BLOCK_SYMBOLS + TG_RMT_BLOCK_WORDS - 1u) / TG_RMT_BLOCK_WORDS == 2u,
+               "TG_MEM_BLOCK_SYMBOLS doit donner 2 blocs");
 
 #define TG_IDLE_LEVEL (CONFIG_TF_TG_IDLE_HIGH ? 1u : 0u)
 
@@ -121,7 +129,7 @@ static tg_err open_channel(void) {
         .gpio_num = (gpio_num_t)s_pin,
         .clk_src = RMT_CLK_SRC_DEFAULT,
         .resolution_hz = TG_TICK_HZ,
-        .mem_block_symbols = 64,
+        .mem_block_symbols = TG_MEM_BLOCK_SYMBOLS,
         .trans_queue_depth = 1,
         .intr_priority = 0,
         .flags = { .init_level = TG_IDLE_LEVEL, },
@@ -253,6 +261,9 @@ static tg_err start_pattern(const tg_cmd *c) {
 
     n = tg_build_symbols(pat.seg, pat.nseg, s_syms, TG_MAX_SYMBOLS);
     if (n == 0) return TG_E_TOO_LONG;
+    /* Refusé avant de toucher au canal : le motif en cours continue. */
+    e = tg_check_loop_fit(&pat, n);
+    if (e != TG_OK) return e;
 
     /* Un seul canal, jamais recréé après le démarrage : le recréer donnait un
      * bas parasite de 116 à 145 µs avant le motif (captures du 2026-12-02).

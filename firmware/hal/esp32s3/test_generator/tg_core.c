@@ -325,3 +325,8 @@ size_t tg_build_symbols(const tg_segment *segs, size_t nseg, tg_symbol *out, siz
     out[n].lvl1 = 0;
     return n + 1;
 }
+
+tg_err tg_check_loop_fit(const tg_pattern *p, size_t nsym) {
+    if (p->loop_count != 0 && nsym > TG_LOOP_MAX_SYMBOLS) return TG_E_TOO_LONG;
+    return TG_OK;
+}

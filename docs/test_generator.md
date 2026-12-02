@@ -57,6 +57,8 @@ Commandes insensibles à la casse. Les lignes vides sont ignorées.
 
 Une période égale à la largeur donnerait un niveau constant, sans impulsion : refusée avec `ERR period_not_above_width`.
 
+**Motifs répétés** (`SQUARE`, `TRAIN`) : une période entière doit tenir dans la mémoire du canal RMT (95 symboles de 3,2767 ms au plus chacun). En pratique : `SQUARE` à partir de **2 Hz**, `TRAIN` de période jusqu'à environ **0,6 s** (largeur comprise). Au-delà : `ERR pattern_too_long`, et le motif en cours continue. `PULSE` n'a pas cette limite (10 s). Pour une seule impulsion longue, utiliser `PULSE`, pas `TRAIN ... 1`.
+
 ### Raisons d'erreur
 
 `unknown_command`, `syntax` (mauvais nombre d'arguments), `bad_number` (non entier positif), `pin_range`, `pin_forbidden`, `freq_range`, `width_range`, `period_range`, `period_not_above_width`, `count_range`, `pattern_too_long`, `rmt_unavailable`, `line_too_long`.
@@ -117,6 +119,7 @@ Le calibrage mesure l'erreur propre du générateur, à soustraire ensuite des m
 ## 7. Limites connues
 
 - Le pilotage RMT et la console UART ne sont **pas testés sur l'hôte** : seule la logique pure (parseur, bornes, motif, symboles) l'est.
-- `STOP` et le changement de broche sont vérifiés à l'analyseur (2026-12-02, une capture par cas, voir `docs/test_generator_calibration.md`). Le cas d'une demi-période très courte (`SQUARE` proche de 500 kHz) n'est pas mesuré.
+- `STOP` et le changement de broche sont vérifiés à l'analyseur (2026-12-02, une capture par cas, voir `docs/test_generator_calibration.md`), y compris à 500 kHz et pendant une impulsion de 3 s.
+- La limite des motifs répétés (§3) vient du driver ESP-IDF : il tronque un motif trop long avec un simple message, sans erreur. Le générateur la recalcule lui-même (`tg_check_loop_fit`) ; à revérifier si `mem_block_symbols` ou la version d'ESP-IDF change.
 - La console lit caractère par caractère sur l'UART0 par défaut (pas `fgets` : il rendait des lignes partielles). Testée sur la DevKit le 2026-12-02 : commandes rapides (60 ms d'écart), commande coupée en trois paquets, 25 s d'inactivité sans watchdog.
 - Le défaut « ERR line_too_long » intermittent du premier essai n'a pas été reproduit après correction, mais sa cause exacte n'est pas démontrée : c'est une hypothèse (lecture partielle de `fgets`).

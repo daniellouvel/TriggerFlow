@@ -119,4 +119,20 @@ tg_err tg_build_pattern(const tg_cmd *c, uint8_t idle, tg_pattern *out);
  * 0 si la capacité cap est insuffisante ou si aucun tick n'est demandé. */
 size_t tg_build_symbols(const tg_segment *segs, size_t nseg, tg_symbol *out, size_t cap);
 
+/* Mémoire du canal RMT : TG_MEM_BLOCK_SYMBOLS demandés à la création, soit
+ * 2 blocs de 48 mots sur l'ESP32-S3 (SOC_RMT_MEM_WORDS_PER_CHANNEL, vérifié
+ * à la compilation dans tg_app.c). Un motif en boucle (SQUARE, TRAIN) doit
+ * tenir en entier dans ces blocs, plus une marque de fin : sinon le driver
+ * ESP-IDF le tronque avec un simple message, sans erreur (rmt_tx.c,
+ * « can't exceed hw memory block for loop transmission »). */
+#define TG_MEM_BLOCK_SYMBOLS  64u
+#define TG_RMT_BLOCK_WORDS    48u
+#define TG_LOOP_MAX_SYMBOLS   (2u * TG_RMT_BLOCK_WORDS - 1u)   /* 95 */
+
+/* TG_E_TOO_LONG si le motif boucle et que ses nsym symboles (terminateur
+ * compris) ne tiennent pas dans la mémoire du canal ; TG_OK sinon. PULSE ne
+ * boucle pas : le driver le recharge au fil de l'eau, pas de limite ici.
+ * Limites qui en découlent : SQUARE >= 2 Hz, TRAIN de période <= ~0,6 s. */
+tg_err tg_check_loop_fit(const tg_pattern *p, size_t nsym);
+
 #endif /* TF_TG_CORE_H */

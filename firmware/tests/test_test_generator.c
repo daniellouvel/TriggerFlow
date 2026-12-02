@@ -125,6 +125,34 @@ void test_test_generator(TestResult *r) {
         TF_CHECK(r, tg_parse_pin_list("4,5,6,7,8", pl, 4, &n) == TG_E_TOO_LONG && n == 0);
     }
 
+    /* --- Motif en boucle : doit tenir dans la mémoire du canal RMT --- */
+    {
+        static const struct { const char *cmd; tg_err attendu; } cas[] = {
+            { "SQUARE 500000 4", TG_OK },
+            { "SQUARE 2 4", TG_OK },              /* demi-période 250 ms : 78 symboles */
+            { "SQUARE 1 4", TG_E_TOO_LONG },      /* 500 ms : 154 symboles */
+            { "TRAIN 100 600000 3 4", TG_OK },    /* 93 symboles */
+            { "TRAIN 100 700000 3 4", TG_E_TOO_LONG },
+            { "TRAIN 2000000 3000000 3 4", TG_E_TOO_LONG },  /* capture du 2026-12-02 */
+            { "TRAIN 1000 2000 1000 4", TG_OK },
+            { "PULSE 10000000 4", TG_OK },        /* pas de boucle : pas de limite */
+        };
+        for (size_t i = 0; i < sizeof cas / sizeof cas[0]; i++) {
+            size_t n;
+            TF_CHECK(r, tg_parse_line(cas[i].cmd, &c) == TG_OK);
+            TF_CHECK(r, tg_build_pattern(&c, 1, &p) == TG_OK);
+            n = tg_build_symbols(p.seg, p.nseg, s_buf, TG_MAX_SYMBOLS);
+            TF_CHECK(r, n > 0);
+            TF_CHECK(r, tg_check_loop_fit(&p, n) == cas[i].attendu);
+        }
+        /* Limite exacte : 95 symboles passent, 96 non. */
+        p.loop_count = -1;
+        TF_CHECK(r, tg_check_loop_fit(&p, TG_LOOP_MAX_SYMBOLS) == TG_OK);
+        TF_CHECK(r, tg_check_loop_fit(&p, TG_LOOP_MAX_SYMBOLS + 1u) == TG_E_TOO_LONG);
+        p.loop_count = 0;
+        TF_CHECK(r, tg_check_loop_fit(&p, TG_MAX_SYMBOLS) == TG_OK);
+    }
+
     /* Carte complète : valides exactement ceux hors liste. */
     {
         int valid = 0;
