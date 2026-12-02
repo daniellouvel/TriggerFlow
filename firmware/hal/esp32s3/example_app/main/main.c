@@ -134,6 +134,14 @@ static void cmd_unlock(void *ctx) {
     xSemaphoreGive(s_cmd_mutex);
 }
 
+/* Whether a sequence is running, for the status LED (2026-12-02). Written
+ * under the engine lock by the engine task and after_command(), read with no
+ * lock by the LED task. Before this, the LED task (priority 1, Core 0) took
+ * the engine lock every 20 ms to count the contexts itself; preempted by the
+ * Wi-Fi while holding it, it made the engine wait 777 us after an input edge
+ * (measured on the V3 board, 1 reaction in 10 000). */
+static volatile bool s_sequence_running;
+
 static bool on_gptimer_alarm(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx);
 
 /* Arms the GPTimer for whatever CTX_WAITING_TIMER context is due next.
@@ -299,6 +307,7 @@ static void after_command(void *ctx) {
     while (rearm_next_alarm_locked()) {
         scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
     }
+    s_sequence_running = scheduler_active_context_count(&dev.scheduler) > 0;
     engine_unlock(NULL);
 }
 
@@ -352,6 +361,7 @@ static void engine_task(void *arg) {
         while (rearm_next_alarm_locked()) {
             scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
         }
+        s_sequence_running = scheduler_active_context_count(&dev.scheduler) > 0;
         engine_unlock(NULL);
     }
 }
@@ -417,10 +427,10 @@ static void status_led_task(void *arg) {
     tf_status_led_init(&led, pdTICKS_TO_MS(xTaskGetTickCount()));
     for (;;) {
         tf_status_led_inputs_t in = { false, false, 0 };
-        engine_lock(NULL);
-        in.sequence_running = scheduler_active_context_count(&dev.scheduler) > 0;
+        /* No engine lock (2026-12-02, see s_sequence_running). upload_error
+         * is one byte, written by UPLOAD_PROGRAM: a read never sees half of it. */
+        in.sequence_running = s_sequence_running;
         in.error_blinks = dev.upload_error;
-        engine_unlock(NULL);
         in.usb_connected = usb_transport_connected();
         tf_v3_expander_write(TF_V3_EXP_SPARE,
                              tf_status_led_level(&led, pdTICKS_TO_MS(xTaskGetTickCount()), &in));
@@ -451,10 +461,17 @@ void app_main(void) {
     dev.engine_lock = engine_lock;
     dev.engine_unlock = engine_unlock;
     dev.engine_lock_ctx = NULL;
-    /* Highest practical priority on Core 1, which is reserved for the
-     * engine -- a timer deadline must not queue behind anything. */
+    /* Highest priority there is (2026-12-02, was configMAX_PRIORITIES - 2),
+     * on Core 1, which is reserved for the engine -- a timer deadline or an
+     * input must not queue behind anything. At MAX - 2 the engine tied with
+     * the Wi-Fi task: a network task holding a lock the Wi-Fi task waited for
+     * inherited that priority, ran on Core 1 (tcpip and httpd have no core
+     * affinity), and the engine could not preempt it -- 50 us to 3.7 ms late
+     * after an input edge, a few times in 10 000 (measured on the V3 board,
+     * web page reloaded without pause). Shared with ESP-IDF's IPC task, which
+     * runs as briefly as the engine does. */
     xTaskCreateStaticPinnedToCore(engine_task, "tf_engine", sizeof(s_engine_stack) / sizeof(StackType_t),
-                                  NULL, configMAX_PRIORITIES - 2, s_engine_stack, &s_engine_task_struct, 1);
+                                  NULL, configMAX_PRIORITIES - 1, s_engine_stack, &s_engine_task_struct, 1);
 
     static const usb_transport_hooks_t hooks = {
         .lock = cmd_lock,

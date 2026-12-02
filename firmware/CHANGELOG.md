@@ -6,6 +6,23 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.6 — 2026-12-02
+
+### Corrigé
+- Réveils tardifs de la tâche moteur, Wi-Fi actif. Le moteur était créé à la priorité `configMAX_PRIORITIES - 2`, la même que la tâche Wi-Fi d'ESP-IDF. Une tâche réseau (`tcpip`, `httpd`, sans cœur attitré) qui détenait une ressource attendue par la tâche Wi-Fi héritait de cette priorité et pouvait occuper le cœur 1 : à priorité égale, le moteur ne la préemptait pas. Le moteur est maintenant à `configMAX_PRIORITIES - 1` (`main.c`), niveau qu'il partage avec la tâche IPC d'ESP-IDF.
+- LED d'état : la tâche `tf_led` (priorité 1, cœur 0) prenait le verrou du moteur toutes les 20 ms pour compter les contextes. Interrompue par le Wi-Fi en le tenant, elle a fait attendre le moteur 777 µs (une réaction sur 10 000). Elle lit maintenant un indicateur « séquence en cours » que le moteur met à jour sous son verrou, sans prendre le verrou elle-même.
+- GET_STATUS qui arrête une séquence pour débordement de branches demande maintenant la resynchronisation de la carte (alarme, LED), comme STOP.
+- Mesures sur la carte V3, images d'essai instrumentées (0.3.5 + relevé dans la tâche moteur et dans l'interruption d'entrée, lu par GET_SENSORS), page web rechargée en continu, 3 clients Wi-Fi, trains de 1000 impulsions à 10 ms, entrée → Flash 1. Seuil : traitement terminé plus de 80 µs après le front. Pas d'analyseur sur ces séries longues : durées relevées par la carte elle-même (GPTimer 1 µs).
+  - 0.3.5 : 3 réactions lentes sur 10 000, toutes des réveils tardifs (50, 349, 3677 µs) avec `tcpip` sur le cœur 1 ; puis 4 sur 10 000 : 2 réveils tardifs (138, 123 µs), le verrou tenu par `tf_led` (777 µs) et par `httpd` (38 µs).
+  - Avec le correctif de la LED : 2 sur 20 000, deux réveils tardifs (240, 156 µs). Pour le premier, `tcpip` occupait le cœur 1 avec la priorité 23 héritée (18 normalement) et l'interruption n'a pas demandé de changement de tâche.
+  - Avec la LED et la priorité 24 : 1 sur 20 000, aucun réveil tardif ; le moteur a attendu 259 µs le verrou tenu par `httpd` (cause non établie, voir ci-dessous).
+  - Aucun accès flash ni appel IPC pendant ces séries (relevés par l'essai) : la flash n'est pas en cause.
+- Reste connu : la page web (`httpd`) prend encore le verrou du moteur quelques microsecondes pour GET_STATUS et PEEK_LOG ; elle a fait attendre le moteur 259 µs une fois sur 20 000. Non corrigé.
+- L'image 0.3.6 elle-même n'a pas été flashée ni mesurée.
+
+### Constaté (générateur de test)
+- Un `TRAIN` de plus de 1023 impulsions s'arrête à 1023 sans message (probablement le compteur de répétition du RMT, 10 bits sur l'ESP32-S3). Contourné en enchaînant des trains de 1000. Non corrigé.
+
 ## 0.3.5 — 2026-12-02
 
 ### Corrigé

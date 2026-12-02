@@ -853,6 +853,9 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
             dev->scheduler.context_overflow = false;
             dev->state = TF_ENGINE_ERROR;
             dev->fault = "branches";
+            /* The sequence was stopped here: the board layer must follow
+             * (alarm, status LED), as after a STOP. */
+            dev->needs_sync = true;
         }
         refresh_engine_state(dev);
         tf_engine_state_t state = dev->state;
