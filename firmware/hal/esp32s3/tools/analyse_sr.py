@@ -5,8 +5,11 @@ Deux mesures, sur N occurrences, avec min / max / moyenne / écart-type /
 p50 / p95 / p99 (format du tableau docs/09-strategie-test-timing.md §9.4) :
 
   latence : front sur la voie REF -> premier front sur la voie CIBLE
-      python analyse_sr.py capture.sr latence --ref D0 --ref-front desc \
+      python analyse_sr.py capture.sr latence --ref D1 --ref-front desc \
              --cible D2 --cible-front mont
+      Signale les fronts REF sans réaction et les fronts CIBLE sans entrée.
+      Avec --cible-front tous, chaque impulsion de sortie compte deux fronts :
+      le second apparaît comme « sans front associé ».
 
   largeur : durée des impulsions d'une voie (niveau haut ou bas)
       python analyse_sr.py capture.sr largeur --voie D2 --niveau haut
@@ -144,7 +147,9 @@ def main():
         # un front cible ne doit servir qu'une fois : le front ref suivant
         # doit arriver après la réaction, sinon c'est un rebond ou un raté
         if len(r) > 1:
-            suivant = np.append(r[1:], np.iinfo(np.int64).max)
+            # le dernier front n'a pas de suivant : borne à un intervalle
+            # médian, sinon un front cible parasite plus tard lui serait attribué
+            suivant = np.append(r[1:], r[-1] + int(np.median(np.diff(r))))
             ok &= (d >= 0) & (d <= fen) & (c[np.minimum(j, len(c) - 1)] < suivant)
         else:
             ok &= (d >= 0) & (d <= fen)
@@ -155,6 +160,13 @@ def main():
         if rates:
             print(f"  {rates} front(s) de référence sans réaction dans {args.fenetre_ms} ms "
                   "(rebond, raté ou fin de capture)")
+        # fronts cible qui ne répondent à aucun front de référence : la sortie
+        # a bougé sans entrée (déclenchement parasite), ou avant le premier
+        # front de référence capturé
+        orphelins = len(c) - len(np.unique(c[j[ok]]))
+        if orphelins:
+            print(f"  {orphelins} front(s) {args.cible} sans front {args.ref} associé "
+                  "(sortie sans entrée, ou avant le début de la capture)")
     elif args.mode == "largeur":
         bit = indice_voie(args.voie, noms)
         m, _ = fronts(data, bit, "mont")
