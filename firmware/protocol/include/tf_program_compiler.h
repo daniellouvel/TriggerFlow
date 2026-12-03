@@ -61,7 +61,10 @@ typedef enum {
     /* 2026-11-12: a block that drives or reads a channel has no "channel"
      * param. It used to fall back to channel 0 in silence. */
     TF_COMPILE_MISSING_CHANNEL,
-    TF_COMPILE_BAD_PLUG  /* SMART_PLUG without a usable address, or action not on/off (2026-11-13) */
+    TF_COMPILE_BAD_PLUG,  /* SMART_PLUG without a usable address, or action not on/off (2026-11-13) */
+    /* 2026-12-03: START's "shoot_mode" other than "on" or "off", or a
+     * "shoot_max_min" that is not a whole number from 0 to TF_SHOOT_MAX_MIN. */
+    TF_COMPILE_BAD_SHOOT_MODE
 } tf_compile_status_t;
 
 /* Longest duration a program may ask for (DELAY, CHRONO's maximum wait, a
@@ -70,6 +73,11 @@ typedef enum {
  * while a deadline is less than ~35.8 minutes ahead -- a longer DELAY was
  * taken as already due and ended at once. */
 #define TF_MAX_WAIT_US 1800000000u
+
+/* Shooting mode (2026-12-03): longest time the Wi-Fi may stay off, in minutes
+ * (START "shoot_max_min"), and the value used when the param is absent. */
+#define TF_SHOOT_MAX_MIN 1440
+#define TF_SHOOT_DEFAULT_MIN 5
 
 typedef struct {
     tf_compile_status_t status;

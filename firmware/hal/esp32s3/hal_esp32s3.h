@@ -75,6 +75,19 @@ void hal_esp32s3_init(void);
  * from app_main(), after hal_esp32s3_init(). */
 void hal_plug_init(void);
 
+/* Shooting mode (2026-12-03): stops (off = true) or restarts the board's Wi-Fi
+ * access point. Does nothing when the Wi-Fi never started (no network stored)
+ * or is already in the asked state. Blocks for as long as esp_wifi_stop() /
+ * esp_wifi_start() take: call from a low-priority task on the communication
+ * core, never from the engine task. Smart plug requests are held while the
+ * Wi-Fi is off and retried for 30 s once it is back. */
+void hal_wifi_set_off(bool off);
+
+/* True when no smart plug request is waiting or being sent (2026-12-03). The
+ * shooting mode waits for it before switching the Wi-Fi off. */
+bool hal_plug_idle(void);
+
+
 /* Points `channel` at its physical pin (2026-11-01). Call for every
  * channel of the loaded program after each command, as main.c's
  * sync_channel_bindings_locked() does, and with name == NULL for indexes

@@ -862,6 +862,8 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
         bool loaded = dev->program_loaded;
         bool waiting = scheduler_waiting_input_count(&dev->scheduler) > 0;
         const char *fault = dev->fault;
+        bool shoot_mode = loaded && dev->graph.shoot_mode;
+        unsigned shoot_max_min = dev->graph.shoot_max_min;
         engine_give(dev);
 
         const char *state_name = "IDLE";
@@ -873,6 +875,11 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
                          state_name, loaded ? "true" : "false", waiting ? "true" : "false");
         if (fault != NULL) {
             n += snprintf(buf + n, sizeof(buf) - (size_t)n, ",\"fault\":\"%s\"", fault);
+        }
+        /* Shooting mode of the loaded program (2026-12-03): the Wi-Fi goes off
+         * while it runs, so the phone page warns before START. Absent = false. */
+        if (shoot_mode) {
+            n += snprintf(buf + n, sizeof(buf) - (size_t)n, ",\"shoot_mode\":true,\"shoot_max_min\":%u", shoot_max_min);
         }
         snprintf(buf + n, sizeof(buf) - (size_t)n, "}");
         *out_len = respond(out_json, out_cap, buf);

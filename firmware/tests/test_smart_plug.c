@@ -281,3 +281,107 @@ void test_set_wifi(TestResult *r) {
     tf_dispatch_command(&dev, BAD_MASK, strlen(BAD_MASK), resp, sizeof(resp));
     TF_CHECK(r, strstr(resp, "\"ok\":false") != NULL);
 }
+
+/*
+ * Shooting mode (2026-12-03): START's "shoot_mode":"on" is
+ * kept in Graph.shoot_mode for the board layer; absent means false; a SMART_PLUG
+ * block is accepted with it (the board holds its commands while the Wi-Fi is
+ * off), and a value other than "on"/"off" is refused.
+ */
+void test_shoot_mode(TestResult *r) {
+    printf("test_shoot_mode\n");
+    static const char *ON =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{\"shoot_mode\":\"on\"}},{\"id\":2,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}]}";
+    static const char *OFF =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{\"shoot_mode\":\"off\"}},{\"id\":2,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}]}";
+    static const char *ABSENT =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{}},{\"id\":2,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}]}";
+    static const char *BAD =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{\"shoot_mode\":true}},{\"id\":2,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}]}";
+    static const char *WITH_PLUG =
+        "{\"version\":1,\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{\"shoot_mode\":\"on\"}},"
+        "{\"id\":2,\"type\":\"SMART_PLUG\",\"params\":{\"address\":\"192.168.1.50\",\"action\":\"on\"}},"
+        "{\"id\":3,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}},"
+        "{\"from\":{\"node\":2,\"port\":\"out\"},\"to\":{\"node\":3,\"port\":\"in\"}}]}";
+    /* With the plug table too (stop states). */
+    static const char *WITH_TABLE =
+        "{\"version\":1,\"plugs\":[{\"name\":\"Lampe\",\"address\":\"192.168.1.50\",\"stop\":\"off\"}],\"nodes\":["
+        "{\"id\":1,\"type\":\"START\",\"params\":{\"shoot_mode\":\"on\"}},{\"id\":2,\"type\":\"END\",\"params\":{}}],"
+        "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}]}";
+
+    NodeIR nodes[8];
+    Graph g;
+    uint16_t start;
+    tf_compile_result_t res = tf_compile_program(ON, strlen(ON), nodes, 8, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_OK);
+    TF_CHECK(r, g.shoot_mode == true);
+    TF_CHECK(r, g.shoot_max_min == TF_SHOOT_DEFAULT_MIN);
+    res = tf_compile_program(OFF, strlen(OFF), nodes, 8, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_OK);
+    TF_CHECK(r, g.shoot_mode == false);
+    res = tf_compile_program(ABSENT, strlen(ABSENT), nodes, 8, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_OK);
+    TF_CHECK(r, g.shoot_mode == false);
+    res = tf_compile_program(BAD, strlen(BAD), nodes, 8, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_BAD_SHOOT_MODE);
+    TF_CHECK(r, res.node_index == 0);
+    res = tf_compile_program(WITH_PLUG, strlen(WITH_PLUG), nodes, 8, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_OK);
+    TF_CHECK(r, g.shoot_mode == true);
+    TF_CHECK(r, nodes[1].plug_on == true);
+    res = tf_compile_program(WITH_TABLE, strlen(WITH_TABLE), nodes, 8, &g, &start);
+    TF_CHECK(r, res.status == TF_COMPILE_OK);
+    TF_CHECK(r, g.shoot_mode == true);
+    TF_CHECK(r, g.plug_count == 1);
+
+    /* Longest Wi-Fi cut: whole minutes, 0 (no limit) to 1440. */
+    static const char *const MAX_OK[] = { "0", "30", "1440" };
+    static const uint16_t MAX_VAL[] = { 0, 30, 1440 };
+    for (int k = 0; k < 3; k++) {
+        char js[512];
+        snprintf(js, sizeof(js),
+                 "{\"version\":1,\"nodes\":[{\"id\":1,\"type\":\"START\",\"params\":{\"shoot_mode\":\"on\",\"shoot_max_min\":%s}},"
+                 "{\"id\":2,\"type\":\"END\",\"params\":{}}],"
+                 "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}]}", MAX_OK[k]);
+        res = tf_compile_program(js, strlen(js), nodes, 8, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_OK);
+        TF_CHECK(r, g.shoot_max_min == MAX_VAL[k]);
+    }
+    static const char *const MAX_BAD[] = { "-1", "1441", "2.5" };
+    for (int k = 0; k < 3; k++) {
+        char js[512];
+        snprintf(js, sizeof(js),
+                 "{\"version\":1,\"nodes\":[{\"id\":1,\"type\":\"START\",\"params\":{\"shoot_mode\":\"on\",\"shoot_max_min\":%s}},"
+                 "{\"id\":2,\"type\":\"END\",\"params\":{}}],"
+                 "\"connections\":[{\"from\":{\"node\":1,\"port\":\"out\"},\"to\":{\"node\":2,\"port\":\"in\"}}]}", MAX_BAD[k]);
+        res = tf_compile_program(js, strlen(js), nodes, 8, &g, &start);
+        TF_CHECK(r, res.status == TF_COMPILE_BAD_SHOOT_MODE);
+    }
+
+    /* GET_STATUS reports the loaded program's shooting mode, so the phone page
+     * can warn before START. */
+    static tf_device_t dev;
+    tf_device_init(&dev);
+    char cmd[1024];
+    char resp[512];
+    snprintf(cmd, sizeof(cmd), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", ON);
+    tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"ok\":true") != NULL);
+    static const char status_cmd[] = "{\"cmd\":\"GET_STATUS\"}";
+    tf_dispatch_command(&dev, status_cmd, sizeof(status_cmd) - 1, resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "\"shoot_mode\":true,\"shoot_max_min\":5") != NULL);
+    snprintf(cmd, sizeof(cmd), "{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":%s}", ABSENT);
+    tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+    tf_dispatch_command(&dev, status_cmd, sizeof(status_cmd) - 1, resp, sizeof(resp));
+    TF_CHECK(r, strstr(resp, "shoot_mode") == NULL);
+}

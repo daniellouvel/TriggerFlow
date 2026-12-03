@@ -24,6 +24,7 @@ void test_response_time_mixed_fanout(TestResult *r);
 void test_pulse_response_time_command(TestResult *r);
 void test_smart_plug(TestResult *r);
 void test_smart_plug_rejects_bad_params(TestResult *r);
+void test_shoot_mode(TestResult *r);
 void test_set_wifi(TestResult *r);
 void test_plug_config(TestResult *r);
 void test_plug_table(TestResult *r);
@@ -69,6 +70,7 @@ int main(void) {
     test_pulse_response_time_command(&r);
     test_smart_plug(&r);
     test_smart_plug_rejects_bad_params(&r);
+    test_shoot_mode(&r);
     test_set_wifi(&r);
     test_plug_config(&r);
     test_plug_table(&r);

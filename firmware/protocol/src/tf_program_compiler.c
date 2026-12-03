@@ -587,6 +587,36 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
             strcpy(node.plug_address, addr_buf);
             node.plug_on = (strcmp(act_buf, "on") == 0);
         }
+        /* Shooting mode (2026-12-03): a START param, "on" or "off", off when
+         * absent. On the START block rather than at the top of the file so the
+         * editor saves and sends it with the graph like any other param. The
+         * board switches its Wi-Fi off while such a program runs; smart plug
+         * commands are held meanwhile and sent once it is back (hal_esp32s3.c).
+         * "shoot_max_min": how long the Wi-Fi may stay off, in minutes, so the
+         * phone can stop a program that never ends (the board's buttons are
+         * inside the enclosure). 5 when absent, 0 = no limit, at most
+         * TF_SHOOT_MAX_MIN. */
+        if (strcmp(type_buf, "START") == 0) {
+            out_graph->shoot_max_min = TF_SHOOT_DEFAULT_MIN;
+        }
+        if (strcmp(type_buf, "START") == 0 && params_idx >= 0 && toks[params_idx].type == TF_JSON_OBJECT) {
+            int shoot_idx = tf_json_object_get(js, toks, params_idx, "shoot_mode");
+            if (shoot_idx >= 0) {
+                if (tf_json_streq(js, &toks[shoot_idx], "on")) {
+                    out_graph->shoot_mode = true;
+                } else if (!tf_json_streq(js, &toks[shoot_idx], "off")) {
+                    return error_result(TF_COMPILE_BAD_SHOOT_MODE, i, "START \"shoot_mode\" must be on or off");
+                }
+            }
+            int max_idx = tf_json_object_get(js, toks, params_idx, "shoot_max_min");
+            if (max_idx >= 0) {
+                double minutes = param_number(js, &toks[max_idx]);
+                if (!(minutes >= 0.0 && minutes <= TF_SHOOT_MAX_MIN) || minutes != (double)(int)minutes) {
+                    return error_result(TF_COMPILE_BAD_SHOOT_MODE, i, "START \"shoot_max_min\" must be a whole number of minutes from 0 to 1440");
+                }
+                out_graph->shoot_max_min = (uint16_t)minutes;
+            }
+        }
         if (strcmp(type_buf, "CHRONO") == 0 && !has_channel2) {
             return error_result(TF_COMPILE_MISSING_CHANNEL, i, "CHRONO needs a \"channel2\" param");
         }

@@ -1050,6 +1050,7 @@ bool hal_wifi_read(char *ssid, size_t ssid_cap, char *ip, size_t ip_cap) {
 
 #define TF_PLUG_QUEUE_LEN 8
 #define TF_PLUG_TIMEOUT_MS 2000
+#define TF_PLUG_RETRY_MS 30000
 
 typedef struct {
     char address[40];
@@ -1167,54 +1168,108 @@ size_t hal_plug_failures_take(hal_plug_failure_t *out, size_t max) {
     return n;
 }
 
+/* Wi-Fi switched off by the shooting mode (2026-12-03). Written only by
+ * hal_wifi_set_off(), from one task. */
+static volatile bool s_wifi_off;
+/* When the Wi-Fi last came back on (2026-12-03): plug requests are retried for
+ * TF_PLUG_RETRY_MS after it, while the plugs join the network again. */
+static volatile TickType_t s_wifi_back_tick;
+static volatile bool s_wifi_back_set;
+
+void hal_wifi_set_off(bool off) {
+    if (!s_wifi_started || s_wifi_off == off) return;
+    esp_err_t err = off ? esp_wifi_stop() : esp_wifi_start();
+    if (err == ESP_OK) {
+        if (!off) {
+            s_wifi_back_tick = xTaskGetTickCount();
+            s_wifi_back_set = true;
+        }
+        s_wifi_off = off;
+        ESP_LOGI(TAG, "shooting mode: Wi-Fi %s", off ? "off" : "back on");
+    } else {
+        ESP_LOGW(TAG, "shooting mode: Wi-Fi %s failed (%s)", off ? "stop" : "start", esp_err_to_name(err));
+    }
+}
+
 void hal_wifi_status(hal_wifi_status_t *out) {
-    out->active = s_wifi_started;
+    out->active = s_wifi_started && !s_wifi_off;
     out->clients = 0;
     wifi_sta_list_t list;
-    if (s_wifi_started && esp_wifi_ap_get_sta_list(&list) == ESP_OK) {
+    if (out->active && esp_wifi_ap_get_sta_list(&list) == ESP_OK) {
         out->clients = list.num;
     }
     out->plug_acks = s_plug_acks;
     out->plug_failures = s_plug_failures;
 }
 
-static void plug_send(const plug_request_t *req) {
+/* One attempt at a plug request. True when it is done with: acknowledged, or
+ * an address that can never work. A failed attempt is counted as a failure
+ * only when it is the last one (last_try); otherwise the caller retries. */
+static bool plug_send(const plug_request_t *req, bool last_try) {
     if (!plug_address_ok(req->address)) {
         ESP_LOGW(TAG, "smart plug address refused: %s", req->address);
         s_plug_failures++;
         record_plug_failure(req->address);
-        return;
+        return true;
     }
     char url[96];
     snprintf(url, sizeof(url), "http://%s/relay/0?turn=%s", req->address, req->on ? "on" : "off");
     esp_http_client_config_t cfg = { .url = url, .timeout_ms = TF_PLUG_TIMEOUT_MS };
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
-    if (client == NULL) {
-        s_plug_failures++;
-        record_plug_failure(req->address);
-        return;
+    esp_err_t err = ESP_FAIL;
+    int status = 0;
+    if (client != NULL) {
+        err = esp_http_client_perform(client);
+        status = esp_http_client_get_status_code(client);
+        esp_http_client_cleanup(client);
     }
-    esp_err_t err = esp_http_client_perform(client);
-    int status = esp_http_client_get_status_code(client);
-    esp_http_client_cleanup(client);
     if (err == ESP_OK && status == 200) {
         s_plug_acks++;
         ESP_LOGI(TAG, "smart plug %s acknowledged", req->address);
-    } else {
+        return true;
+    }
+    if (last_try) {
         s_plug_failures++;
         record_plug_failure(req->address);
         ESP_LOGW(TAG, "smart plug %s did not acknowledge (%s, HTTP %d)", req->address, esp_err_to_name(err), status);
+    } else {
+        ESP_LOGI(TAG, "smart plug %s not reachable yet, retrying", req->address);
     }
+    return false;
 }
 
+/* Shooting mode (2026-12-03). While the Wi-Fi is off (hal_wifi_set_off), the
+ * request at the head of the queue is held, not sent. Once the Wi-Fi is back,
+ * the plugs need some seconds to join the board's network again: a failed
+ * request is retried every second for TF_PLUG_RETRY_MS after the restart.
+ * Outside that window a request gets one attempt, as before. The request stays
+ * in the queue until it is done with (peek, then receive), so hal_plug_idle()
+ * also covers the one being sent. */
 static void plug_task(void *arg) {
     (void)arg;
     plug_request_t req;
     for (;;) {
-        if (xQueueReceive(s_plug_queue, &req, portMAX_DELAY) == pdTRUE) {
-            plug_send(&req);
+        if (xQueuePeek(s_plug_queue, &req, portMAX_DELAY) != pdTRUE) {
+            continue;
         }
+        for (;;) {
+            while (s_wifi_off) {
+                vTaskDelay(pdMS_TO_TICKS(50));
+            }
+            bool in_window = s_wifi_back_set &&
+                             (xTaskGetTickCount() - s_wifi_back_tick) < pdMS_TO_TICKS(TF_PLUG_RETRY_MS);
+            if (plug_send(&req, !in_window)) break;
+            /* Cut while it was being sent: keep it for when the Wi-Fi is back. */
+            if (s_wifi_off) continue;
+            if (!in_window) break;
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        }
+        xQueueReceive(s_plug_queue, &req, 0);
     }
+}
+
+bool hal_plug_idle(void) {
+    return s_plug_queue == NULL || uxQueueMessagesWaiting(s_plug_queue) == 0;
 }
 
 bool hal_plug_http(const char *address, const char *path) {

@@ -72,6 +72,13 @@ Flash et moniteur : voir les pièges ci-dessous. Ne pas flasher sans la présenc
 - **PAUSE/RESUME** : le temps restant est préservé (décalage des `wait_until_tick`). Une entrée reçue pendant la pause est perdue, pas mise en file.
 - Une nouvelle sortie sans état sûr défini ne doit pas être ajoutée.
 
+## Mode tir (2026-12-03)
+
+- Paramètre `shoot_mode` du bloc `START` (`"on"`/`"off"`), lu dans `Graph.shoot_mode` ; autre valeur refusée (`TF_COMPILE_BAD_SHOOT_MODE`). `shoot_max_min` (`Graph.shoot_max_min`, minutes entières 0 à 1440, 5 si absent, 0 = sans limite) : le Wi-Fi revient au bout de ce délai même si le programme tourne encore. Les boutons de la carte sont dans le boîtier : le téléphone est le seul moyen d'arrêter un programme sans fin sans USB. Un bouton BOOT = STOP a été écrit puis retiré le 2026-12-03 pour cette raison. `GET_STATUS` ajoute `"shoot_mode":true` quand le programme chargé le demande.
+- Tâche `tf_shoot` (`main.c`, cœur 0, priorité 2, toutes les 50 ms) : coupe le point d'accès Wi-Fi (`hal_wifi_set_off`) quand une séquence en mode tir tourne depuis 500 ms et que la file des prises est vide (`hal_plug_idle`), au plus 2,5 s de plus ; le rallume dès qu'elle est finie ou arrêtée. Le délai laisse partir la réponse au START envoyé depuis la page du téléphone, et la commande « éteindre la lumière » du début.
+- Prises en mode tir : pendant la coupure, `plug_task` garde la requête en tête de file sans l'envoyer. Au retour du Wi-Fi, une requête qui échoue est réessayée chaque seconde pendant 30 s (`TF_PLUG_RETRY_MS`), le temps que la prise rejoigne le réseau. Hors de cette fenêtre, une seule tentative, comme avant. Les états d'arrêt de la table `plugs` suivent le même chemin.
+- **Non mesuré** : l'effet du mode tir sur la latence et les retards rares. **Testé sur carte V3 (0.3.8, 3/12/2026, relevés `GET_WIFI`/`GET_STATUS` en USB)** : Wi-Fi coupé 0,8 s après le START, revenu à la fin normale et 0,2 s après un STOP ; avec `shoot_max_min` = 1, revenu à 60,2 s, programme toujours en cours, puis arrêté par STOP. Clients reconnectés 4 à 11 s après le retour. **Non testé sur carte** : l'attente et les reprises des prises (aucune prise branchée). Temps de reconnexion d'une prise non mesuré.
+
 ## Mise à jour firmware par USB (2026-11-06)
 
 - Table de partitions : `hal/esp32s3/example_app/partitions.csv` (deux slots `ota_0` / `ota_1` de 1,9 Mo). Le module est un N16R8 : `CONFIG_ESPTOOLPY_FLASHSIZE_16MB` est obligatoire, sinon IDF refuse la table (3,9 Mo, supposés 2 Mo).

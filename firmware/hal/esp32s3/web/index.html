@@ -102,6 +102,10 @@
 
   const $ = (id) => document.getElementById(id);
   let programLoaded = false;
+  /* Mode tir (2026-12-03) : le programme chargé coupe le Wi-Fi de la carte pendant
+   * qu'il tourne (GET_STATUS "shoot_mode"). Retenu pour expliquer la perte de liaison. */
+  let shootMode = false;
+  let shootMax = 0;
   let programNodes = [];
   /* index de bloc -> { input, msg } : sert à afficher le décalage actuel. */
   const rowsByNode = new Map();
@@ -131,6 +135,11 @@
       const notes = [];
       if (s.fault) notes.push(FAULT_LABELS[s.fault] || ("Faute : " + s.fault));
       if (!s.program_loaded) notes.push("Aucun programme chargé : envoyez-le depuis l'éditeur.");
+      shootMode = !!s.shoot_mode;
+      shootMax = s.shoot_max_min || 0;
+      if (shootMode) notes.push("Mode tir : le Wi-Fi de la carte se coupe une demi-seconde après le démarrage et revient à la fin du programme" +
+        (shootMax > 0 ? ", ou au plus tard après " + shootMax + " min si le programme tourne encore (vous pourrez alors l'arrêter d'ici)." : " (sans limite de durée : un programme sans fin ne pourra s'arrêter que par l'éditeur en USB ou en coupant l'alimentation).") +
+        " Cette page perdra la liaison pendant l'exécution. Les prises commandées pendant le tir le seront à la fin.");
       $("detail").textContent = notes.join(" ");
       $("detail").className = "muted " + (s.fault ? "bad" : "");
       const wasLoaded = programLoaded;
@@ -140,7 +149,9 @@
     } catch (e) {
       $("state").textContent = "Hors ligne";
       $("state").className = "state bad";
-      $("detail").textContent = "Impossible de joindre la carte. Vérifiez le Wi-Fi « TriggerFlow ».";
+      $("detail").textContent = shootMode
+        ? "Mode tir en cours : le Wi-Fi de la carte est coupé. Il reviendra à la fin du programme" + (shootMax > 0 ? ", ou au plus tard après " + shootMax + " min." : ".")
+        : "Impossible de joindre la carte. Vérifiez le Wi-Fi « TriggerFlow ».";
       $("detail").className = "muted bad";
       setButtons(null);
     }
@@ -328,7 +339,7 @@
       send("START");
       return;
     }
-    $("btn-start").textContent = "Confirmer ?";
+    $("btn-start").textContent = shootMode ? "Confirmer ? (Wi-Fi coupé)" : "Confirmer ?";
     $("btn-start").classList.add("armed");
     startArmed = setTimeout(disarmStart, 3000);
   };

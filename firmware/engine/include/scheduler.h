@@ -199,6 +199,15 @@ typedef struct {
      * the STOP command in the communication task, never by the engine. */
     TfPlug plugs[TF_MAX_PLUGS];
     uint8_t plug_count;
+    /* Shooting mode (2026-12-03, START param "shoot_mode":"on"): the program
+     * asks for the board's Wi-Fi to be switched off while it runs, back on when
+     * it ends or stops. Read by the board layer (main.c on the ESP32-S3), never
+     * by the engine. Smart plug commands issued meanwhile are held by the HAL
+     * and sent once the Wi-Fi is back. shoot_max_min: the Wi-Fi comes back
+     * after that many minutes even if the program still runs, so the phone
+     * can stop it; 0 = no limit. */
+    bool shoot_mode;
+    uint16_t shoot_max_min;
 } Graph;
 
 typedef enum { CTX_FREE, CTX_RUNNING, CTX_WAITING_TIMER, CTX_WAITING_INPUT } ctx_state_t;

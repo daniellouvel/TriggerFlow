@@ -439,6 +439,68 @@ static void status_led_task(void *arg) {
 }
 #endif
 
+/* Shooting mode (2026-12-03). Core 0, low priority, every 50 ms; nothing
+ * here is timing-critical and the engine never waits for it.
+ *
+ * A program uploaded with START "shoot_mode":"on" has the board's Wi-Fi
+ * switched off while it runs (running or paused), and back on once it ends or
+ * is stopped. The Wi-Fi goes off only after the sequence has run for
+ * SHOOT_WIFI_GRACE_MS, so the answer to a START sent from the phone page still
+ * reaches the phone, and only once the smart plug requests issued so far are
+ * sent (a light switched off at the start), waiting at most SHOOT_PLUG_WAIT_MS
+ * more. Plug requests issued while it is off are held by the HAL and sent when
+ * it is back.
+ *
+ * The board's buttons are inside the enclosure, so the phone is the only way
+ * to stop a program that never ends: the Wi-Fi comes back after
+ * Graph.shoot_max_min minutes even if the program still runs, and stays on
+ * until that sequence ends (0 = no limit). Whether the shooting mode removes
+ * the rare late reactions seen with the Wi-Fi on is not measured yet. */
+#define SHOOT_POLL_MS 50
+#define SHOOT_WIFI_GRACE_MS 500
+#define SHOOT_PLUG_WAIT_MS 2500
+static StackType_t s_shoot_stack[4096];
+static StaticTask_t s_shoot_task_struct;
+
+static void shoot_task(void *arg) {
+    (void)arg;
+    bool in_sequence = false;
+    bool wifi_cut = false;
+    bool limit_reached = false;
+    TickType_t started = 0;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(SHOOT_POLL_MS));
+
+        /* No lock: one bool or one 16-bit word each, and the graph only
+         * changes on an UPLOAD_PROGRAM, which is refused while a sequence runs. */
+        bool shoot = dev.program_loaded && dev.graph.shoot_mode && s_sequence_running;
+        if (!shoot) {
+            in_sequence = false;
+            wifi_cut = false;
+            limit_reached = false;
+        } else {
+            TickType_t now = xTaskGetTickCount();
+            if (!in_sequence) {
+                in_sequence = true;
+                started = now;
+            }
+            uint32_t elapsed_ms = (uint32_t)pdTICKS_TO_MS(now - started);
+            uint32_t max_min = dev.graph.shoot_max_min;
+            if (max_min != 0 && elapsed_ms >= max_min * 60000u) {
+                if (!limit_reached) printf("shooting mode: %u min reached, Wi-Fi back on\n", (unsigned)max_min);
+                limit_reached = true;
+                wifi_cut = false;
+            } else if (!wifi_cut && !limit_reached && elapsed_ms >= SHOOT_WIFI_GRACE_MS &&
+                       (hal_plug_idle() || elapsed_ms >= SHOOT_WIFI_GRACE_MS + SHOOT_PLUG_WAIT_MS)) {
+                /* Once off, it stays off until the sequence ends or the limit:
+                 * plug requests held meanwhile must not bring it back. */
+                wifi_cut = true;
+            }
+        }
+        hal_wifi_set_off(wifi_cut);
+    }
+}
+
 void app_main(void) {
     hal_esp32s3_init();
     hal_plug_init();
@@ -482,6 +544,8 @@ void app_main(void) {
     usb_transport_init(&dev, &hooks);
     /* Page web de pilotage sur le Wi-Fi de la carte (2026-11-13), même verrou des commandes. */
     http_server_start(&dev, &hooks);
+    xTaskCreateStaticPinnedToCore(shoot_task, "tf_shoot", sizeof(s_shoot_stack) / sizeof(StackType_t),
+                                  NULL, 2, s_shoot_stack, &s_shoot_task_struct, 0);
 
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
     /* No boot demo on the real board (2026-11-01): it would drive a real

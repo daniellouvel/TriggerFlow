@@ -6,6 +6,14 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.8 — 2026-12-03
+
+### Ajouté
+- Mode tir : paramètre `shoot_mode` du bloc `START` (`"on"`/`"off"`, absent = `"off"`). La carte coupe son Wi-Fi 500 ms après le début de la séquence, une fois les commandes de prise déjà données envoyées (2,5 s d'attente au plus), et le rallume dès qu'elle est finie ou arrêtée. Une valeur autre que `"on"`/`"off"` est refusée (`TF_COMPILE_BAD_SHOOT_MODE`).
+- Prises connectées en mode tir : les commandes données pendant la coupure sont gardées et envoyées au retour du Wi-Fi, avec des reprises chaque seconde pendant 30 s le temps que la prise se reconnecte. Même chose pour les états d'arrêt de la table des prises. `GET_STATUS` signale `"shoot_mode":true` et la page web prévient avant le démarrage.
+- Durée maximale de la coupure : paramètre `shoot_max_min` du bloc `START`, en minutes entières de 0 à 1440, 5 si absent, 0 = sans limite. Passé ce délai, le Wi-Fi revient même si le programme tourne encore, pour que le téléphone puisse l'arrêter : les boutons de la carte sont dans le boîtier. `GET_STATUS` renvoie aussi `"shoot_max_min"`.
+- Vérifié sur la carte V3 le 3/12/2026 : coupure 0,8 s après le START, retour à la fin, 0,2 s après un STOP, et à 60,2 s avec une durée maximale de 1 min. **Non testé sur carte** : les prises en mode tir. Effet sur la latence **non mesuré**.
+
 ## 0.3.7 — 2026-12-03
 
 ### Amélioré
