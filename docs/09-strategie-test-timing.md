@@ -48,6 +48,7 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 | DELAY (GPTimer, ESP32-S3, vraie cible) | Carte V3, firmware 0.3.6, Wi-Fi actif ; écart au délai programmé, latence sans DÉLAI retranchée | Analyseur logique 12 MHz | 1000 (100 µs) | +3,91 µs (médiane, 100 µs) | +7,91 µs (médiane, 50 ms) | — | 0,18 à 0,34 µs | **Mesuré 2026-12-02, voir §9.4.1** — Wi-Fi off non mesuré |
 | PULSE FLASH 100 µs (RMT) | Carte V3, firmware 0.3.6, Flash 1 en sortie d'optocoupleur | Analyseur logique 12 MHz | 1884 | 102,17 µs | 102,33 µs | 102,28 µs | 0,04 µs | **Mesuré 2026-12-02, voir §9.4.1** |
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout) | Carte V3, firmware 0.3.6, `INPUT` (Entrée 1) → `FLASH_TRIGGER` (Flash 1) | Analyseur logique 12 MHz | 1884 | 48,50 µs | 62,83 µs | 49,20 µs | 0,73 µs | **Mesuré 2026-12-02, voir §9.4.1** |
+| WAIT PHOTOGATE → FLASH (latence bout-en-bout), pire cas | Carte V3, firmware 0.3.7 (240 MHz), 3 clients Wi-Fi, page web rechargée | Analyseur logique 4 MHz | 9000 | 20,50 µs | 58,75 µs | 21,25 µs (médiane) | 0,90 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Vanne 1, entrée → ouverture puis durée d'impulsion | Carte V3, firmware 0.3.6, vraie électrovanne 12 V 2,5 W | Analyseur logique 4 MHz | 150 (5 ms) | 31,75 µs | 51,25 µs | 33,34 µs | 3,26 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Deux vannes parallèles (déphasage 20 ms vs 35 ms) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | GPIO standard vs GPIO dédié (latence front→réaction) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
@@ -136,13 +137,35 @@ Ces firmwares n'ont été ni commités ni livrés. Les chiffres montrent seuleme
 
 \* Le maximum de 28,67 µs correspond au premier tir de la capture.
 
+La deuxième ligne a ensuite été livrée dans le firmware 0.3.7 (voir ci-dessous).
+
+**Firmware 0.3.7 (processeur à 240 MHz, impulsion RMT préparée à l'avance), 3 décembre 2026**
+
+Même montage et même programme que pour la 0.3.6, analyseur à 4 MHz.
+
+| Mesure | N | Min | p50 | p99 | p99,9 | Max | Écart-type |
+|---|---|---|---|---|---|---|---|
+| Latence Entrée 1 → Flash 1, 2 clients Wi-Fi, page non rechargée | 1000 | 20,75 µs | 21,25 µs | — | — | 22,42 µs | 0,29 µs |
+| Pire cas : latence Entrée 1 → Flash 1, 3 clients Wi-Fi, page web rechargée depuis un téléphone | 9000 | 20,50 µs | 21,25 µs | 23,00 µs | 30,00 µs | 58,75 µs | 0,90 µs |
+
+- **Pire cas** : 9 trains de 1000 impulsions à 100 Hz, une capture par train. Aucune impulsion d'entrée sans réaction. Un dixième train était prévu : sa capture est perdue (l'analyseur s'était arrêté de lui-même).
+- **Retards rares** : 40 tirs au-dessus de 25 µs, 9 au-dessus de 30 µs, 5 au-dessus de 40 µs, aucun au-dessus de 60 µs. Les 10 plus lents : 30 ; 31,25 ; 37 ; 37,5 ; 37,5 ; 41 ; 44,5 ; 46,5 ; 52,5 ; 58,75 µs. Ils sont répartis sur 5 trains sur 9.
+- **Les instants des rechargements de page n'ont pas été notés.** On ne peut donc pas dire si les retards rares coïncident avec eux. Leur cause n'a pas été cherchée.
+- **Comparaison avec la 0.3.6** : la médiane passe de 49,17 à 21,25 µs. Le maximum passe de 62,83 µs (N = 1884) à 58,75 µs (N = 9000) : les retards rares demeurent, avec la même ampleur, au-dessus d'une base plus basse.
+- **Autres vérifications sur la 0.3.7**, sur Flash 1 et la vanne 1 :
+  - largeur de l'impulsion de flash de 100 µs : 102,30 µs ;
+  - vanne 1 : ouverture 21,75 µs après l'entrée, impulsion de 5 ms mesurée à 5 006,75 µs ;
+  - un `STOP` envoyé pendant une impulsion préparée de 2 s la coupe à 501,36 ms ;
+  - une impulsion de 4 s (trop longue pour être préparée, envoyée par le pilote RMT) mesure 4 000 295 µs, et les impulsions de 100 µs qui l'encadrent mesurent 102,25 à 102,50 µs ;
+  - quatre flashs commandés en même temps, trois fois : les quatre sont journalisés et Flash 1 mesure 102,25 µs. Les flashs 2 à 4 n'étaient pas reliés à l'analyseur.
+
 **Limites de ces mesures**
 
 - **N ≥ 1000 n'est pas atteint partout.** L'analyseur s'arrête souvent de lui-même avant la fin de la capture, pour une raison inconnue. Les captures sont donc souvent plus courtes que prévu, et les trains de vanne ont été raccourcis pour tenir dedans.
 - **Wi-Fi coupé : pas mesuré.** BLE : pas mesuré.
 - **La précision de l'horloge de l'analyseur n'est pas connue.** Les parts proportionnelles (environ 70 à 80 millionièmes) ne peuvent donc être attribuées ni à la carte ni à l'instrument.
 - **Temps mécanique d'ouverture et de fermeture d'une vraie vanne : pas mesuré.** Il demanderait un capteur sur l'eau, par exemple une barrière optique.
-- **Pas encore mesurés :** les autres sorties (flashs 2 à 4, vannes 2 à 6), deux vannes en parallèle, l'impulsion longue de 1 s, et le niveau de la sortie après un `STOP` pendant une impulsion.
+- **Pas encore mesurés :** les autres sorties (flashs 2 à 4, vannes 2 à 6) et deux vannes en parallèle. L'impulsion longue et le `STOP` pendant une impulsion n'ont été mesurés que sur Flash 1 avec la 0.3.7, une capture chacun.
 - Les captures brutes (`.bin`, PulseView) et les scripts d'analyse sont restés sur la machine de mesure. Ils ne sont pas versionnés.
 
 ## 9.5 Critère de sortie de Phase 7
