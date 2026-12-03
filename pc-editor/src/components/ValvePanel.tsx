@@ -22,6 +22,11 @@ interface Props {
  * le choix fait sur le bloc n'entre dans la table du programme qu'au bouton
  * « Enregistrer dans la configuration ». Sans choix enregistré, le bloc propose le
  * modèle dont cette sortie est la sortie par défaut. */
+/** Millisecondes avec au plus 3 décimales, virgule française. */
+function fmtMs(ms: number): string {
+  return String(Math.round(ms * 1000) / 1000).replace(".", ",");
+}
+
 export function ValvePanel({ node, library, table, draft, onDraftChange, onAssign, onSetModelOpenMs }: Props) {
   const output = String(node.data.params.channel ?? "");
   const entry = table[output];
@@ -48,6 +53,14 @@ export function ValvePanel({ node, library, table, draft, onDraftChange, onAssig
   const timeChanged = !!draftModel && draftMs !== currentMs;
   const modelChanged = draftId !== savedId;
   const canSave = (modelChanged || timeChanged) && (!draftModel || msValid);
+
+  /* Durée d'impulsion saisie sur le bloc, en ms (null hors mode impulsion). */
+  const params = node.data.params;
+  const unitFactor: Record<string, number> = { us: 0.001, ms: 1, s: 1000 };
+  const pulseMs =
+    params.state === "pulse" && typeof params.duration === "number"
+      ? params.duration * (unitFactor[String(params.unit ?? "ms")] ?? 1)
+      : null;
 
   /* Le modèle affiché entre dans le programme dès qu'il est choisi (2026-11-12) :
    * sans cela, le temps de réponse n'était pas envoyé à la carte tant qu'on
@@ -104,6 +117,13 @@ export function ValvePanel({ node, library, table, draft, onDraftChange, onAssig
       >
         {t("valve.save_model")}
       </button>
+      {/* Impulsion (2026-12-03) : la carte avance la commande du temps de réponse ET l'allonge
+       * d'autant (block_registry.c, exec_digital_output). La vanne reste ouverte la durée saisie. */}
+      {pulseMs !== null && draftModel && msValid && draftMs > 0 && (
+        <p className="empty-hint">
+          {t("valve.pulse_command", { total: fmtMs(pulseMs + draftMs), d: fmtMs(pulseMs), o: fmtMs(draftMs), open: fmtMs(pulseMs) })}
+        </p>
+      )}
       {!draftModel && <p className="empty-hint">{t("valve.unknown")}</p>}
       {draftModel && draftMs > 5000 && <p className="empty-hint">⚠ {t("valve.slow_warning", { s: (draftMs / 1000).toFixed(1) })}</p>}
       {!entry && defaultId !== NO_VALVE && <p className="empty-hint">{t("valve.default_hint")}</p>}

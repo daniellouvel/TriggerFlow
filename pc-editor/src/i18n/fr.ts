@@ -484,6 +484,7 @@ export const fr: Record<string, string> = {
   "valve.model": "Modèle",
   "valve.none": "Sans configuration",
   "valve.open_ms": "Temps de réponse à l'ouverture : {ms} ms",
+  "valve.pulse_command": "Impulsion : la carte commande la vanne pendant {total} ms ({d} ms + {o} ms de temps de réponse). La vanne s'ouvre à l'heure prévue et reste ouverte {open} ms.",
   "valve.unknown": "Aucun temps de réponse connu pour cette vanne.",
   "valve.new_title": "Nouveau modèle",
   "valve.new_name": "Nom",
