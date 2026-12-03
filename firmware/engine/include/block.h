@@ -162,6 +162,11 @@ const BlockDescriptor *block_registry_find(const char *type_name);
 struct hal_shot_s;
 bool block_prepare_shot(const NodeIR *node, struct hal_shot_s *shot, bool *ends_chain);
 
+/* A DELAY whose wait can be handed to a peripheral (2026-12-03): true with
+ * its effective duration (duration + live trim, the same value exec_delay()
+ * waits), false for any other block or a zero duration. */
+bool block_delay_lead(const NodeIR *node, uint32_t *lead_ticks);
+
 /* DELAY_CALC (2026-11-02): time for an object to cover `target_mm` past
  * the arrival sensor of a CHRONO, given the `measured_us` it took between
  * that CHRONO's two sensors `gate_mm` apart. At constant speed, or

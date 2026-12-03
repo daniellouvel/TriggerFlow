@@ -262,6 +262,10 @@ typedef struct ExecContext {
      * wait, 0 = none. Copied to the branches spawned from that wait, so each
      * output finds its own shot with hal_output_claim(shot_seq, node). */
     uint16_t shot_seq;
+    /* Arming number of the input wait whose outputs the input interrupt
+     * started with a lead (Entrée -> DELAY -> pulse, 2026-12-03), still to be
+     * claimed once the DELAY ends. 0 = none. Copied like shot_seq. */
+    uint16_t carry_seq;
 } ExecContext;
 
 /* Tick comparison that survives the 32-bit microsecond counter wrapping

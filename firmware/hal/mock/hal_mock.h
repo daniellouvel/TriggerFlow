@@ -89,6 +89,10 @@ uint32_t mock_hal_pwm_freq(uint16_t channel);
  * waiting on `channel` (the GPIO edge). A fired pulse is recorded like a
  * hal_pulse_output() call, a fired level like a hal_digital_write(). */
 void mock_hal_set_shots_enabled(bool enabled);
+/* Channels whose shots may carry a lead (Entrée -> DELAY -> pulse timed by
+ * the peripheral, 2026-12-03): the real HAL only accepts it on an RMT
+ * channel. None by default. */
+void mock_hal_set_lead_capable(uint16_t channel, bool capable);
 int mock_hal_fire_timer_shots(void);
 int mock_hal_fire_input_shots(uint16_t channel);
 int mock_hal_armed_shot_count(void);   /* shots armed, fired or not, not yet claimed */

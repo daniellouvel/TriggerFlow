@@ -31,15 +31,18 @@ typedef struct {
     bool used;
     bool fired;
     uint32_t fired_tick;
+    int pulse_index; /* recorded pulse of a fired pulse shot, -1 = none */
     hal_shot_t shot;
 } MockShot;
 static MockShot g_shots[TF_MOCK_MAX_SHOTS];
 static bool g_shots_enabled;
+static bool g_lead_capable[TF_MOCK_MAX_CHANNELS];
 static int g_claimed_fired;
 
 void mock_hal_reset(void) {
     memset(g_shots, 0, sizeof(g_shots));
     g_shots_enabled = false;
+    memset(g_lead_capable, 0, sizeof(g_lead_capable));
     g_claimed_fired = 0;
     g_now_ticks = 0;
     memset(g_outputs, 0, sizeof(g_outputs));
@@ -266,9 +269,17 @@ static void record_pulse(uint16_t channel, uint32_t width_ticks) {
 
 static void fire(MockShot *e) {
     e->fired = true;
-    e->fired_tick = g_now_ticks;
+    /* A lead: the peripheral holds the output at rest, then pulses. */
+    e->fired_tick = g_now_ticks + e->shot.lead_ticks;
+    e->pulse_index = -1;
     if (e->shot.pulse) {
+        e->pulse_index = g_pulse_count;
         record_pulse(e->shot.channel, e->shot.width_ticks);
+        if (e->pulse_index < g_pulse_count) {
+            g_pulses[e->pulse_index].issued_at_tick = e->fired_tick;
+        } else {
+            e->pulse_index = -1;
+        }
     } else {
         g_outputs[e->shot.channel] = e->shot.level;
     }
@@ -276,6 +287,20 @@ static void fire(MockShot *e) {
 
 void mock_hal_set_shots_enabled(bool enabled) {
     g_shots_enabled = enabled;
+}
+
+void mock_hal_set_lead_capable(uint16_t channel, bool capable) {
+    if (channel < TF_MOCK_MAX_CHANNELS) g_lead_capable[channel] = capable;
+}
+
+/* Withdrawing a shot fired with a lead whose pulse has not begun stops the
+ * peripheral: the recorded pulse never happened (moved to no channel). */
+static void drop_shot(MockShot *e) {
+    if (e->fired && e->shot.lead_ticks > 0 && e->pulse_index >= 0 &&
+        (int32_t)(g_now_ticks - e->fired_tick) < 0) {
+        g_pulses[e->pulse_index].channel = 0xFFFF;
+    }
+    e->used = false;
 }
 
 int mock_hal_fire_timer_shots(void) {
@@ -318,6 +343,10 @@ bool hal_output_schedule(const hal_shot_t *shot) {
     if (!g_shots_enabled) {
         return false;
     }
+    if (shot->lead_ticks > 0 &&
+        (!shot->pulse || shot->channel >= TF_MOCK_MAX_CHANNELS || !g_lead_capable[shot->channel])) {
+        return false; /* like the real HAL: a lead needs a peripheral to time it */
+    }
     for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
         if (!g_shots[i].used) {
             memset(&g_shots[i], 0, sizeof(g_shots[i]));
@@ -343,12 +372,21 @@ bool hal_output_claim(uint16_t seq, uint16_t node, uint32_t *fired_tick) {
     return false;
 }
 
+bool hal_output_fired(uint16_t seq, uint16_t node) {
+    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
+        if (g_shots[i].used && g_shots[i].fired && g_shots[i].shot.seq == seq && g_shots[i].shot.node == node) return true;
+    }
+    return false;
+}
+
 void hal_output_unschedule(uint16_t seq) {
     for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
-        if (g_shots[i].used && g_shots[i].shot.seq == seq) g_shots[i].used = false;
+        if (g_shots[i].used && g_shots[i].shot.seq == seq) drop_shot(&g_shots[i]);
     }
 }
 
 void hal_output_unschedule_all(void) {
-    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) g_shots[i].used = false;
+    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
+        if (g_shots[i].used) drop_shot(&g_shots[i]);
+    }
 }

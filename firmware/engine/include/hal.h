@@ -95,6 +95,12 @@ typedef struct hal_shot_s {
     bool     on_input;       /* true: on the next edge of input_channel; false: at `tick` */
     uint16_t input_channel;
     uint32_t tick;
+    /* Wait between the trigger and the start of the pulse (2026-12-03), 0 =
+     * none. Lets the input interrupt start Entrée -> DELAY -> pulse at once:
+     * the peripheral holds the output at rest for lead_ticks, then pulses.
+     * Only for a pulse on a peripheral that can time it (RMT); refused
+     * otherwise, and the engine arms the output on the DELAY's alarm. */
+    uint32_t lead_ticks;
 } hal_shot_t;
 
 /* Arms a shot. false: this output cannot be fired from an interrupt (not a
@@ -102,10 +108,16 @@ typedef struct hal_shot_s {
 bool hal_output_schedule(const hal_shot_t *shot);
 
 /* See above. *fired_tick receives the tick the interrupt fired at (only
- * when it returns true). For a pulse not done by a peripheral (a valve on
+ * when it returns true), plus lead_ticks: when the pulse began. For a
+ * pulse not done by a peripheral (a valve on
  * a plain pin), the interrupt only raised the output: claim schedules its
  * end, counted from *fired_tick, so the pulse keeps its width. */
 bool hal_output_claim(uint16_t seq, uint16_t node, uint32_t *fired_tick);
+
+/* true when the interrupt has fired the shot (seq, node) and the engine has
+ * not claimed it yet. Lets the engine skip an output already started with a
+ * lead_ticks wait when the DELAY in front of it begins. */
+bool hal_output_fired(uint16_t seq, uint16_t node);
 
 /* Withdraws every shot of one arming (a cancelled context), or all of them
  * (STOP, PAUSE, new program). A shot already fired is not undone: STOP's

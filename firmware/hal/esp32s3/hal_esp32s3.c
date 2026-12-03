@@ -104,6 +104,7 @@ static rmt_symbol_word_t s_rmt_symbols[TF_ESP32S3_RMT_SLOTS][TF_ESP32S3_PULSE_MA
 extern uint32_t RMTMEM; /* RMT memory base, esp32s3.peripherals.ld; TX channel n owns block n */
 static int s_rmt_hw_channel[TF_ESP32S3_RMT_SLOTS];        /* -1 = not known yet */
 static uint32_t s_rmt_loaded_width[TF_ESP32S3_RMT_SLOTS]; /* width in the block, 0 = none */
+static uint32_t s_rmt_loaded_lead[TF_ESP32S3_RMT_SLOTS];  /* rest before that pulse (2026-12-03), 0 = none */
 
 /* Fallback pulse: GPIO high now, a one-shot esp_timer drives it low.
  * Dispatched from the timer interrupt when the build allows it
@@ -115,8 +116,8 @@ static esp_timer_handle_t s_soft_pulse_timer[TF_GPIO_COUNT];
 /* Outputs fired from the interrupt (2026-12-03), see hal_output_schedule()
  * further down. Declared here for the two ISRs and the RMT helpers. */
 static void shots_fire_timer(void);
-static void shots_fire_input(uint16_t channel);
-static void shots_drop_rmt(int hw_channel, uint32_t keep_width);
+static void shots_fire_input(uint16_t channel, uint32_t now);
+static void shots_drop_rmt(int hw_channel, uint32_t keep_lead, uint32_t keep_width);
 
 /* 2 MCPWM groups x 3 operators/timers each (docs/07-timing-esp32s3.md
  * §7.4) -- a real hardware ceiling on concurrent PWM channels, not a
@@ -278,6 +279,7 @@ void hal_esp32s3_init(void) {
         s_rmt_slot_gpio[slot] = GPIO_NUM_NC;
         s_rmt_hw_channel[slot] = -1;
         s_rmt_loaded_width[slot] = 0;
+        s_rmt_loaded_lead[slot] = 0;
     }
     memset(s_digital_configured, 0, sizeof(s_digital_configured));
     memset(s_adc_configured, 0, sizeof(s_adc_configured));
@@ -582,25 +584,62 @@ static size_t rmt_build_pulse(rmt_symbol_word_t *symbols, size_t max, uint32_t w
     return count;
 }
 
+/* Fills `symbols` with `lead_ticks` at rest (LOW), at most `max` words
+ * (2026-12-03): the wait of Entrée -> DELAY -> pulse, timed by the RMT so the
+ * input interrupt can start both. Both halves of every word are used, so
+ * the lead is split into an even number of halves of at most
+ * TF_ESP32S3_RMT_MAX_TICKS (a half can't be 0). Returns the word count, 0
+ * if it does not fit or lead_ticks is too short to split (1 tick). */
+static size_t rmt_build_lead(rmt_symbol_word_t *symbols, size_t max, uint32_t lead_ticks) {
+    uint32_t halves = (lead_ticks + TF_ESP32S3_RMT_MAX_TICKS - 1u) / TF_ESP32S3_RMT_MAX_TICKS;
+    if (halves & 1u) {
+        halves++;
+    }
+    if (lead_ticks < halves || halves / 2u > max) {
+        return 0;
+    }
+    uint32_t base = lead_ticks / halves;
+    uint32_t extra = lead_ticks % halves;
+    for (uint32_t h = 0; h < halves; h++) {
+        uint16_t d = (uint16_t)(base + (h < extra ? 1u : 0u));
+        if ((h & 1u) == 0) {
+            symbols[h / 2u].duration0 = d;
+            symbols[h / 2u].level0 = 0;
+        } else {
+            symbols[h / 2u].duration1 = d;
+            symbols[h / 2u].level1 = 0;
+        }
+    }
+    return halves / 2u;
+}
+
 /* Writes the pulse into the channel's memory block, followed by the
- * all-zero end marker. false if it does not fit (or the slot has no known
+ * all-zero end marker. `lead_ticks` of rest come first (0 = none). false if it does not fit (or the slot has no known
  * hardware channel): the caller then uses rmt_transmit(). Runs only when
  * the width changes, so the build on the stack is not on the usual path. */
-static bool rmt_preload(int slot, uint32_t width_ticks) {
+static bool rmt_preload(int slot, uint32_t lead_ticks, uint32_t width_ticks) {
     int ch = s_rmt_hw_channel[slot];
     if (ch < 0) {
         return false;
     }
     rmt_symbol_word_t words[TF_ESP32S3_RMT_BLOCK_WORDS];
-    size_t count = rmt_build_pulse(words, TF_ESP32S3_RMT_BLOCK_WORDS - 1, width_ticks);
-    if (count == 0) {
+    size_t count = 0;
+    if (lead_ticks > 0) {
+        count = rmt_build_lead(words, TF_ESP32S3_RMT_BLOCK_WORDS - 1, lead_ticks);
+        if (count == 0) {
+            return false;
+        }
+    }
+    size_t pulse = rmt_build_pulse(words + count, TF_ESP32S3_RMT_BLOCK_WORDS - 1 - count, width_ticks);
+    if (pulse == 0) {
         return false;
     }
+    count += pulse;
     words[count].val = 0; /* end marker */
     count++;
     /* An output armed for the interrupt with another width must not start
      * this one: withdrawn, the engine fires it itself. */
-    shots_drop_rmt(ch, width_ticks);
+    shots_drop_rmt(ch, lead_ticks, width_ticks);
     rmt_ll_tx_stop(&RMT, ch);
     volatile uint32_t *mem = &RMTMEM + (size_t)ch * TF_ESP32S3_RMT_BLOCK_WORDS;
     for (size_t i = 0; i < count; i++) {
@@ -614,12 +653,14 @@ static bool rmt_preload(int slot, uint32_t width_ticks) {
     rmt_ll_tx_enable_loop(&RMT, ch, false);
     rmt_ll_tx_fix_idle_level(&RMT, ch, 0, true);
     s_rmt_loaded_width[slot] = width_ticks;
+    s_rmt_loaded_lead[slot] = lead_ticks;
     return true;
 }
 
 /* One shot of the preloaded pulse. false = not possible, use rmt_pulse(). */
 static bool rmt_preloaded_pulse(int slot, uint32_t width_ticks) {
-    if (s_rmt_loaded_width[slot] != width_ticks && !rmt_preload(slot, width_ticks)) {
+    if ((s_rmt_loaded_width[slot] != width_ticks || s_rmt_loaded_lead[slot] != 0) &&
+        !rmt_preload(slot, 0, width_ticks)) {
         return false;
     }
     int ch = s_rmt_hw_channel[slot];
@@ -631,7 +672,7 @@ static bool rmt_preloaded_pulse(int slot, uint32_t width_ticks) {
 static void rmt_pulse(int slot, uint32_t width_ticks) {
     int ch = s_rmt_hw_channel[slot];
     if (ch >= 0) {
-        shots_drop_rmt(ch, 0); /* the driver rewrites the block an armed shot would start */
+        shots_drop_rmt(ch, 0, 0); /* the driver rewrites the block an armed shot would start */
     }
     if (s_rmt_loaded_width[slot] != 0 && ch >= 0) {
         /* Hand the channel back to the driver: stop a preloaded shot that
@@ -845,7 +886,7 @@ void hal_pulse_abort(uint16_t channel) {
             /* A preloaded shot is invisible to the driver: stop it here.
              * Reload at the next shot, whatever disable/enable does to
              * the block. */
-            shots_drop_rmt(s_rmt_hw_channel[slot], 0);
+            shots_drop_rmt(s_rmt_hw_channel[slot], 0, 0);
             rmt_ll_tx_stop(&RMT, s_rmt_hw_channel[slot]);
         }
         s_rmt_loaded_width[slot] = 0;
@@ -896,7 +937,8 @@ typedef struct {
     uint16_t input_channel;
     uint32_t tick;
     uint32_t width;
-    uint32_t fired_tick;
+    uint32_t lead;       /* rest the RMT holds before the pulse (2026-12-03), 0 = none */
+    uint32_t fired_tick; /* start of the pulse: the firing tick + lead */
 } tf_shot_t;
 static DRAM_ATTR tf_shot_t s_shots[TF_SHOT_MAX];
 static DRAM_ATTR volatile int s_shots_armed; /* ARMED entries: lets the ISRs skip the scan */
@@ -916,7 +958,7 @@ static void IRAM_ATTR shot_fire(tf_shot_t *e, uint32_t now) {
         break;
     }
     e->state = SHOT_FIRED;
-    e->fired_tick = now;
+    e->fired_tick = now + e->lead;
     s_shots_armed--;
 }
 
@@ -935,11 +977,10 @@ static void IRAM_ATTR shots_fire_timer(void) {
     portEXIT_CRITICAL_ISR(&s_shot_lock);
 }
 
-static void IRAM_ATTR shots_fire_input(uint16_t channel) {
+static void IRAM_ATTR shots_fire_input(uint16_t channel, uint32_t now) {
     if (s_shots_armed == 0) {
         return;
     }
-    uint32_t now = hal_now_ticks();
     portENTER_CRITICAL_ISR(&s_shot_lock);
     for (int i = 0; i < TF_SHOT_MAX; i++) {
         tf_shot_t *e = &s_shots[i];
@@ -950,16 +991,24 @@ static void IRAM_ATTR shots_fire_input(uint16_t channel) {
     portEXIT_CRITICAL_ISR(&s_shot_lock);
 }
 
-/* Withdraws the armed RMT shots on hw_channel whose width is not
- * keep_width (0 = all): something is about to rewrite that memory block. */
-static void shots_drop_rmt(int hw_channel, uint32_t keep_width) {
+/* Withdraws the armed RMT shots on hw_channel whose (lead, width) is not
+ * (keep_lead, keep_width) (keep_width 0 = all): something is about to
+ * rewrite that memory block, or stop the channel. A shot already started
+ * with a lead goes too, whatever its shape: the caller stops the channel, so
+ * its pulse may never come -- unclaimed, the engine does the pulse itself. */
+static void shots_drop_rmt(int hw_channel, uint32_t keep_lead, uint32_t keep_width) {
     portENTER_CRITICAL(&s_shot_lock);
     for (int i = 0; i < TF_SHOT_MAX; i++) {
         tf_shot_t *e = &s_shots[i];
-        if (e->state == SHOT_ARMED && e->kind == SHOT_RMT && e->rmt_hw == hw_channel &&
-            (keep_width == 0 || e->width != keep_width)) {
+        if (e->kind != SHOT_RMT || e->rmt_hw != hw_channel) {
+            continue;
+        }
+        if (e->state == SHOT_ARMED &&
+            (keep_width == 0 || e->width != keep_width || e->lead != keep_lead)) {
             e->state = SHOT_FREE;
             s_shots_armed--;
+        } else if (e->state == SHOT_FIRED && e->lead > 0) {
+            e->state = SHOT_FREE;
         }
     }
     portEXIT_CRITICAL(&s_shot_lock);
@@ -998,7 +1047,11 @@ bool hal_output_schedule(const hal_shot_t *shot) {
     e.input_channel = shot->input_channel;
     e.tick = shot->tick;
     e.width = shot->width_ticks;
+    e.lead = shot->lead_ticks;
     e.rmt_hw = -1;
+    if (shot->lead_ticks > 0 && (!shot->pulse || rmt_slot_of(gpio) < 0)) {
+        return false; /* only the RMT can time the rest before the pulse */
+    }
     if (shot->pulse) {
         if (shot->width_ticks == 0 || shot->width_ticks > TF_ESP32S3_PULSE_MAX_TICKS) {
             return false; /* hal_pulse_output() clamps and logs these */
@@ -1010,12 +1063,17 @@ bool hal_output_schedule(const hal_shot_t *shot) {
                 return false;
             }
             /* One memory block per channel: two armed shots of different
-             * widths on it can't both be right. The second is refused. */
+             * shapes on it can't both be right. The second is refused. A shot
+             * started with a lead and still running owns the block too. */
             bool clash = false;
             portENTER_CRITICAL(&s_shot_lock);
             for (int i = 0; i < TF_SHOT_MAX; i++) {
-                if (s_shots[i].state == SHOT_ARMED && s_shots[i].kind == SHOT_RMT &&
-                    s_shots[i].rmt_hw == hw && s_shots[i].width != shot->width_ticks) {
+                const tf_shot_t *o = &s_shots[i];
+                if (o->kind != SHOT_RMT || o->rmt_hw != hw) {
+                    continue;
+                }
+                if ((o->state == SHOT_ARMED && (o->width != shot->width_ticks || o->lead != shot->lead_ticks)) ||
+                    (o->state == SHOT_FIRED && o->lead > 0)) {
                     clash = true;
                 }
             }
@@ -1023,7 +1081,8 @@ bool hal_output_schedule(const hal_shot_t *shot) {
             if (clash) {
                 return false;
             }
-            if (s_rmt_loaded_width[slot] != shot->width_ticks && !rmt_preload(slot, shot->width_ticks)) {
+            if ((s_rmt_loaded_width[slot] != shot->width_ticks || s_rmt_loaded_lead[slot] != shot->lead_ticks) &&
+                !rmt_preload(slot, shot->lead_ticks, shot->width_ticks)) {
                 return false; /* longer than the block holds: rmt_transmit() by the engine */
             }
             e.kind = SHOT_RMT;
@@ -1080,8 +1139,24 @@ bool hal_output_claim(uint16_t seq, uint16_t node, uint32_t *fired_tick) {
     return true;
 }
 
+bool hal_output_fired(uint16_t seq, uint16_t node) {
+    bool fired = false;
+    portENTER_CRITICAL(&s_shot_lock);
+    for (int i = 0; i < TF_SHOT_MAX; i++) {
+        const tf_shot_t *c = &s_shots[i];
+        if (c->state == SHOT_FIRED && c->seq == seq && c->node == node) {
+            fired = true;
+            break;
+        }
+    }
+    portEXIT_CRITICAL(&s_shot_lock);
+    return fired;
+}
+
 /* Withdraws matching entries. A valve pulse the ISR already raised gets its
- * end anyway: dropping it would leave the valve open. */
+ * end anyway: dropping it would leave the valve open. A pulse the RMT is
+ * still holding back (lead) or still sending is stopped: after STOP, PAUSE
+ * or a cancelled branch it must not come. */
 static void shots_drop(bool all, uint16_t seq) {
     tf_shot_t ended[TF_SHOT_MAX];
     int n = 0;
@@ -1095,6 +1170,8 @@ static void shots_drop(bool all, uint16_t seq) {
             s_shots_armed--;
         } else if (c->kind == SHOT_SOFT_PULSE) {
             ended[n++] = *c;
+        } else if (c->kind == SHOT_RMT && c->lead > 0 && c->rmt_hw >= 0) {
+            rmt_ll_tx_stop(&RMT, c->rmt_hw);
         }
         c->state = SHOT_FREE;
     }
@@ -1207,9 +1284,15 @@ void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_h
  * handlers only get one opaque argument. */
 static void IRAM_ATTR on_gpio_input_isr(void *arg) {
     uint16_t channel = (uint16_t)(uintptr_t)arg;
-    shots_fire_input(channel); /* before handing the edge to the engine */
+    /* The edge's time, read before anything else (2026-12-03): firing the
+     * armed outputs first and reading the time after made the engine count a
+     * DELAY from ~6 us after the edge (a valve after Entrée -> Délai opened
+     * +14 us late instead of +8, measured at 0.3.11 with a lead flash armed
+     * on the same input). One tick for the shots and the engine. */
+    uint32_t now = hal_now_ticks();
+    shots_fire_input(channel, now); /* before handing the edge to the engine */
     if (s_input_cb != NULL) {
-        s_input_cb(channel, s_input_cb_ctx);
+        s_input_cb(channel, now, s_input_cb_ctx);
     }
 }
 

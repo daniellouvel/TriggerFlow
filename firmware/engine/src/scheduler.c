@@ -37,6 +37,11 @@ static void free_context(ExecContext *ctx) {
  * HAL cannot fire (the engine must keep the order of the chain), and after
  * an output that waits itself (response time, pulseWait). */
 static void arm_shots(Scheduler *s, ExecContext *ctx, uint16_t wait_node, bool on_input) {
+    /* A DELAY's wait: the outputs the input interrupt already started with a
+     * lead belong to the arming that led here; keep their number so the
+     * outputs find them, and do not arm them a second time. */
+    uint16_t inherited = on_input ? 0 : ctx->shot_seq;
+    bool carried = false;
     ctx->shot_seq = 0;
     uint16_t seq = ++s->shot_seq_last;
     if (seq == 0) {
@@ -61,12 +66,42 @@ static void arm_shots(Scheduler *s, ExecContext *ctx, uint16_t wait_node, bool o
         if (index == TF_NO_EDGE || index >= s->graph->node_count) continue;
         const NodeIR *node = &s->graph->nodes[index];
         if (node->in_edge_count != 1 || node->pre_wait_ticks > 0) continue;
+        /* Entrée -> DELAY -> pulse (2026-12-03): the input interrupt starts
+         * the pulse with the DELAY as its lead, so the peripheral times both.
+         * Only the DELAY's direct successors; whatever the HAL refuses (no
+         * peripheral to time it) is armed on the DELAY's alarm instead. */
+        uint32_t lead = 0;
+        if (on_input && block_delay_lead(node, &lead)) {
+            for (uint8_t i = 0; i < node->out_edge_count && i < TF_MAX_OUT_EDGES && armed < TF_SHOTS_PER_WAIT; i++) {
+                uint16_t next = node->out_edges[i];
+                if (next == TF_NO_EDGE || next >= s->graph->node_count) continue;
+                const NodeIR *out = &s->graph->nodes[next];
+                if (out->in_edge_count != 1 || out->pre_wait_ticks > 0) continue;
+                hal_shot_t shot = base;
+                shot.node = next;
+                shot.lead_ticks = lead;
+                bool ends = false;
+                if (block_prepare_shot(out, &shot, &ends) && shot.pulse && hal_output_schedule(&shot)) {
+                    armed++;
+                }
+            }
+            continue;
+        }
         hal_shot_t shot = base;
         shot.node = index;
         bool ends_chain = false;
         if (!block_prepare_shot(node, &shot, &ends_chain)) continue;
-        if (!hal_output_schedule(&shot)) continue;
-        armed++;
+        if (inherited != 0 && hal_output_fired(inherited, index)) {
+            carried = true; /* already started by the input interrupt */
+        } else {
+            /* A lead shot the input interrupt did not start (the edge came
+             * before it was armed) must not wait for the next edge: withdrawn,
+             * and armed on this DELAY's alarm instead. */
+            uint32_t unused;
+            if (inherited != 0) (void)hal_output_claim(inherited, index, &unused);
+            if (!hal_output_schedule(&shot)) continue;
+            armed++;
+        }
         if (ends_chain) continue;
         for (uint8_t i = 0; i < node->out_edge_count && i < TF_MAX_OUT_EDGES; i++) {
             if (depth < (int)(sizeof(stack) / sizeof(stack[0]))) {
@@ -76,6 +111,9 @@ static void arm_shots(Scheduler *s, ExecContext *ctx, uint16_t wait_node, bool o
     }
     if (armed > 0) {
         ctx->shot_seq = seq;
+    }
+    if (!on_input) {
+        ctx->carry_seq = carried ? inherited : 0;
     }
 }
 
@@ -92,6 +130,7 @@ int scheduler_cancel_siblings_at(Scheduler *s, uint16_t node_index, const ExecCo
         if ((c->state == CTX_WAITING_TIMER || c->state == CTX_WAITING_INPUT) && c->node_index == node_index) {
             /* Its wait will never end: what it armed must not fire either. */
             if (c->shot_seq != 0) hal_output_unschedule(c->shot_seq);
+            if (c->carry_seq != 0) hal_output_unschedule(c->carry_seq);
             free_context(c);
             cancelled++;
         }
@@ -197,6 +236,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                 branch->prev_node = ctx->node_index;
                 branch->ref_tick = ctx->ref_tick; /* every branch of a fan-out shares one t0 */
                 branch->shot_seq = ctx->shot_seq; /* an output armed past this fan-out finds its shot */
+                branch->carry_seq = ctx->carry_seq;
                 scheduler_advance(s, branch);
             }
             ctx->prev_node = ctx->node_index;
@@ -278,7 +318,8 @@ void scheduler_start(Scheduler *s, uint16_t start_node_index) {
  * (out_edges[1..]) doivent recevoir leur propre branche, toutes avec la même
  * référence de temps (fan-out, docs/08 §8.3). Sans ça, seule la première
  * sortie part (régression test_wait_fanout.c). */
-static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_tick, uint16_t shot_seq) {
+static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_tick, uint16_t shot_seq,
+                                uint16_t carry_seq) {
     const NodeIR *node = &s->graph->nodes[wait_node];
     for (uint8_t i = 1; i < node->out_edge_count; i++) {
         ExecContext *branch = alloc_context(s);
@@ -290,6 +331,7 @@ static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_t
         branch->prev_node = wait_node;
         branch->ref_tick = ref_tick;
         branch->shot_seq = shot_seq;
+        branch->carry_seq = carry_seq;
         scheduler_advance(s, branch);
     }
 }
@@ -312,8 +354,9 @@ void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
             uint16_t waited = ctx->waited_node_index;
             uint32_t deadline = ctx->wait_until_tick;
             uint16_t seq = ctx->shot_seq;
+            uint16_t carry = ctx->carry_seq;
             scheduler_advance(s, ctx);
-            spawn_wait_branches(s, waited, deadline, seq);
+            spawn_wait_branches(s, waited, deadline, seq, carry);
         } else if (ctx->state == CTX_WAITING_INPUT && ctx->has_timeout &&
                    tf_tick_reached(now_ticks, ctx->wait_until_tick)) {
             /* A REENTER input wait that ran out (CHRONO's arrival never
@@ -358,8 +401,9 @@ void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_
             uint16_t waited = ctx->waited_node_index;
             bool was_reenter = ctx->reenter;
             uint16_t seq = ctx->shot_seq;
+            uint16_t carry = ctx->carry_seq;
             scheduler_advance(s, ctx);
-            if (!was_reenter) spawn_wait_branches(s, waited, event_tick, seq);
+            if (!was_reenter) spawn_wait_branches(s, waited, event_tick, seq, carry);
         }
     }
 }

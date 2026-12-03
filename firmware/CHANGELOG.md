@@ -6,6 +6,22 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.11 — 2026-12-03 (non publiée)
+
+### Modifié
+- Entrée → `DELAY` → Flash : le délai est maintenant compté par le RMT du flash. Quand un flash (ou la caméra, ou une sortie impulsion) suit directement un `DELAY` fixe, lui-même juste après une `Entrée`, le canal RMT est préchargé avec « repos pendant le délai, puis l'impulsion », et l'interruption d'entrée le démarre aussitôt : l'attente et l'impulsion sont faites par le matériel, sans l'alarme GPTimer. Visé : délai + le même temps que sans délai (6,25 µs mesurés en 0.3.10, contre délai + 10 µs avec l'alarme). Délai d'environ 3 s au plus (48 mots du bloc RMT) ; au-delà, ou pour une vanne, l'alarme du délai prend le relais comme en 0.3.10. `DELAY_CALC` et un `DELAY` sur une jonction ne sont pas concernés.
+- STOP, PAUSE, un nouveau programme ou une branche annulée arrêtent un tel flash pendant son attente ; il n'a pas lieu (après PAUSE, le moteur le refait à la reprise). Un front arrivé au moteur sans que l'interruption ait lancé le flash fait retirer ce tir : le flash part alors sur l'alarme du délai, jamais au front suivant.
+- Limite : un réglage fin du délai en direct (`SET_TRIM`) fait après l'armement ne compte qu'à partir du tir suivant.
+- Heure du front lue en premier dans l'interruption d'entrée (`hal_esp32s3.c`, `on_gpio_input_isr`), avant de lancer les tirs, et passée au moteur par le rappel d'entrée (`hal_input_event_cb_t` reçoit maintenant `tick`). Trouvé à la mesure : avec un flash à délai armé sur la même entrée, l'heure était lue après son lancement, environ 6 µs trop tard, et une vanne après Entrée → Délai 1 ms s'ouvrait à +14,00 µs au lieu de +8.
+- Suite hôte verte (1216 vérifications, 7 nouveaux cas dans `test_isr_shots.c`, interruptions simulées). Image 0.3.11 flashée sur la carte V3 et mesurée à l'analyseur 4 MHz le 3/12/2026, Wi-Fi actif avec 2 clients (détail dans `docs/09` §9.4.1), temps en plus du délai :
+  - Entrée 1 → Délai → Flash 1 : +6,00 µs en médiane à 100 µs (max +8,00), +6,25 µs à 1 ms (max +6,75), contre +10,00 µs en 0.3.10 ; avant la correction de l'heure du front : +6,75 µs à 8 ms, +9,75 µs à 50 ms (même écart de +3,5 µs à 50 ms qu'en 0.3.10, sans doute l'horloge de l'analyseur) ;
+  - Entrée 1 → Flash 1 sans délai : 6,00 µs en médiane, 6,75 µs au maximum (pas de régression) ;
+  - Délai 1 ms → Flash 1 et Vanne 1 en impulsion de 5 ms en parallèle : flash +6,25 µs, ouverture de la vanne +8,00 µs, durée ouverte 5 006,75 à 5 007,00 µs sur 300 ;
+  - aucune impulsion en double ni manquante ; largeur du flash 102,00 à 102,25 µs ;
+  - Délai 2 s : STOP pendant le délai, aucun flash ; PAUSE 0,5 s puis reprise, un seul flash, 2,502 s après le front ;
+  - `hardware_smoke_test.py` : 15/15.
+- Non mesuré : 8 ms et 50 ms après la correction de l'heure du front, flashs 2 à 4, caméra, mode tir avec Wi-Fi coupé, délai de plus de 3 s (repli sur l'alarme, vérifié par la suite hôte seulement).
+
 ## 0.3.10 — 2026-12-03
 
 ### Modifié

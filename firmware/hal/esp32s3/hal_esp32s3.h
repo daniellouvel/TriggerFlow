@@ -132,8 +132,11 @@ void hal_esp32s3_arm_alarm(uint32_t target_tick, gptimer_alarm_cb_t callback, vo
  * the caller supplies a callback that calls into
  * scheduler_on_input_event() itself. `callback` runs in ISR context --
  * see the ISR-safety note above. Call once per input channel (typically
- * right after UPLOAD_PROGRAM, iterating Graph.channel_is_input). */
-typedef void (*hal_input_event_cb_t)(uint16_t channel, void *user_ctx);
+ * right after UPLOAD_PROGRAM, iterating Graph.channel_is_input).
+ * `tick` is the edge's time, read first thing in the ISR (2026-12-03):
+ * the outputs fired from the same ISR are timed from it too, so a DELAY
+ * after the input and a lead started by it share one reference. */
+typedef void (*hal_input_event_cb_t)(uint16_t channel, uint32_t tick, void *user_ctx);
 void hal_esp32s3_register_input_callback(uint16_t channel, bool falling, hal_input_event_cb_t callback, void *user_ctx);
 
 /* Undoes the above for one channel: detaches its ISR and lets it be

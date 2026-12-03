@@ -152,7 +152,12 @@ static exec_result_t exec_delay_calc(Scheduler *s, ExecContext *ctx, const NodeI
  * an arming number: a shot that did not fire is withdrawn by the same call,
  * so the output below can never happen twice. */
 static bool shot_done(const ExecContext *ctx, uint32_t *fired_tick) {
-    return ctx->shot_seq != 0 && hal_output_claim(ctx->shot_seq, ctx->node_index, fired_tick);
+    if (ctx->shot_seq != 0 && hal_output_claim(ctx->shot_seq, ctx->node_index, fired_tick)) {
+        return true;
+    }
+    /* Started by the input interrupt with a lead, before the DELAY in front
+     * of this node (see arm_shots() in scheduler.c). */
+    return ctx->carry_seq != 0 && hal_output_claim(ctx->carry_seq, ctx->node_index, fired_tick);
 }
 
 static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
@@ -332,6 +337,18 @@ bool block_prepare_shot(const NodeIR *node, hal_shot_t *shot, bool *ends_chain) 
     shot->pulse = false;
     shot->level = node->out_state != 0;
     *ends_chain = node->latency_ticks > 0;
+    return true;
+}
+
+bool block_delay_lead(const NodeIR *node, uint32_t *lead_ticks) {
+    if (node->descriptor->exec != exec_delay) {
+        return false;
+    }
+    int64_t duration = (int64_t)node->duration_ticks + node->trim_us;
+    if (duration <= 0) {
+        return false;
+    }
+    *lead_ticks = (uint32_t)duration;
     return true;
 }
 

@@ -174,7 +174,7 @@ static bool rearm_next_alarm_locked(void) {
     return (int32_t)(next_tick - hal_now_ticks()) <= 0;
 }
 
-static void on_gpio_input(uint16_t channel, void *user_ctx);
+static void on_gpio_input(uint16_t channel, uint32_t tick, void *user_ctx);
 
 /* Which channels currently have a GPIO interrupt attached, and on which
  * edge. Compared against the loaded graph after every command so the
@@ -328,14 +328,14 @@ static bool IRAM_ATTR on_gptimer_alarm(gptimer_handle_t timer, const gptimer_ala
     return higher_woken == pdTRUE; /* let the driver yield straight to the engine task */
 }
 
-static void IRAM_ATTR on_gpio_input(uint16_t channel, void *user_ctx) {
+static void IRAM_ATTR on_gpio_input(uint16_t channel, uint32_t tick, void *user_ctx) {
     (void)user_ctx;
     BaseType_t higher_woken = pdFALSE;
-    /* Timestamp first: everything after this line (queueing, the context
-     * switch, the engine task waiting for its lock) is latency the program
-     * must not see -- scheduler_on_input_event_at() times what follows the
-     * input from this tick. */
-    engine_event_t ev = { .kind = ENGINE_EV_INPUT, .channel = channel, .tick = hal_now_ticks() };
+    /* `tick` was read first thing in the HAL's ISR: everything after it
+     * (firing the armed outputs, queueing, the context switch, the engine
+     * task waiting for its lock) is latency the program must not see --
+     * scheduler_on_input_event_at() times what follows the input from it. */
+    engine_event_t ev = { .kind = ENGINE_EV_INPUT, .channel = channel, .tick = tick };
     xQueueSendFromISR(s_engine_queue, &ev, &higher_woken);
     if (higher_woken == pdTRUE) {
         portYIELD_FROM_ISR();
