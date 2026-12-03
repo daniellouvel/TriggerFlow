@@ -1774,6 +1774,16 @@ function Editor() {
             ⚠ {t("validation.duration_out_of_range", { count: validation.durationOutOfRange.size })}
           </div>
         )}
+        {validation.shootMaxInvalid.size > 0 && (
+          <div className="warning-pill danger" title={t("validation.shoot_max_min")}>
+            ⚠ {t("validation.shoot_max_min")}
+          </div>
+        )}
+        {validation.shootModePlug.size > 0 && (
+          <div className="warning-pill" title={t("validation.shoot_mode_plug")}>
+            ⚠ {t("validation.shoot_mode_plug")}
+          </div>
+        )}
         {validation.illegalCycle.size > 0 && (
           <div className="warning-pill danger" title={t("validation.illegal_cycle", { count: validation.illegalCycle.size })}>
             ⚠ {t("validation.illegal_cycle", { count: validation.illegalCycle.size })}

@@ -69,6 +69,22 @@ test("durée : conversion en microsecondes et limites du firmware", () => {
   assert.deepEqual([...result.durationOutOfRange].sort(), ["2", "3", "6"]);
 });
 
+test("validation : mode tir avec une prise connectée signalé", () => {
+  const plug = node("2", "SMART_PLUG", { address: "192.168.1.50", action: "on" });
+  const withShoot = validateGraph([node("1", "START", { shoot_mode: "on" }), plug, node("3", "END")], [edge("1", "2"), edge("2", "3")]);
+  assert.deepEqual([...withShoot.shootModePlug], ["2"]);
+  const without = validateGraph([node("1", "START", { shoot_mode: "off" }), plug, node("3", "END")], [edge("1", "2"), edge("2", "3")]);
+  assert.equal(without.shootModePlug.size, 0);
+  // Durée maximale : entier de 0 à 1440 minutes.
+  assert.equal(validateGraph([node("1", "START", { shoot_mode: "on", shoot_max_min: 5 })], []).shootMaxInvalid.size, 0);
+  assert.equal(validateGraph([node("1", "START", { shoot_mode: "on", shoot_max_min: 0 })], []).shootMaxInvalid.size, 0);
+  assert.equal(validateGraph([node("1", "START", { shoot_mode: "on", shoot_max_min: 2.5 })], []).shootMaxInvalid.size, 1);
+  assert.equal(validateGraph([node("1", "START", { shoot_mode: "on", shoot_max_min: 1441 })], []).shootMaxInvalid.size, 1);
+  // Ancien programme : Départ sans le paramètre, mode tir désactivé.
+  const old = validateGraph([node("1", "START"), plug, node("3", "END")], [edge("1", "2"), edge("2", "3")]);
+  assert.equal(old.shootModePlug.size, 0);
+});
+
 test("aller-retour canevas -> programme -> canevas", () => {
   const nodes = [node("1", "START"), node("2", "LOGIC", { formula: "a+b" }), node("7", "END")];
   const edges = [edge("1", "2", "out", "a"), edge("2", "7", "true")];

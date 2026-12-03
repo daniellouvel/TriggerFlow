@@ -3,6 +3,13 @@
 Version affichée dans le menu Aide (À propos) : `version` de `package.json`, injectée au build (`__APP_VERSION__`).
 Règle : la version éditeur évolue indépendamment de la version firmware (`firmware/protocol/include/tf_version.h`) ; chacune monte quand son composant change. Le versionnement commence à 0.2.0 ; l'historique antérieur est dans `git log`.
 
+## Non publié
+
+### Ajouté
+- Bloc Départ : champ « Mode tir » (paramètre `shoot_mode`). En mode tir, la carte coupe son Wi-Fi pendant l'exécution (firmware 0.3.8 requis ; un firmware plus ancien ignore le champ).
+- Bloc Départ, en mode tir : « Wi-Fi coupé au plus » (paramètre `shoot_max_min`, 5 minutes par défaut, 0 = sans limite). Passé ce délai, le Wi-Fi revient même si le programme tourne encore, pour que le téléphone puisse l'arrêter.
+- Information quand un programme en mode tir contient une prise connectée : ses commandes pendant le tir partent à la fin, avec quelques secondes de retard.
+
 ## 0.2.30 — 2026-11-18
 
 ### Ajouté

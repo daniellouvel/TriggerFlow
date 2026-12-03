@@ -208,7 +208,20 @@ const COMPARE_OPERATORS = [
  * Sortie impulsion, qui ont chacun leur propre pool de broches. */
 export const BLOCKS: BlockDescriptor[] = [
   // ---- Contrôle ----
-  { typeName: "START", category: "control", labelKey: "block.START", ins: 0, outs: 1, singleton: true, defaultParams: {}, fields: [] },
+  /* Mode tir (2026-12-03) : Wi-Fi de la carte coupé pendant l'exécution, rallumé
+   * à la fin, au STOP, ou au bout de shoot_max_min minutes (0 = sans limite) pour
+   * que le téléphone puisse arrêter un programme sans fin -- les boutons de la
+   * carte sont dans le boîtier.
+   * Paramètre du Départ pour suivre le programme partout (fichier, brouillon,
+   * envoi). Avec une prise connectée, ses commandes pendant le tir partent à
+   * la fin (validate.ts le signale). */
+  { typeName: "START", category: "control", labelKey: "block.START", ins: 0, outs: 1, singleton: true, defaultParams: { shoot_mode: "off", shoot_max_min: 5 }, fields: [
+    { key: "shoot_mode", labelKey: "field.shoot_mode", kind: "select", options: [
+      { value: "off", labelKey: "field.shoot_mode.off" },
+      { value: "on", labelKey: "field.shoot_mode.on" },
+    ] },
+    { key: "shoot_max_min", labelKey: "field.shoot_max_min", kind: "number", showIf: (p) => p.shoot_mode === "on" },
+  ] },
   { typeName: "END", category: "control", labelKey: "block.END", ins: 1, outs: 0, joinCapable: true, defaultParams: {}, fields: [] },
   { typeName: "LOOP", category: "control", labelKey: "block.LOOP", ins: 1, outs: 2, outPorts: ["continue", "done"], joinCapable: true, defaultParams: { count: 3 }, fields: [{ key: "count", labelKey: "field.count", kind: "number" }] },
   { typeName: "VARIABLE", category: "control", labelKey: "block.VARIABLE", ins: 1, outs: 1, joinCapable: true, valueOut: true, defaultParams: { mode: "constant", channel: "Entrée 1", value: 0 }, fields: [

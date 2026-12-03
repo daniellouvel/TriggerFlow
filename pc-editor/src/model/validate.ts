@@ -29,6 +29,14 @@ export interface ValidationResult {
   /** Blocs dont une durée affichée est négative ou dépasse MAX_WAIT_US :
    * le firmware refuse le programme (TF_COMPILE_BAD_DURATION). */
   durationOutOfRange: Set<string>;
+  /** Blocs Prise connectée d'un programme en mode tir (Départ, shoot_mode "on",
+   * 2026-12-03). Pas une erreur : la carte coupe le Wi-Fi après l'envoi des
+   * commandes de prise du début, et garde celles du tir pour la fin. Signalé
+   * pour que le retard d'une commande placée pendant le tir ne surprenne pas. */
+  shootModePlug: Set<string>;
+  /** Départ en mode tir dont la durée maximale n'est pas un entier de 0 à 1440
+   * minutes : le firmware refuse le programme (TF_COMPILE_BAD_SHOOT_MODE). */
+  shootMaxInvalid: Set<string>;
 }
 
 /** Durée maximale d'un délai, d'une attente ou d'une impulsion : 30 minutes,
@@ -152,5 +160,19 @@ export function validateGraph(nodes: BlockNode[], edges: Edge[]): ValidationResu
     if (us !== null && (us < 0 || us > MAX_WAIT_US)) durationOutOfRange.add(n.id);
   }
 
-  return { unreachable, illegalCycle, valueSourceUnreachable, durationOutOfRange };
+  const shootModePlug = new Set<string>();
+  if (nodes.some((n) => n.data.blockType === "START" && n.data.params.shoot_mode === "on")) {
+    for (const n of nodes) {
+      if (n.data.blockType === "SMART_PLUG") shootModePlug.add(n.id);
+    }
+  }
+
+  const shootMaxInvalid = new Set<string>();
+  for (const n of nodes) {
+    if (n.data.blockType !== "START" || n.data.params.shoot_max_min === undefined) continue;
+    const v = Number(n.data.params.shoot_max_min);
+    if (!Number.isInteger(v) || v < 0 || v > 1440) shootMaxInvalid.add(n.id);
+  }
+
+  return { unreachable, illegalCycle, valueSourceUnreachable, durationOutOfRange, shootModePlug, shootMaxInvalid };
 }

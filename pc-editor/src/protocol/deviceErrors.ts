@@ -62,6 +62,8 @@ const KEY_BY_MESSAGE: Record<string, string> = {
   "missing ssid/password": "fw.wifi_missing",
   'smart plug needs an "action" of on or off': "fw.bad_plug",
   'CHRONO needs a "channel2" param': "fw.missing_channel",
+  'START "shoot_mode" must be on or off': "fw.bad_program",
+  'START "shoot_max_min" must be a whole number of minutes from 0 to 1440': "fw.bad_shoot_max",
   "unknown COMPARE operator": "fw.bad_program",
   'LOGIC requires a "formula" param': "fw.bad_formula",
   "malformed LOGIC formula": "fw.bad_formula",
