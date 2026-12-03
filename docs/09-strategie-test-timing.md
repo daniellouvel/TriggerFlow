@@ -52,6 +52,7 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout), sortie lancée depuis l'interruption | Carte V3, firmware 0.3.10, 2 clients Wi-Fi | Analyseur logique 4 MHz | 10000 | 5,50 µs | 7,50 µs | 6,25 µs (médiane) | 0,31 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | DELAY → FLASH, délai compté par le RMT du flash, en plus du délai | Carte V3, firmware 0.3.11, 2 clients Wi-Fi | Analyseur logique 4 MHz | 870 (1 ms) | +5,50 µs | +6,75 µs | +6,25 µs (médiane, 1 ms) | 0,31 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout), mode tir | Carte V3, firmware 0.3.11, Wi-Fi coupé (`shoot_mode`) | Analyseur logique 4 MHz | 2499 | 5,50 µs | 6,75 µs | 6,00 µs (médiane) | 0,31 µs | **Mesuré 2026-12-03, voir §9.4.1** |
+| WAIT PHOTOGATE → FLASH par la tâche moteur (après `Convergence`), pire cas | Carte V3, firmware 0.3.11, 3 clients Wi-Fi, page web rechargée | Analyseur logique 4 MHz | 1046 | 37,00 µs | 101,00 µs | 41,50 µs (médiane) | 13,25 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Vanne 1, entrée → ouverture puis durée d'impulsion | Carte V3, firmware 0.3.6, vraie électrovanne 12 V 2,5 W | Analyseur logique 4 MHz | 150 (5 ms) | 31,75 µs | 51,25 µs | 33,34 µs | 3,26 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Deux vannes parallèles (déphasage 20 ms vs 35 ms) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | GPIO standard vs GPIO dédié (latence front→réaction) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
@@ -252,7 +253,36 @@ Mode tir (`START` avec `"shoot_mode": "on"`, Wi-Fi coupé pendant toute la séqu
 - **Fermeture de la vanne** : 1,75 µs plus tôt qu'avec le Wi-Fi actif. Elle reste faite par la tâche moteur, qui serait un peu plus rapide sans Wi-Fi. Interprétation non vérifiée.
 - Après `STOP`, le Wi-Fi est revenu avec ses 2 clients, puis `hardware_smoke_test.py` : 15 sur 15.
 
-- **Non mesuré sur la 0.3.11** : 8 ms et 50 ms sur l'image corrigée, flashs 2 à 4 et caméra, délai de plus de 3 s (repli sur l'alarme), `SET_TRIM` pendant un délai, sorties faites par la tâche moteur (après `Si`/`Logique`/`Convergence`, relais, PWM, servo) avec et sans Wi-Fi, page web rechargée pendant une capture, prise connectée en mode tir.
+
+Sorties faites par la tâche moteur, image corrigée. Programme Entrée 1 → `MERGE` (Convergence) → `FLASH_TRIGGER` (Flash 1) et `VALVE` impulsion 5 ms (Vanne 1), un front toutes les 20 ms. La `Convergence` empêche le tir depuis l'interruption : les deux sorties sont faites par la tâche moteur, la vanne d'abord, puis le flash. « Page rechargée » : la page web de la carte rechargée plusieurs fois à la main sur un téléphone pendant une capture de 25 s.
+
+| Mesure | Conditions | N | Min | p50 | p99 | Max | Écart-type | > 45 µs |
+|---|---|---|---|---|---|---|---|---|
+| Entrée → Flash 1 | mode tir | 446 | 37,00 µs | 37,75 µs | 49,25 µs | 84,25 µs | 2,77 µs | 10 |
+| | Wi-Fi actif, 2 clients | 449 | 37,00 µs | 38,00 µs | 54,68 µs | 83,75 µs | 3,79 µs | 28 |
+| | Wi-Fi actif, page rechargée | 1046 | 37,00 µs | 41,50 µs | 85,00 µs | 101,00 µs | 13,25 µs | 498 |
+| Entrée → ouverture de Vanne 1 | mode tir | 446 | 25,00 µs | 25,25 µs | 36,25 µs | 46,50 µs | 1,86 µs | 1 |
+| | Wi-Fi actif, 2 clients | 449 | 25,00 µs | 25,25 µs | 40,01 µs | 46,75 µs | 2,91 µs | 1 |
+| | Wi-Fi actif, page rechargée | 1046 | 25,25 µs | 29,00 µs | 67,25 µs | 82,75 µs | 11,49 µs | 245 |
+| durée ouverte de Vanne 1 | mode tir | 446 | 5 004,50 µs | 5 005,00 µs | 5 005,75 µs | 5 005,75 µs | 0,31 µs | — |
+| | Wi-Fi actif, 2 clients | 449 | 5 005,00 µs | 5 006,75 µs | 5 007,50 µs | 5 007,50 µs | 0,35 µs | — |
+| | Wi-Fi actif, page rechargée | 1046 | 5 005,00 µs | 5 007,00 µs | 5 008,39 µs | 5 012,75 µs | 0,56 µs | — |
+
+Tir depuis l'interruption avec la page rechargée (Entrée 1 → Flash 1 direct, même procédure) :
+
+| Mesure | N | Min | p50 | p99 | Max | Écart-type | > 15 µs |
+|---|---|---|---|---|---|---|---|
+| Entrée → Flash 1, Wi-Fi actif, page rechargée | 1023 | 5,25 µs | 6,00 µs | 7,39 µs | 27,75 µs | 1,11 µs | 3 |
+
+- **Aucune impulsion manquante ni en double** sur ces quatre captures. Largeur du flash 102,00 à 102,25 µs.
+- **Par la tâche moteur, environ 38 µs au lieu de 6 µs.** Le flash part environ 13 µs après la vanne : le moteur exécute les deux blocs l'un après l'autre.
+- **La page rechargée retarde nettement les sorties faites par le moteur** : 48 % des flashs au-dessus de 45 µs, p99 de 85 µs contre 49,25 µs en mode tir.
+- **Elle retarde aussi, rarement, le tir depuis l'interruption** : 3 tirs sur 1023 à 21,25, 25,25 et 27,75 µs, tous entre 7,3 et 11 s de capture. Sans rechargement, et en mode tir, le maximum reste 6,75 µs. Cause supposée : l'activité Wi-Fi retarde l'entrée dans l'interruption. Non vérifié.
+- **Le maximum d'environ 84 µs, en mode tir comme avec le Wi-Fi, est le premier front du train.** Cause supposée : le code du moteur n'est pas encore dans le cache. Non vérifié.
+- **En mode tir, un retard d'environ 49,5 µs revient une fois par seconde** (sur les 10 tirs au-dessus de 45 µs, tous sauf le premier front tombent à x,37 s). Cela ressemble à la lecture de la température faite chaque seconde par la tâche `tf_shoot`. Non vérifié.
+- **Conclusion sur le mode tir** : inutile pour la médiane des tirs depuis l'interruption, il supprime leurs rares retards dus au Wi-Fi. Il reste nettement utile pour toute séquence qui passe par la tâche moteur.
+
+- **Non mesuré sur la 0.3.11** : 8 ms et 50 ms sur l'image corrigée, flashs 2 à 4 et caméra, délai de plus de 3 s (repli sur l'alarme), `SET_TRIM` pendant un délai, sorties après `Si`/`Logique` (seule la `Convergence` a été mesurée), relais, PWM et servo, prise connectée en mode tir.
 
 **Limites de ces mesures**
 

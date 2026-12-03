@@ -25,6 +25,12 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
   - Entrée 1 → Délai 1 ms → Flash 1 : +6,12 µs en médiane, +6,75 µs au maximum ;
   - Délai 1 ms → Flash 1 et Vanne 1 en impulsion de 5 ms : flash +6,00 µs, ouverture de la vanne +8,00 µs, durée ouverte 5 005,00 à 5 005,50 µs (5 007,00 µs avec le Wi-Fi actif) ;
   - Wi-Fi revenu après STOP (2 clients), puis `hardware_smoke_test.py` : 15/15.
+- Sorties faites par la tâche moteur, mesurées le même jour (Entrée 1 → `Convergence` → Flash 1 et Vanne 1 en impulsion de 5 ms ; la `Convergence` empêche le tir depuis l'interruption) :
+  - Flash 1 : 37,75 µs en médiane en mode tir (p99 49,25, max 84,25), 38,00 µs avec le Wi-Fi actif (p99 54,68, max 83,75), 41,50 µs avec la page web rechargée pendant la capture (p99 85,00, max 101,00 ; 48 % des tirs au-dessus de 45 µs) ;
+  - ouverture de Vanne 1 : 25,25 µs en médiane en mode tir et avec le Wi-Fi actif (max 46,50 et 46,75), 29,00 µs avec la page rechargée (p99 67,25, max 82,75) ;
+  - le maximum d'environ 84 µs est le premier front du train dans les deux modes (cause supposée : code pas encore en cache, non vérifié) ; en mode tir, un retard d'environ 49,5 µs revient une fois par seconde (cause non cherchée).
+- Entrée 1 → Flash 1 (tir depuis l'interruption) avec la page web rechargée : 6,00 µs en médiane, p99 7,39 µs, mais 3 tirs sur 1023 entre 21,25 et 27,75 µs. Sans rechargement et en mode tir : 6,75 µs au maximum.
+- Conclusion : le mode tir reste utile, surtout pour les séquences qui passent par la tâche moteur (après `Si`/`Logique`/`Convergence`, jonctions, fermeture de vanne, relais, PWM, servo).
 - Non mesuré : 8 ms et 50 ms après la correction de l'heure du front, flashs 2 à 4, caméra, délai de plus de 3 s (repli sur l'alarme, vérifié par la suite hôte seulement), prise connectée en mode tir avec la 0.3.11.
 
 ## 0.3.10 — 2026-12-03
