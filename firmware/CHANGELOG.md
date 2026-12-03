@@ -15,6 +15,7 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
   - repos, Wi-Fi actif : 33,8 °C du début à la fin ;
   - séquence en boucle (une impulsion de 100 µs toutes les 100 ms), Wi-Fi actif : 33,8 °C du début à la fin ;
   - même séquence en mode tir (Wi-Fi coupé) : 33,8 °C au début, 24,8 °C après 4 min, 23,8 °C à la fin.
+  - Prise connectée en mode tir, vérifiée sur la carte V3 le 3/12/2026 (`firmware/hal/esp32s3/tools/plug_shoot_test.py`, prise à 192.168.4.60, observée à l'œil) : « éteindre » donné au START acquitté à 0,26 s, Wi-Fi coupé à 2,30 s, « allumer » donné à 6 s pendant la coupure et gardé, Wi-Fi revenu à 8,16 s, prise reconnectée à 27,06 s, « allumer » acquitté à 27,31 s ; la prise s'est éteinte au début et rallumée vers 27 s. 2 acquittements, 0 échec. Un premier passage sur un autre appareil (192.168.4.50) avait donné le même déroulé avec une reconnexion en 5 s ; le temps de reconnexion d'une prise varie donc d'au moins 5 à 19 s, et la fenêtre de reprise est de 30 s : une prise qui mettrait plus longtemps perdrait la commande. Un seul relevé sur la bonne prise. **Non testé** : les états d'arrêt de la table des prises en mode tir.
   Détail et limites : `docs/09-strategie-test-timing.md` §9.4.2. Un relevé par scénario, pas de comparaison à 160 MHz, sonde non étalonnée (résolution d'environ 1 °C). Consommation : non mesurée.
 
 ## 0.3.8 — 2026-12-03
