@@ -11,7 +11,7 @@ Ce fichier permet de reprendre le travail dans une nouvelle session Claude Code.
 
 ## 0. Pour démarrer la nouvelle session
 
-- Dossier de travail à utiliser : `D:\dev\TriggerFlow` (matériel dans `hardware/`, firmware dans `firmware/`, éditeur PC dans `pc-editor/`). Lien matériel-firmware : `hardware/docs/BROCHAGE.md`. Les anciens lanceurs `TriggerFlow.bat` et `TriggerFlow.ps1` (flux KiCad, commande `claude code --project` obsolète) n'ont pas été repris. **Ne pas travailler depuis `D:\dev\OXY-LD3`** : c'est un autre projet (firmware de calibration O2, ESP32-S3, PlatformIO) dont le `CLAUDE.md` n'a aucun rapport avec TriggerFlow. [Vérifié]
+- Dossier de travail à utiliser : `D:\dev\photo\TriggerFlow` (matériel dans `hardware/`, firmware dans `firmware/`, éditeur PC dans `pc-editor/`). Lien matériel-firmware : `hardware/docs/BROCHAGE.md`. Les anciens lanceurs `TriggerFlow.bat` et `TriggerFlow.ps1` (flux KiCad, commande `claude code --project` obsolète) n'ont pas été repris. **Ne pas travailler depuis `D:\dev\o2\OXY-LD3`** : c'est un autre projet (firmware de calibration O2, ESP32-S3, PlatformIO) dont le `CLAUDE.md` n'a aucun rapport avec TriggerFlow. [Vérifié]
 - Langue : l'utilisateur demande des réponses en français, sans mélange de mots anglais (mémoire utilisateur, vérifiée dans `MEMORY.md`). [Vérifié]
 - Méthode demandée par l'utilisateur : travailler pas à pas, montrer ce qui va être fait et **attendre sa validation avant toute modification**. [Décidé]
 - Outils utilisés : le serveur MCP `easyeda-copilot` (extension EasyEDA Copilot 1.3.2 dans le client EasyEDA, version MCP 1.3.2). Au démarrage : `list_easyeda_instances`, puis `select_easyeda_instance`. L'identifiant d'instance change à chaque reconnexion d'EasyEDA. [Vérifié]
@@ -116,7 +116,7 @@ BOM exportée du 29/10 : 60 lignes, 319 pièces, toutes avec un numéro LCSC ; e
 
 ## 5. Fichiers créés ou modifiés
 
-Aucun fichier source de `D:\dev\OXY-LD3` n'a été modifié. Dans `D:\dev\TriggerFlow-hard2` (dépôt git, branche `master`, rien commité par cette session, dossier `TriggerFlow_V3` non suivi) :
+Aucun fichier source de `D:\dev\o2\OXY-LD3` n'a été modifié. Dans `D:\dev\TriggerFlow-hard2` (dépôt git, branche `master`, rien commité par cette session, dossier `TriggerFlow_V3` non suivi) :
 
 - `SESSION.md` (ce fichier).
 - `TriggerFlow_V3/README.md` : présentation du dossier, état et règle de travail (corrigé en fin de session).

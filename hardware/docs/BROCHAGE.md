@@ -1,6 +1,6 @@
 # Brochage de la carte TriggerFlow V3 (référence pour le firmware)
 
-**Fiche de référence unique.** Toute valeur de broche, d'adresse I2C ou de bit d'expandeur utilisée par le firmware (`D:\dev\TriggerFlow`, dépôt `daniellouvel/TriggerFlow`, fichiers `firmware/hal/esp32s3/board_v3.c`, `board_v3.h`, `board_pins.c`) doit correspondre à cette fiche.
+**Fiche de référence unique.** Toute valeur de broche, d'adresse I2C ou de bit d'expandeur utilisée par le firmware (`D:\dev\photo\TriggerFlow`, dépôt `daniellouvel/TriggerFlow`, fichiers `firmware/hal/esp32s3/board_v3.c`, `board_v3.h`, `board_pins.c`) doit correspondre à cette fiche.
 
 - Source : schéma EasyEDA du projet `TriggerFlow_V3`, pages MCU et I2C, lues broche par broche le 04/11/2026 (réseaux tels que relevés par l'outil `get_schematic`).
 - Version de carte : étiquette git `carte-v3-validee-2026-11-04` de ce dépôt ; instantané `projet_easyeda/TriggerFlow_V3_valide_2026-11-04.epro`.

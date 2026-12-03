@@ -74,7 +74,7 @@ Mesures et essais : procédure pas à pas dans `docs/TESTS_PROTOTYPE.md`.
 
 ## 6. Firmware
 
-- Dépôt : `D:\dev\TriggerFlow`, GitHub `daniellouvel/TriggerFlow`, branche `refonte-blocs`.
+- Dépôt : `D:\dev\photo\TriggerFlow`, GitHub `daniellouvel/TriggerFlow`, branche `refonte-blocs`.
 - Fait : moteur de règles, protocole USB CDC, lecture des ID, affectation MCP23017 corrigée.
 - À faire avant le Wi-Fi :
   - Fonctions d'interruption en IRAM (`GPIO_ISR_IRAM_SAFE`, `GPTIMER_ISR_IRAM_SAFE`).
