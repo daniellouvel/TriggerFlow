@@ -6,6 +6,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "sdkconfig.h"
+#include "driver/temperature_sensor.h"
 #include "tf_commands.h"
 #include "hal.h"
 #include "hal_esp32s3.h"
@@ -462,14 +463,50 @@ static void status_led_task(void *arg) {
 static StackType_t s_shoot_stack[4096];
 static StaticTask_t s_shoot_task_struct;
 
+/* On-chip temperature probe (2026-12-03), read once a second from the shoot
+ * task (core 0, low priority, never under the engine lock) and cached for
+ * GET_STATUS. It is the silicon's temperature, not the enclosure's or the air's. */
+#define CHIP_TEMP_EVERY_POLLS (1000 / SHOOT_POLL_MS)
+static temperature_sensor_handle_t s_temp_sensor = NULL;
+static volatile float s_chip_temp_c = 0.0f;
+static volatile bool s_chip_temp_valid = false;
+
+static bool chip_temp_cached(float *out) {
+    if (!s_chip_temp_valid) return false;
+    *out = s_chip_temp_c;
+    return true;
+}
+
+static void chip_temp_init(void) {
+    temperature_sensor_config_t cfg = TEMPERATURE_SENSOR_CONFIG_DEFAULT(20, 100);
+    if (temperature_sensor_install(&cfg, &s_temp_sensor) != ESP_OK ||
+        temperature_sensor_enable(s_temp_sensor) != ESP_OK) {
+        printf("chip temperature probe unavailable\n");
+        s_temp_sensor = NULL;
+    }
+}
+
+static void chip_temp_poll(void) {
+    float celsius = 0.0f;
+    if (s_temp_sensor != NULL && temperature_sensor_get_celsius(s_temp_sensor, &celsius) == ESP_OK) {
+        s_chip_temp_c = celsius;
+        s_chip_temp_valid = true;
+    }
+}
+
 static void shoot_task(void *arg) {
     (void)arg;
     bool in_sequence = false;
     bool wifi_cut = false;
     bool limit_reached = false;
     TickType_t started = 0;
+    unsigned polls = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(SHOOT_POLL_MS));
+        if (++polls >= CHIP_TEMP_EVERY_POLLS) {
+            polls = 0;
+            chip_temp_poll();
+        }
 
         /* No lock: one bool or one 16-bit word each, and the graph only
          * changes on an UPLOAD_PROGRAM, which is refused while a sequence runs. */
@@ -505,6 +542,8 @@ void app_main(void) {
     hal_esp32s3_init();
     hal_plug_init();
     tf_device_init(&dev);
+    chip_temp_init();
+    dev.chip_temp_c = chip_temp_cached;
     fw_update_init(&dev);
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
     tf_v3_init();

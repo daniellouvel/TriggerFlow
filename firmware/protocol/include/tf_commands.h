@@ -74,6 +74,13 @@ typedef struct {
      * stays HAL-agnostic, the board supplies this. */
     size_t (*sensors_json)(char *out, size_t cap);
 
+    /* Chip temperature for GET_STATUS (2026-12-03, thermal measurement): optional
+     * board hook, NULL where there is no probe (host tests). Writes the last
+     * cached reading in degrees Celsius and returns true, or returns false when
+     * none has been read yet. Never touches the sensor: it runs under the
+     * engine lock. */
+    bool (*chip_temp_c)(float *out);
+
     /* PROBE_INPUT / WATCH_INPUT (2026-11-02): optional board hook, NULL
      * where the inputs have no adjustable threshold (DevKit, host). See
      * tf_input_test.h. Refused while a program runs or is paused: the test

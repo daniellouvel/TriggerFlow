@@ -36,6 +36,9 @@ static const char *UPLOAD_LINEAR =
     "{\"from\":{\"node\":6,\"port\":\"out\"},\"to\":{\"node\":7,\"port\":\"in\"}}"
     "]}}";
 
+static bool fake_chip_temp_none(float *out) { (void)out; return false; }
+static bool fake_chip_temp_42(float *out) { *out = 42.5f; return true; }
+
 static size_t fake_sensors_json(char *out, size_t cap) {
     int n = snprintf(out, cap, "{\"ok\":true,\"powered\":true,\"sensors\":[{\"input\":1,\"sensor\":\"laser\"}]}");
     return (n > 0 && (size_t)n < cap) ? (size_t)n : 0;
@@ -87,6 +90,19 @@ void test_commands(TestResult *r) {
         size_t n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
         TF_CHECK(r, n > 0 && response_ok(resp));
         TF_CHECK(r, strstr(resp, "IDLE") != NULL);
+        /* No probe hook: the field is absent. */
+        TF_CHECK(r, strstr(resp, "chip_temp_c") == NULL);
+
+        /* Probe with no reading yet: still absent. */
+        dev.chip_temp_c = fake_chip_temp_none;
+        n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && response_ok(resp) && strstr(resp, "chip_temp_c") == NULL);
+
+        /* With a reading, it is reported with one decimal. */
+        dev.chip_temp_c = fake_chip_temp_42;
+        n = tf_dispatch_command(&dev, cmd, strlen(cmd), resp, sizeof(resp));
+        TF_CHECK(r, n > 0 && response_ok(resp) && strstr(resp, "\"chip_temp_c\":42.5") != NULL);
+        dev.chip_temp_c = NULL;
     }
 
     mock_hal_reset();

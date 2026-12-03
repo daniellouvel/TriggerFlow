@@ -870,7 +870,7 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
         if (state == TF_ENGINE_RUNNING) state_name = "RUNNING";
         else if (state == TF_ENGINE_PAUSED) state_name = "PAUSED";
         else if (state == TF_ENGINE_ERROR) state_name = "ERROR";
-        char buf[192];
+        char buf[256];
         int n = snprintf(buf, sizeof(buf), "{\"ok\":true,\"state\":\"%s\",\"program_loaded\":%s,\"waiting_input\":%s",
                          state_name, loaded ? "true" : "false", waiting ? "true" : "false");
         if (fault != NULL) {
@@ -880,6 +880,12 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
          * while it runs, so the phone page warns before START. Absent = false. */
         if (shoot_mode) {
             n += snprintf(buf + n, sizeof(buf) - (size_t)n, ",\"shoot_mode\":true,\"shoot_max_min\":%u", shoot_max_min);
+        }
+        /* Chip temperature (2026-12-03): last cached reading of the on-chip
+         * probe, absent where there is none. Not the enclosure's temperature. */
+        float chip_temp = 0.0f;
+        if (dev->chip_temp_c != NULL && dev->chip_temp_c(&chip_temp)) {
+            n += snprintf(buf + n, sizeof(buf) - (size_t)n, ",\"chip_temp_c\":%.1f", (double)chip_temp);
         }
         snprintf(buf + n, sizeof(buf) - (size_t)n, "}");
         *out_len = respond(out_json, out_cap, buf);

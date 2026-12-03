@@ -6,6 +6,13 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.9 — 2026-12-03
+
+### Ajouté
+- Température de la puce : `GET_STATUS` renvoie `"chip_temp_c"` (degrés Celsius, une décimale), dernière lecture de la sonde interne de l'ESP32-S3, relue chaque seconde par la tâche `tf_shoot` (cœur 0, jamais sous le verrou du moteur). Champ absent sans sonde ou avant la première lecture. C'est la température du silicium, pas celle du boîtier, et la sonde n'est pas étalonnée.
+- `firmware/hal/esp32s3/tools/thermal_test.py` : relevé de cette température sur une durée donnée (repos, séquence en boucle, mode tir), avec CSV et résumé.
+- **Compilé (V3) et suite hôte verte (1108 vérifications), non testé sur carte** : la lecture de la sonde n'a pas encore été vue sur le matériel, et aucun relevé d'échauffement n'a été fait. Consommation : non mesurable avec le matériel actuel.
+
 ## 0.3.8 — 2026-12-03
 
 ### Ajouté
