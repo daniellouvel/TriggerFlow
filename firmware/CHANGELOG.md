@@ -16,6 +16,10 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
   - Image 0.3.7 de production, flashée et mesurée sur la carte V3 le 3/12/2026 (`GET_INFO` = 0.3.7), Wi-Fi actif avec 2 clients, page web non rechargée (différent des mesures 0.3.6), une capture chacune :
     - entrée → Flash 1, analyseur 12 MHz, 1000 impulsions à 10 ms : 1000 réactions sur 1000, 20,75 à 22,42 µs, médiane 21,25 µs, p99 21,75 µs, écart-type 0,29 µs (0.3.6 : médiane 49,17 µs). Impulsion de 100 µs : 102,17 à 102,33 µs, inchangée.
     - vanne 1 (vraie électrovanne 12 V 2,5 W, sortie GPIO + `esp_timer`, sans RMT), analyseur 4 MHz, 150 impulsions de 5 ms à 50 ms : 150 sur 150, ouverture 21,75 à 38,75 µs après l'entrée, médiane 21,75 µs (0.3.6 : 32,00 µs) ; durée ouverte 5006,25 à 5007,00 µs, médiane 5006,75 µs (0.3.6 : 5009,50 µs). Le gain de la vanne vient des 240 MHz seuls.
+  - Vérifié sur la carte V3 le 3/12/2026 (image 0.3.7, analyseur 4 MHz sur Flash 1, journal `GET_LOG` pour les quatre flashs) :
+    - STOP 0,50 s après le début d'une impulsion préchargée de 2 s : Flash 1 revient au repos, impulsion mesurée 501,36 ms ;
+    - 100 µs, puis 4 s (trop longue pour le bloc, passe par le pilote), puis deux fois 100 µs : 102,25 µs, 4 000 295 µs, 102,25 µs, 102,50 µs. Le pilote ne termine pas son impulsion trop tôt, et le préchargement reprend après lui ;
+    - quatre flashs déclenchés en même temps, trois fois : le journal montre les quatre impulsions à chaque fois, Flash 1 mesure 102,25 µs les trois fois. Flashs 2 à 4 non observés à l'analyseur.
 - Changement de comportement : un tir sur un flash dont l'impulsion préchargée précédente n'est pas finie la relance (la sortie reste haute, la nouvelle largeur compte à partir du nouveau tir). Avant, le pilote mettait le second tir en file derrière le premier.
 
 ### Corrigé
