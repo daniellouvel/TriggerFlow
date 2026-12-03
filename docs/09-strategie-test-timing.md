@@ -49,6 +49,7 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 | PULSE FLASH 100 µs (RMT) | Carte V3, firmware 0.3.6, Flash 1 en sortie d'optocoupleur | Analyseur logique 12 MHz | 1884 | 102,17 µs | 102,33 µs | 102,28 µs | 0,04 µs | **Mesuré 2026-12-02, voir §9.4.1** |
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout) | Carte V3, firmware 0.3.6, `INPUT` (Entrée 1) → `FLASH_TRIGGER` (Flash 1) | Analyseur logique 12 MHz | 1884 | 48,50 µs | 62,83 µs | 49,20 µs | 0,73 µs | **Mesuré 2026-12-02, voir §9.4.1** |
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout), pire cas | Carte V3, firmware 0.3.7 (240 MHz), 3 clients Wi-Fi, page web rechargée | Analyseur logique 4 MHz | 9000 | 20,50 µs | 58,75 µs | 21,25 µs (médiane) | 0,90 µs | **Mesuré 2026-12-03, voir §9.4.1** |
+| WAIT PHOTOGATE → FLASH (latence bout-en-bout), sortie lancée depuis l'interruption | Carte V3, firmware 0.3.10, 2 clients Wi-Fi | Analyseur logique 4 MHz | 10000 | 5,50 µs | 7,50 µs | 6,25 µs (médiane) | 0,31 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Vanne 1, entrée → ouverture puis durée d'impulsion | Carte V3, firmware 0.3.6, vraie électrovanne 12 V 2,5 W | Analyseur logique 4 MHz | 150 (5 ms) | 31,75 µs | 51,25 µs | 33,34 µs | 3,26 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Deux vannes parallèles (déphasage 20 ms vs 35 ms) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | GPIO standard vs GPIO dédié (latence front→réaction) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
@@ -158,6 +159,44 @@ Même montage et même programme que pour la 0.3.6, analyseur à 4 MHz.
   - un `STOP` envoyé pendant une impulsion préparée de 2 s la coupe à 501,36 ms ;
   - une impulsion de 4 s (trop longue pour être préparée, envoyée par le pilote RMT) mesure 4 000 295 µs, et les impulsions de 100 µs qui l'encadrent mesurent 102,25 à 102,50 µs ;
   - quatre flashs commandés en même temps, trois fois : les quatre sont journalisés et Flash 1 mesure 102,25 µs. Les flashs 2 à 4 n'étaient pas reliés à l'analyseur.
+
+**Firmware 0.3.9 : références avant le tir depuis l'interruption, 3 décembre 2026**
+
+Analyseur à 4 MHz, même montage.
+
+- **Mode tir (`START` avec `shoot_mode`, Wi-Fi coupé), Entrée 1 → Flash 1** : 9 trains de 1000, N = 9000, aucune impulsion sans réaction. Min 20,50 ; p50 21,25 ; p99 22,25 ; p99,9 26,50 ; max 27,00 µs. 72 valeurs au-dessus de 25 µs, toutes dans le même train (montée lente de 24 à 27 µs, cause inconnue), aucune au-dessus de 30 µs. Un dixième train : non mesuré (capture arrêtée d'elle-même).
+- **Entrée 1 → `DELAY` → Flash 1, Wi-Fi actif (2 clients)**, temps en plus du délai : +24,00 µs en médiane à 100 µs et à 1 ms (N = 1000 chacun), +24,50 µs à 8 ms (N = 1000), +27,50 µs à 50 ms (N = 60). Max : +26,25 ; +28,25 ; +25,25 ; +28,25 µs.
+
+**Firmware 0.3.10 (sorties lancées depuis l'interruption), 3 décembre 2026**
+
+Les sorties natives qui suivent une `Entrée` ou un `DELAY` sont préparées par le moteur et lancées par l'interruption qui termine l'attente (front d'entrée ou alarme GPTimer), voir `firmware/CHANGELOG.md`. Même montage, analyseur à 4 MHz, Wi-Fi actif avec 2 clients pendant toutes les mesures (page web non rechargée).
+
+| Mesure | N | Min | p50 | p99 | Max | Écart-type | 0.3.9 (p50) |
+|---|---|---|---|---|---|---|---|
+| Entrée 1 → Flash 1 (10 trains de 1000 à 100 Hz) | 10 000 | 5,50 µs | 6,25 µs | 6,75 µs | 7,50 µs | 0,31 µs | 21,25 µs |
+| Entrée 1 → `DELAY` 100 µs → Flash 1, en plus du délai | 1000 | +9,25 µs | +10,00 µs | +10,50 µs | +22,75 µs | 0,51 µs | +24,00 µs |
+| Idem, `DELAY` 1 ms | 1000 | +9,50 µs | +10,00 µs | +10,50 µs | +10,75 µs | 0,31 µs | +24,00 µs |
+| Idem, `DELAY` 8 ms | 1000 | +10,00 µs | +10,50 µs | +11,00 µs | +13,00 µs | 0,34 µs | +24,50 µs |
+| Idem, `DELAY` 50 ms | 60 | +13,00 µs | +13,50 µs | +14,10 µs | +14,25 µs | 0,30 µs | +27,50 µs |
+
+- **Aucune impulsion d'entrée sans réaction et aucune impulsion en double** sur toutes ces captures (un seul front de sortie par période d'entrée). Largeur de l'impulsion de flash de 100 µs : 102,00 à 102,25 µs.
+- **Délai 100 µs** : une seule valeur au-dessus de +15 µs (+22,75 µs) sur 1000. Cause non cherchée.
+- **Pourquoi environ +10 µs avec un délai et 6,25 µs sans** : le délai est compté à partir du moment où la tâche moteur traite le front, pas de l'interruption elle-même. C'est l'explication la plus probable ; elle n'a pas été vérifiée.
+
+Vanne 1 (vraie électrovanne 12 V, D3) :
+
+| Programme | N | Mesure | Min | p50 | Max | Écart-type |
+|---|---|---|---|---|---|---|
+| Entrée → `VALVE` on → `DELAY` 5 ms → `VALVE` off | 300 | ouverture après l'entrée | 4,75 µs | 4,75 µs | 5,00 µs | 0,12 µs |
+| | | fermeture comptée depuis l'entrée | 5 013,00 µs | 5 013,75 µs | 5 014,25 µs | 0,31 µs |
+| Entrée → `DELAY` 1 ms → `FLASH_TRIGGER` (Flash 1) et `VALVE` impulsion 5 ms en parallèle | 300 | Flash 1 après l'entrée | 1 009,50 µs | 1 010,00 µs | 1 010,50 µs | 0,31 µs |
+| | | ouverture de la vanne après l'entrée | 1 007,75 µs | 1 008,25 µs | 1 009,00 µs | 0,31 µs |
+| | | durée ouverte de la vanne | 5 006,75 µs | 5 007,00 µs | 5 052,25 µs | 2,97 µs |
+
+- **Comparaison avec la 0.3.6** (mode on/off, 5 ms) : ouverture 28,88 → 4,75 µs en médiane, fermeture 5 031,00 → 5 013,75 µs.
+- **Durée de l'impulsion de vanne** : 2 valeurs sur 300 sont trop longues (5 031,50 et 5 052,25 µs). L'ouverture vient de l'interruption, mais la fermeture reste programmée par la tâche moteur (`esp_timer`), ce qui pourrait l'expliquer. Non démontré.
+- `hardware_smoke_test.py` : 15 scénarios sur 15 réussis sur la 0.3.10.
+- **Non mesuré sur la 0.3.10** : flashs 2 à 4 et vannes 2 à 6 (pas de voie d'analyseur libre), mode tir avec Wi-Fi coupé, rechargement de page web pendant la capture, sorties après un `Si`/`Logique`/`Convergence` (elles ne passent pas par l'interruption).
 
 **Limites de ces mesures**
 
