@@ -6,6 +6,24 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.7 — 2026-12-03
+
+### Amélioré
+- Latence entrée → flash. Mesurée sur la carte V3 en 0.3.6 : 49,17 µs en médiane. La répartition relevée avec une image d'essai instrumentée (compteurs de cycles, 160 MHz) montre un chemin limité par le logiciel : interruption 7,7 µs, passage à la tâche moteur 7,1 µs, verrou 2,8 µs, moteur 7,7 µs, préparation 1,4 µs, `rmt_transmit` 19,8 µs.
+  - Processeur à 240 MHz au lieu de 160 MHz (`sdkconfig.defaults`). Consommation et échauffement à 240 MHz non mesurés.
+  - Impulsion RMT préchargée (`hal_esp32s3.c`) : une impulsion qui tient dans le bloc mémoire du canal (48 mots, jusqu'à 3 s environ) y est écrite une fois par largeur, et un tir ne fait plus que remettre le pointeur de lecture à zéro et démarrer le canal. Les impulsions plus longues, et le premier tir après un passage par le pilote, utilisent `rmt_transmit` comme avant.
+  - Mesuré avec les images d'essai équivalentes, carte V3, Wi-Fi actif, analyseur 12 MHz, une capture chacune : 34,17 µs en médiane à 240 MHz seul (N = 117), 21,42 µs avec l'impulsion préchargée (N = 222, 20,92 à 22,25 µs, écart-type 0,30 µs).
+  - Image 0.3.7 de production, flashée et mesurée sur la carte V3 le 3/12/2026 (`GET_INFO` = 0.3.7), Wi-Fi actif avec 2 clients, page web non rechargée (différent des mesures 0.3.6), une capture chacune :
+    - entrée → Flash 1, analyseur 12 MHz, 1000 impulsions à 10 ms : 1000 réactions sur 1000, 20,75 à 22,42 µs, médiane 21,25 µs, p99 21,75 µs, écart-type 0,29 µs (0.3.6 : médiane 49,17 µs). Impulsion de 100 µs : 102,17 à 102,33 µs, inchangée.
+    - vanne 1 (vraie électrovanne 12 V 2,5 W, sortie GPIO + `esp_timer`, sans RMT), analyseur 4 MHz, 150 impulsions de 5 ms à 50 ms : 150 sur 150, ouverture 21,75 à 38,75 µs après l'entrée, médiane 21,75 µs (0.3.6 : 32,00 µs) ; durée ouverte 5006,25 à 5007,00 µs, médiane 5006,75 µs (0.3.6 : 5009,50 µs). Le gain de la vanne vient des 240 MHz seuls.
+- Changement de comportement : un tir sur un flash dont l'impulsion préchargée précédente n'est pas finie la relance (la sortie reste haute, la nouvelle largeur compte à partir du nouveau tir). Avant, le pilote mettait le second tir en file derrière le premier.
+
+### Corrigé
+- Impulsion RMT dont la largeur tombe exactement sur une fin de symbole (multiples de 65 534 µs) : la dernière moitié de symbole était remplacée par la queue basse d'un tick, l'impulsion sortait trop courte. Un mot bas séparé est maintenant ajouté. Non observé sur la carte, trouvé à la relecture.
+
+### Mesuré (0.3.6, après sa publication)
+- L'image 0.3.6 de production a été flashée et mesurée sur la carte V3 le 2-3/12/2026 : `docs/09-strategie-test-timing.md` §9.4.1 (latence entrée → Flash 1, `DELAY`, vanne 1 sur une vraie électrovanne).
+
 ## 0.3.6 — 2026-12-02
 
 ### Corrigé

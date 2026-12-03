@@ -52,3 +52,10 @@ CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 # FreeRTOS calls on that path (queue receive, mutex) are in flash by default
 # in IDF 6.0: this moves them to IRAM too (2026-12-02).
 CONFIG_FREERTOS_IN_IRAM=y
+
+# 240 MHz instead of the default 160 MHz (0.3.7, 2026-12-03). The input ->
+# Flash 1 path is software-bound (ISR, task switch, scheduler, pulse start):
+# measured on the V3 board with an essai image, 49.17 -> 34.17 us median at
+# 240 MHz alone (docs/09-strategie-test-timing.md §9.4.1). Power draw and
+# heat at 240 MHz were not measured.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y

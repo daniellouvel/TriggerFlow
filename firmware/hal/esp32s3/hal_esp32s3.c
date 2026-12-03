@@ -4,6 +4,8 @@
 #include "board_v3.h"
 #include "driver/gpio.h"
 #include "driver/rmt_tx.h"
+#include "esp_private/rmt.h" /* rmt_get_channel_id(), for the preloaded pulse */
+#include "hal/rmt_ll.h"
 #include "driver/mcpwm_prelude.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_timer.h"
@@ -81,6 +83,26 @@ static rmt_encoder_handle_t s_rmt_copy_encoder;
  * valid until that slot's transmission completes, so slots can't share
  * one scratch buffer. ~2.5KB of static RAM in total. */
 static rmt_symbol_word_t s_rmt_symbols[TF_ESP32S3_RMT_SLOTS][TF_ESP32S3_PULSE_MAX_SYMBOLS];
+
+/* Preloaded pulse (0.3.7, 2026-12-03). rmt_transmit() cost about 20 us of
+ * the 49 us input -> Flash 1 latency measured on the V3 board (cycle
+ * counters, 160 MHz): encoder, queue and driver bookkeeping at every shot.
+ * A pulse that fits in the channel's own memory block (48 words, so up to
+ * about 3 s) is instead written there once per width, with the driver's TX
+ * interrupts off for that channel; a shot is then only "rewind the read
+ * pointer, start", and the symbols stay in place for the next one. Longer
+ * pulses, and the first shot after anything else wrote the block, go through
+ * rmt_transmit() as before. Measured with the essai image (240 MHz + this):
+ * 21.42 us median, docs/09-strategie-test-timing.md §9.4.1.
+ *
+ * A shot on a channel still sending the previous preloaded pulse restarts
+ * it (the output stays high and the new width counts from now); the
+ * rmt_transmit() path queued it behind instead, which with the 1-tick low
+ * tail between them also read as one long pulse. */
+#define TF_ESP32S3_RMT_BLOCK_WORDS SOC_RMT_MEM_WORDS_PER_CHANNEL
+extern uint32_t RMTMEM; /* RMT memory base, esp32s3.peripherals.ld; TX channel n owns block n */
+static int s_rmt_hw_channel[TF_ESP32S3_RMT_SLOTS];        /* -1 = not known yet */
+static uint32_t s_rmt_loaded_width[TF_ESP32S3_RMT_SLOTS]; /* width in the block, 0 = none */
 
 /* Fallback pulse: GPIO high now, a one-shot esp_timer drives it low.
  * Dispatched from the timer interrupt when the build allows it
@@ -246,6 +268,8 @@ void hal_esp32s3_init(void) {
     memset(s_expander_pulse_timer, 0, sizeof(s_expander_pulse_timer));
     for (int slot = 0; slot < TF_ESP32S3_RMT_SLOTS; slot++) {
         s_rmt_slot_gpio[slot] = GPIO_NUM_NC;
+        s_rmt_hw_channel[slot] = -1;
+        s_rmt_loaded_width[slot] = 0;
     }
     memset(s_digital_configured, 0, sizeof(s_digital_configured));
     memset(s_adc_configured, 0, sizeof(s_adc_configured));
@@ -499,17 +523,27 @@ static int ensure_rmt_configured(gpio_num_t gpio) {
         return -1;
     }
     ESP_ERROR_CHECK(rmt_enable(s_rmt_channel[slot]));
+    int hw = -1;
+    if (rmt_get_channel_id(s_rmt_channel[slot], &hw) != ESP_OK || hw < 0) {
+        hw = -1; /* no preloaded pulse on this slot: rmt_transmit() only */
+    }
+    s_rmt_hw_channel[slot] = hw;
+    s_rmt_loaded_width[slot] = 0;
     s_rmt_slot_gpio[slot] = gpio;
     /* RMT now owns the pad: plain gpio_set_level() no longer reaches it. */
     s_digital_configured[gpio] = true;
     return slot;
 }
 
-static void rmt_pulse(int slot, uint32_t width_ticks) {
-    rmt_symbol_word_t *symbols = s_rmt_symbols[slot];
+/* Fills `symbols` with a HIGH pulse of `width_ticks` ending LOW, at most
+ * `max` words. Returns the word count, or 0 if it did not fit. */
+static size_t rmt_build_pulse(rmt_symbol_word_t *symbols, size_t max, uint32_t width_ticks) {
     size_t count = 0;
     uint32_t remaining = width_ticks;
-    while (remaining > 0 && count < TF_ESP32S3_PULSE_MAX_SYMBOLS) {
+    while (remaining > 0) {
+        if (count >= max) {
+            return 0;
+        }
         uint16_t first = (remaining > TF_ESP32S3_RMT_MAX_TICKS) ? (uint16_t)TF_ESP32S3_RMT_MAX_TICKS
                                                                 : (uint16_t)remaining;
         remaining -= first;
@@ -522,16 +556,88 @@ static void rmt_pulse(int slot, uint32_t width_ticks) {
             symbols[count].duration1 = second;
             symbols[count].level1 = 1;
         } else {
-            /* Last symbol: a minimal LOW tail is what actually drives the
-             * output back to rest at the end of the train. */
-            symbols[count].duration1 = 1;
+            symbols[count].duration1 = 1; /* LOW tail: back to rest */
             symbols[count].level1 = 0;
         }
         count++;
     }
     if (count > 0 && symbols[count - 1].level1 != 0) {
-        symbols[count - 1].duration1 = 1;
-        symbols[count - 1].level1 = 0;
+        if (count >= max) {
+            return 0;
+        }
+        symbols[count].duration0 = 1;
+        symbols[count].level0 = 0;
+        symbols[count].duration1 = 1;
+        symbols[count].level1 = 0;
+        count++;
+    }
+    return count;
+}
+
+/* Writes the pulse into the channel's memory block, followed by the
+ * all-zero end marker. false if it does not fit (or the slot has no known
+ * hardware channel): the caller then uses rmt_transmit(). Runs only when
+ * the width changes, so the build on the stack is not on the usual path. */
+static bool rmt_preload(int slot, uint32_t width_ticks) {
+    int ch = s_rmt_hw_channel[slot];
+    if (ch < 0) {
+        return false;
+    }
+    rmt_symbol_word_t words[TF_ESP32S3_RMT_BLOCK_WORDS];
+    size_t count = rmt_build_pulse(words, TF_ESP32S3_RMT_BLOCK_WORDS - 1, width_ticks);
+    if (count == 0) {
+        return false;
+    }
+    words[count].val = 0; /* end marker */
+    count++;
+    rmt_ll_tx_stop(&RMT, ch);
+    volatile uint32_t *mem = &RMTMEM + (size_t)ch * TF_ESP32S3_RMT_BLOCK_WORDS;
+    for (size_t i = 0; i < count; i++) {
+        mem[i] = words[i].val;
+    }
+    /* The driver does not know about these shots: its end-of-transmission
+     * interrupt must not fire for them. rmt_transmit() enables it again
+     * for its own transactions (rmt_tx_do_transaction). */
+    rmt_ll_enable_interrupt(&RMT, RMT_LL_EVENT_TX_MASK(ch), false);
+    rmt_ll_clear_interrupt_status(&RMT, RMT_LL_EVENT_TX_MASK(ch));
+    rmt_ll_tx_enable_loop(&RMT, ch, false);
+    rmt_ll_tx_fix_idle_level(&RMT, ch, 0, true);
+    s_rmt_loaded_width[slot] = width_ticks;
+    return true;
+}
+
+/* One shot of the preloaded pulse. false = not possible, use rmt_pulse(). */
+static bool rmt_preloaded_pulse(int slot, uint32_t width_ticks) {
+    if (s_rmt_loaded_width[slot] != width_ticks && !rmt_preload(slot, width_ticks)) {
+        return false;
+    }
+    int ch = s_rmt_hw_channel[slot];
+    rmt_ll_tx_reset_pointer(&RMT, ch);
+    rmt_ll_tx_start(&RMT, ch);
+    return true;
+}
+
+static void rmt_pulse(int slot, uint32_t width_ticks) {
+    int ch = s_rmt_hw_channel[slot];
+    if (s_rmt_loaded_width[slot] != 0 && ch >= 0) {
+        /* Hand the channel back to the driver: stop a preloaded shot that
+         * may still run, and drop the end-of-transmission flags those
+         * shots left behind, or the driver would see its own transaction
+         * as finished the moment it enables the interrupt. */
+        rmt_ll_tx_stop(&RMT, ch);
+        rmt_ll_clear_interrupt_status(&RMT, RMT_LL_EVENT_TX_MASK(ch));
+    }
+    s_rmt_loaded_width[slot] = 0; /* the driver rewrites the block */
+    rmt_symbol_word_t *symbols = s_rmt_symbols[slot];
+    /* hal_pulse_output() clamps the width to TF_ESP32S3_PULSE_MAX_TICKS,
+     * which TF_ESP32S3_PULSE_MAX_SYMBOLS is sized for. Before 0.3.7 a
+     * width ending exactly on a full symbol had its last 32767-tick half
+     * replaced by the 1-tick LOW tail (pulse too short); the builder now
+     * adds a separate LOW word instead. */
+    size_t count = rmt_build_pulse(symbols, TF_ESP32S3_PULSE_MAX_SYMBOLS, width_ticks);
+    if (count == 0) {
+        ESP_LOGW(TAG, "pulse of %" PRIu32 " ticks does not fit on GPIO%d", width_ticks, (int)s_rmt_slot_gpio[slot]);
+        return;
     }
 
     rmt_transmit_config_t tx_cfg = { .loop_count = 0 };
@@ -651,7 +757,9 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
      * one gets the esp_timer pulse. */
     int slot = rmt_slot_of(gpio);
     if (slot >= 0) {
-        rmt_pulse(slot, width_ticks);
+        if (!rmt_preloaded_pulse(slot, width_ticks)) {
+            rmt_pulse(slot, width_ticks);
+        }
     } else {
         soft_pulse(gpio, width_ticks);
     }
@@ -711,6 +819,13 @@ void hal_pulse_abort(uint16_t channel) {
     }
     int slot = rmt_slot_of(gpio);
     if (slot >= 0) {
+        if (s_rmt_hw_channel[slot] >= 0) {
+            /* A preloaded shot is invisible to the driver: stop it here.
+             * Reload at the next shot, whatever disable/enable does to
+             * the block. */
+            rmt_ll_tx_stop(&RMT, s_rmt_hw_channel[slot]);
+        }
+        s_rmt_loaded_width[slot] = 0;
         ESP_ERROR_CHECK_WITHOUT_ABORT(rmt_disable(s_rmt_channel[slot]));
         ESP_ERROR_CHECK_WITHOUT_ABORT(rmt_enable(s_rmt_channel[slot]));
         return;
