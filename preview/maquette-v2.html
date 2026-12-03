@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TriggerFlow, maquette v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Maquette seule : aucun fichier de l'application n'est modifié.
+   * Les couleurs sont celles de l'éditeur actuel (pc-editor/src/editor.css),
+   * reprises telles quelles. Ce qui change : la structure, l'échelle de texte,
+   * et la place donnée aux durées. */
+  :root {
+    --bg: #eef1f4; --surface: #ffffff; --surface-2: #f5f7f9;
+    --border: #d7dde3; --border-strong: #b9c2cb;
+    --text: #1a212b; --text-dim: #5c6b7a; --text-faint: #8b96a3;
+    --accent: #0f8f88; --accent-ink: #ffffff;
+    --cat-control: #6a5cd6; --cat-time: #b4791a; --cat-input: #0f8f88;
+    --cat-output: #c1402b; --cat-special: #a63d8f; --activity: #2fae4a;
+    --shadow: 0 1px 2px rgba(20, 30, 40, .06), 0 6px 16px rgba(20, 30, 40, .06);
+    /* Trois tailles, pas plus. */
+    --t-meta: 12px; --t-body: 14px; --t-title: 16px;
+    --sans: "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #10151b; --surface: #171e26; --surface-2: #1c2430;
+      --border: #2b3543; --border-strong: #3c4a5a;
+      --text: #e7edf2; --text-dim: #93a3b3; --text-faint: #5c6b7a;
+      --accent: #3fd0c4; --accent-ink: #08201d;
+      --cat-control: #a99bff; --cat-time: #e8a33d; --cat-input: #3fd0c4;
+      --cat-output: #ef6a54; --cat-special: #e07ad0; --activity: #4ecb6a;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 28px rgba(0, 0, 0, .4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-body)/1.4 var(--sans); }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .shell { height: 100vh; min-height: 620px; display: grid; grid-template-rows: auto 1fr; }
+
+  /* ---------- Barre de commande : une ligne, trois zones ---------- */
+  .bar { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .brand { font-weight: 600; font-size: var(--t-title); padding-right: 14px; border-right: 1px solid var(--border); white-space: nowrap; }
+  .brand em { font-style: normal; color: var(--accent); }
+  .prog { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .prog input { width: 230px; border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; background: transparent; font-family: var(--mono); }
+  .prog input:hover, .prog input:focus { border-color: var(--border); background: var(--surface-2); }
+  .unsaved { width: 8px; height: 8px; border-radius: 50%; background: var(--cat-time); flex: none; }
+  .tools { display: flex; gap: 2px; }
+  .ico { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text-dim); cursor: pointer; }
+  .ico:hover { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+  .grow { flex: 1; }
+
+  /* Un seul endroit dit dans quel état est la carte. */
+  .link { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); white-space: nowrap; }
+  .led { width: 9px; height: 9px; border-radius: 50%; background: var(--activity); box-shadow: 0 0 0 3px color-mix(in srgb, var(--activity) 22%, transparent); }
+  .link small { font: var(--t-meta) var(--mono); color: var(--text-dim); }
+
+  .btn { height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: var(--border-strong); }
+  .btn.quiet { border-color: transparent; color: var(--text-dim); }
+  .btn.go { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 0 18px; }
+  .btn.stop { color: var(--cat-output); }
+  .run { display: flex; gap: 6px; padding-left: 14px; border-left: 1px solid var(--border); }
+
+  /* ---------- Corps : blocs, programme, bloc sélectionné ---------- */
+  .body { display: grid; grid-template-columns: 196px minmax(0, 1fr) 320px; min-height: 0; }
+  .side { background: var(--surface); border-right: 1px solid var(--border); padding: 12px; overflow-y: auto; }
+  .side.right { border-right: 0; border-left: 1px solid var(--border); padding: 0; }
+  .h { font-size: var(--t-meta); font-weight: 600; color: var(--text-dim); margin: 0 0 8px; }
+
+  .search { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); margin-bottom: 12px; }
+  .fam { margin-bottom: 14px; }
+  .fam-name { display: flex; align-items: center; gap: 7px; font-size: var(--t-meta); font-weight: 600; margin-bottom: 4px; }
+  .dot { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+  /* Un bloc de la palette ressemble à un bloc, pas à un champ de saisie. */
+  .chip { display: block; width: 100%; text-align: left; padding: 6px 9px 6px 12px; margin-bottom: 3px; border: 0; border-left: 3px solid currentColor; border-radius: 0 5px 5px 0; background: var(--surface-2); cursor: grab; }
+  .chip span { color: var(--text); }
+  .chip:hover { background: color-mix(in srgb, currentColor 9%, var(--surface-2)); }
+  .c-control { color: var(--cat-control); } .c-time { color: var(--cat-time); } .c-input { color: var(--cat-input); }
+  .c-output { color: var(--cat-output); } .c-special { color: var(--cat-special); }
+
+  .center { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+  .canvas { position: relative; overflow: hidden; background-image: radial-gradient(var(--border-strong) 1px, transparent 1px); background-size: 22px 22px; background-position: 11px 11px; }
+  .stage { position: absolute; left: 50%; top: 50%; width: 640px; height: 440px; transform: translate(-50%, -50%); }
+  .stage svg { position: absolute; inset: 0; }
+  .stage path { fill: none; stroke: var(--border-strong); stroke-width: 1.6; }
+
+  /* Bloc : le nom, puis la durée en grand. La couleur dit la famille. */
+  .node { position: absolute; width: 190px; padding: 9px 12px 10px 16px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 7px; box-shadow: var(--shadow); }
+  .node::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; border-radius: 7px 0 0 7px; background: currentColor; }
+  .node b { display: block; color: var(--text); font-weight: 600; }
+  .node .val { display: flex; align-items: baseline; gap: 7px; margin-top: 1px; }
+  .node .num { font: 500 var(--t-title) var(--mono); color: var(--text); }
+  .node .what { font-size: var(--t-meta); color: var(--text-dim); }
+  .node.sel { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent), var(--shadow); }
+  .pin { position: absolute; left: 50%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--text); border: 2px solid var(--surface); }
+  .pin.in { top: -6px; } .pin.out { bottom: -6px; }
+  .zoom { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .zoom button { width: 30px; height: 28px; border: 0; border-bottom: 1px solid var(--border); background: none; cursor: pointer; }
+  .zoom button:last-child { border-bottom: 0; }
+
+  /* ---------- Bas : tout ce qui concerne l'exécution ---------- */
+  .dock { background: var(--surface); border-top: 1px solid var(--border); }
+  .tabs { display: flex; align-items: center; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); }
+  .tab { padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-dim); cursor: pointer; }
+  .tab.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  .tabs .meta { margin-left: auto; font: var(--t-meta) var(--mono); color: var(--text-dim); }
+  .scope { padding: 10px 14px 12px; display: grid; grid-template-columns: 96px 1fr; row-gap: 6px; column-gap: 10px; align-items: center; }
+  .scope .name { font-size: var(--t-meta); color: var(--text-dim); }
+  .axis { display: flex; justify-content: space-between; font: var(--t-meta) var(--mono); color: var(--text-faint); }
+  .lane { position: relative; height: 18px; border-bottom: 1px solid var(--border); }
+  .lane i { position: absolute; top: 2px; bottom: 0; background: currentColor; border-radius: 2px 2px 0 0; }
+  .lane i.wait { top: 7px; bottom: 3px; background: color-mix(in srgb, currentColor 45%, transparent); border-radius: 1px; }
+  .lane u { position: absolute; top: -17px; font: var(--t-meta) var(--mono); color: var(--text-dim); text-decoration: none; transform: translateX(6px); white-space: nowrap; }
+
+  /* ---------- Droite : le bloc sélectionné, et rien d'autre ---------- */
+  .who { padding: 14px 14px 12px; border-bottom: 1px solid var(--border); border-left: 5px solid var(--cat-special); }
+  .who .kind { font-size: var(--t-meta); color: var(--cat-special); font-weight: 600; }
+  .who strong { display: block; font-size: var(--t-title); }
+  .sect { padding: 12px 14px 14px; border-bottom: 1px solid var(--border); }
+  .f { margin-bottom: 10px; }
+  .f:last-child { margin-bottom: 0; }
+  .f label { display: block; font-size: var(--t-meta); color: var(--text-dim); margin-bottom: 4px; }
+  .f input, .f select { width: 100%; height: 34px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
+  .two { display: grid; grid-template-columns: 1fr 86px; gap: 6px; }
+  .two input { font-family: var(--mono); font-weight: 500; text-align: right; }
+  .sw { display: flex; gap: 7px; }
+  .sw span { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); }
+  .sw span.on { box-shadow: 0 0 0 2px var(--text); }
+  .hint { font-size: var(--t-meta); color: var(--text-dim); margin: 6px 0 0; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; font-size: var(--t-body); }
+  .kv dt { color: var(--text-dim); } .kv dd { margin: 0; font-family: var(--mono); }
+
+  @media (max-width: 960px) {
+    .shell { height: auto; }
+    .bar { flex-wrap: wrap; }
+    .body { grid-template-columns: 1fr; }
+    .side { border: 0; border-bottom: 1px solid var(--border); }
+    .side.left { display: flex; gap: 12px; overflow-x: auto; }
+    .side.left .search, .side.left > .h { display: none; }
+    .fam { margin: 0; min-width: 150px; }
+    .canvas { height: 470px; }
+    .side.right { border-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header class="bar">
+    <div class="brand">Trigger<em>Flow</em></div>
+    <div class="prog">
+      <input value="Deux vannes synchronisées" aria-label="Nom du programme">
+      <span class="unsaved" title="Modifications non enregistrées"></span>
+    </div>
+    <div class="tools">
+      <button class="ico" title="Annuler">↶</button>
+      <button class="ico" title="Rétablir">↷</button>
+      <button class="ico" title="Réorganiser et recentrer">▤</button>
+    </div>
+    <span class="grow"></span>
+    <div class="link" role="status"><span class="led"></span>Carte connectée <small>1,0 / 8 ko</small></div>
+    <button class="btn quiet">Recevoir</button>
+    <button class="btn">Envoyer</button>
+    <div class="run">
+      <button class="btn go">Démarrer</button>
+      <button class="btn">Pause</button>
+      <button class="btn stop">Arrêter</button>
+    </div>
+  </header>
+
+  <div class="body">
+
+    <aside class="side left" aria-label="Blocs">
+      <p class="h">Blocs</p>
+      <input class="search" placeholder="Rechercher un bloc" aria-label="Rechercher un bloc">
+      <div class="fam c-control"><div class="fam-name"><span class="dot"></span>Contrôle</div>
+        <button class="chip"><span>Fin</span></button><button class="chip"><span>Boucle</span></button><button class="chip"><span>Logique</span></button></div>
+      <div class="fam c-time"><div class="fam-name"><span class="dot"></span>Temps</div>
+        <button class="chip"><span>Délai</span></button><button class="chip"><span>Délai calculé</span></button></div>
+      <div class="fam c-input"><div class="fam-name"><span class="dot"></span>Entrées</div>
+        <button class="chip"><span>Entrée</span></button><button class="chip"><span>Chronomètre</span></button></div>
+      <div class="fam c-special"><div class="fam-name"><span class="dot"></span>Appareils</div>
+        <button class="chip"><span>Vanne</span></button><button class="chip"><span>Flash</span></button><button class="chip"><span>Prise connectée</span></button></div>
+    </aside>
+
+    <div class="center">
+      <section class="canvas" aria-label="Programme">
+        <div class="stage">
+          <svg viewBox="0 0 640 440" aria-hidden="true">
+            <path d="M320 58 V 110"/>
+            <path d="M320 172 C 320 215, 185 200, 185 245"/>
+            <path d="M320 172 C 320 215, 455 200, 455 245"/>
+            <path d="M185 307 C 185 350, 320 335, 320 378"/>
+            <path d="M455 307 C 455 350, 320 335, 320 378"/>
+          </svg>
+          <div class="node c-control" style="left:225px;top:0"><b>Départ</b><div class="val"><span class="what">début de la séquence</span></div><span class="pin out"></span></div>
+          <div class="node c-time" style="left:225px;top:110px"><span class="pin in"></span><b>Délai</b><div class="val"><span class="num">1 s</span></div><span class="pin out"></span></div>
+          <div class="node c-special sel" style="left:90px;top:245px"><span class="pin in"></span><b>Vanne 2</b><div class="val"><span class="num">100 ms</span><span class="what">impulsion</span></div><span class="pin out"></span></div>
+          <div class="node c-special" style="left:360px;top:245px"><span class="pin in"></span><b>Vanne 1</b><div class="val"><span class="num">100 ms</span><span class="what">impulsion</span></div><span class="pin out"></span></div>
+          <div class="node c-control" style="left:225px;top:378px"><span class="pin in"></span><b>Fin</b><div class="val"><span class="what">attend les deux branches</span></div></div>
+        </div>
+        <div class="zoom"><button title="Zoom avant">+</button><button title="Zoom arrière">−</button><button title="Tout voir">⛶</button></div>
+      </section>
+
+      <section class="dock" aria-label="Exécution">
+        <div class="tabs">
+          <button class="tab on">Chronogramme</button>
+          <button class="tab">Journal</button>
+          <button class="tab">Test des entrées et sorties</button>
+          <span class="meta">dernière séquence 1,100 s</span>
+        </div>
+        <div class="scope">
+          <span></span><div class="axis"><span>0</span><span>0,25 s</span><span>0,5 s</span><span>0,75 s</span><span>1 s</span><span>1,1 s</span></div>
+          <span class="name">Délai</span><div class="lane c-time"><i class="wait" style="left:0;width:90.9%"></i></div>
+          <span class="name">Vanne 2</span><div class="lane c-special"><i style="left:90.9%;width:9.1%"></i></div>
+          <span class="name">Vanne 1</span><div class="lane c-special"><i style="left:90.9%;width:9.1%"></i></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="side right" aria-label="Bloc sélectionné">
+      <div class="who"><span class="kind">Appareil</span><strong>Vanne 2</strong></div>
+      <div class="sect">
+        <div class="f"><label for="n">Nom sur le programme</label><input id="n" value="Vanne 2"></div>
+        <div class="f"><label>Couleur de repérage</label>
+          <div class="sw"><span style="background:#e5484d"></span><span style="background:#f76b15"></span><span style="background:#f5c400"></span><span style="background:#30a46c"></span><span style="background:#12a594"></span><span style="background:#3e63dd"></span><span style="background:#8e4ec6"></span><span class="on" style="background:#d6409f"></span></div></div>
+      </div>
+      <div class="sect">
+        <p class="h">Commande</p>
+        <div class="f"><label for="c">Sortie</label><select id="c"><option>Vanne 2</option></select></div>
+        <div class="f"><label for="e">Action</label><select id="e"><option>Impulsion</option></select></div>
+        <div class="f"><label for="d">Durée de l'impulsion</label><div class="two"><input id="d" value="100"><select aria-label="Unité"><option>ms</option></select></div>
+          <p class="hint">10 s au plus.</p></div>
+      </div>
+      <div class="sect">
+        <p class="h">Électrovanne branchée</p>
+        <div class="f"><label for="m">Modèle</label><select id="m"><option>Vanne 12 V standard</option></select></div>
+        <dl class="kv"><dt>Temps de réponse</dt><dd>18 ms</dd><dt>Commande envoyée</dt><dd>118 ms</dd></dl>
+      </div>
+    </aside>
+
+  </div>
+</div>
+</body>
+</html>
