@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 440" width="880" height="440" font-family="Segoe UI, Arial, sans-serif">
+  <title>Schéma de mise en route de TriggerFlow</title>
+  <defs>
+    <marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="880" height="440" fill="#ffffff"/>
+
+  <!-- Alimentation 12 V (prise DC) -->
+  <rect x="262" y="18" width="220" height="56" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1.5"/>
+  <text x="372" y="42" text-anchor="middle" font-size="13" font-weight="600" fill="#78350f">Alimentation 12 V</text>
+  <text x="372" y="62" text-anchor="middle" font-size="11" fill="#92400e">prise DC, centre positif</text>
+  <line x1="372" y1="74" x2="372" y2="100" stroke="#b45309" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#fl)"/>
+
+  <!-- Ordinateur -->
+  <rect x="20" y="150" width="170" height="130" rx="10" fill="#f1f5f9" stroke="#334155" stroke-width="2"/>
+  <rect x="34" y="164" width="142" height="76" rx="4" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="105" y="198" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">Éditeur</text>
+  <text x="105" y="218" text-anchor="middle" font-size="12" fill="#475569">dans Chrome ou Edge</text>
+  <text x="105" y="264" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">Ordinateur</text>
+
+  <!-- Liaison USB -->
+  <line x1="190" y1="200" x2="262" y2="200" stroke="#475569" stroke-width="3" marker-end="url(#fl)"/>
+  <text x="226" y="188" text-anchor="middle" font-size="12" fill="#334155">USB</text>
+  <text x="226" y="222" text-anchor="middle" font-size="11" fill="#64748b">réglages</text>
+
+  <!-- Carte -->
+  <rect x="262" y="100" width="220" height="250" rx="12" fill="#eef2ff" stroke="#4f46e5" stroke-width="2.5"/>
+  <text x="372" y="134" text-anchor="middle" font-size="17" font-weight="700" fill="#312e81">Carte TriggerFlow</text>
+  <text x="372" y="154" text-anchor="middle" font-size="12" fill="#4338ca">ESP32-S3</text>
+  <rect x="284" y="170" width="176" height="36" rx="6" fill="#ffffff" stroke="#a5b4fc"/>
+  <text x="372" y="193" text-anchor="middle" font-size="12" fill="#1e1b4b">Exécute le programme seule</text>
+  <rect x="284" y="216" width="176" height="36" rx="6" fill="#ffffff" stroke="#a5b4fc"/>
+  <text x="372" y="239" text-anchor="middle" font-size="12" fill="#1e1b4b">Crée son réseau Wi-Fi</text>
+  <rect x="284" y="262" width="176" height="36" rx="6" fill="#ffffff" stroke="#a5b4fc"/>
+  <text x="372" y="285" text-anchor="middle" font-size="12" fill="#1e1b4b">Sert la page web</text>
+  <text x="372" y="326" text-anchor="middle" font-size="11" fill="#4338ca">adresse 192.168.4.1 (par défaut)</text>
+
+  <!-- Réseau Wi-Fi -->
+  <line x1="482" y1="200" x2="590" y2="200" stroke="#0f766e" stroke-width="3" stroke-dasharray="2 0"/>
+  <path d="M600 170 q18 -16 36 0" fill="none" stroke="#0f766e" stroke-width="3"/>
+  <path d="M592 182 q26 -26 52 0" fill="none" stroke="#0f766e" stroke-width="3"/>
+  <path d="M584 194 q34 -34 68 0" fill="none" stroke="#0f766e" stroke-width="3"/>
+  <circle cx="618" cy="204" r="4" fill="#0f766e"/>
+  <text x="618" y="112" text-anchor="middle" font-size="13" font-weight="600" fill="#115e59">Réseau Wi-Fi « TriggerFlow »</text>
+  <text x="618" y="129" text-anchor="middle" font-size="11" fill="#115e59">nom et mot de passe réglés</text>
+  <text x="618" y="144" text-anchor="middle" font-size="11" fill="#115e59">par vous, dans l'éditeur</text>
+
+  <!-- Téléphone -->
+  <rect x="580" y="250" width="100" height="160" rx="14" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+  <rect x="590" y="266" width="80" height="120" rx="4" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="630" y="306" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">Page web</text>
+  <text x="630" y="324" text-anchor="middle" font-size="10" fill="#475569">192.168.4.1</text>
+  <text x="630" y="338" text-anchor="middle" font-size="10" fill="#475569">Démarrer, Pause</text>
+  <text x="630" y="432" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">Téléphone</text>
+  <!-- Ligne pointillée en pied de figure : rien d'autre -->
+
+  <!-- Prises -->
+  <rect x="715" y="262" width="150" height="88" rx="8" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+  <text x="790" y="288" text-anchor="middle" font-size="13" font-weight="600" fill="#14532d">Prises Wi-Fi</text>
+  <text x="790" y="307" text-anchor="middle" font-size="11" fill="#166534">Shelly Plug S</text>
+  <text x="790" y="326" text-anchor="middle" font-size="10" fill="#166534">ex. 192.168.4.50</text>
+  <text x="790" y="368" text-anchor="middle" font-size="11" fill="#14532d">rejoignent le même réseau</text>
+  <line x1="618" y1="210" x2="715" y2="262" stroke="#15803d" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="618" y1="210" x2="630" y2="250" stroke="#0f766e" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+  <!-- Légende -->
+  <text x="20" y="412" font-size="12" fill="#64748b">Trait plein : câble USB entre l'ordinateur et la carte.</text>
+  <text x="20" y="428" font-size="12" fill="#64748b">Trait pointillé : alimentation 12 V, et connexions Wi-Fi du téléphone et des prises au réseau de la carte.</text>
+</svg>
