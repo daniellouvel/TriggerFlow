@@ -20,7 +20,12 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
   - aucune impulsion en double ni manquante ; largeur du flash 102,00 à 102,25 µs ;
   - Délai 2 s : STOP pendant le délai, aucun flash ; PAUSE 0,5 s puis reprise, un seul flash, 2,502 s après le front ;
   - `hardware_smoke_test.py` : 15/15.
-- Non mesuré : 8 ms et 50 ms après la correction de l'heure du front, flashs 2 à 4, caméra, mode tir avec Wi-Fi coupé, délai de plus de 3 s (repli sur l'alarme, vérifié par la suite hôte seulement).
+- Mode tir (`START` avec `shoot_mode`, Wi-Fi coupé) mesuré le même jour sur l'image corrigée, mêmes résultats qu'avec le Wi-Fi actif :
+  - Entrée 1 → Flash 1 : 6,00 µs en médiane, 6,75 µs au maximum (3 trains, N = 2499), contre 21,25 et 27,00 µs en mode tir 0.3.9 ; la montée à 24-27 µs vue en 0.3.9 ne s'est pas reproduite ;
+  - Entrée 1 → Délai 1 ms → Flash 1 : +6,12 µs en médiane, +6,75 µs au maximum ;
+  - Délai 1 ms → Flash 1 et Vanne 1 en impulsion de 5 ms : flash +6,00 µs, ouverture de la vanne +8,00 µs, durée ouverte 5 005,00 à 5 005,50 µs (5 007,00 µs avec le Wi-Fi actif) ;
+  - Wi-Fi revenu après STOP (2 clients), puis `hardware_smoke_test.py` : 15/15.
+- Non mesuré : 8 ms et 50 ms après la correction de l'heure du front, flashs 2 à 4, caméra, délai de plus de 3 s (repli sur l'alarme, vérifié par la suite hôte seulement), prise connectée en mode tir avec la 0.3.11.
 
 ## 0.3.10 — 2026-12-03
 

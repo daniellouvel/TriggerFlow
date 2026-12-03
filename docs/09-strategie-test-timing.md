@@ -51,6 +51,7 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout), pire cas | Carte V3, firmware 0.3.7 (240 MHz), 3 clients Wi-Fi, page web rechargée | Analyseur logique 4 MHz | 9000 | 20,50 µs | 58,75 µs | 21,25 µs (médiane) | 0,90 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout), sortie lancée depuis l'interruption | Carte V3, firmware 0.3.10, 2 clients Wi-Fi | Analyseur logique 4 MHz | 10000 | 5,50 µs | 7,50 µs | 6,25 µs (médiane) | 0,31 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | DELAY → FLASH, délai compté par le RMT du flash, en plus du délai | Carte V3, firmware 0.3.11, 2 clients Wi-Fi | Analyseur logique 4 MHz | 870 (1 ms) | +5,50 µs | +6,75 µs | +6,25 µs (médiane, 1 ms) | 0,31 µs | **Mesuré 2026-12-03, voir §9.4.1** |
+| WAIT PHOTOGATE → FLASH (latence bout-en-bout), mode tir | Carte V3, firmware 0.3.11, Wi-Fi coupé (`shoot_mode`) | Analyseur logique 4 MHz | 2499 | 5,50 µs | 6,75 µs | 6,00 µs (médiane) | 0,31 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Vanne 1, entrée → ouverture puis durée d'impulsion | Carte V3, firmware 0.3.6, vraie électrovanne 12 V 2,5 W | Analyseur logique 4 MHz | 150 (5 ms) | 31,75 µs | 51,25 µs | 33,34 µs | 3,26 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Deux vannes parallèles (déphasage 20 ms vs 35 ms) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | GPIO standard vs GPIO dédié (latence front→réaction) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
@@ -235,7 +236,23 @@ STOP et PAUSE pendant le délai, image corrigée (Entrée → `DELAY` 2 s → Fl
 - **Témoin** (START, front, rien d'autre) : un flash 2,000 s après le front.
 - **PAUSE 0,5 s après le front, reprise 0,5 s plus tard** : un seul flash, 2,502 s après le front, aucun à 2 s. Le flash lancé par l'interruption a bien été arrêté, puis refait par le moteur à la reprise.
 - `hardware_smoke_test.py` : 15 scénarios sur 15 réussis sur l'image corrigée.
-- **Non mesuré sur la 0.3.11** : 8 ms et 50 ms sur l'image corrigée, flashs 2 à 4 et caméra, mode tir avec Wi-Fi coupé, délai de plus de 3 s (repli sur l'alarme), `SET_TRIM` pendant un délai.
+
+Mode tir (`START` avec `"shoot_mode": "on"`, Wi-Fi coupé pendant toute la séquence, vérifié par `GET_WIFI` après chaque train), image corrigée, même montage :
+
+| Mesure | N | Min | p50 | p99 | Max | Écart-type | Wi-Fi actif 0.3.11 (p50) | Mode tir 0.3.9 (p50) |
+|---|---|---|---|---|---|---|---|---|
+| Entrée 1 → Flash 1 (3 trains de 1000 à 100 Hz) | 2499 | 5,50 µs | 6,00 µs | 6,50 µs | 6,75 µs | 0,31 µs | 6,00 µs | 21,25 µs |
+| Entrée 1 → `DELAY` 1 ms → Flash 1, en plus du délai | 854 | +5,50 µs | +6,12 µs | +6,75 µs | +6,75 µs | 0,31 µs | +6,25 µs | non mesuré |
+| `DELAY` 1 ms → Flash 1, en parallèle de la vanne | 300 | +5,50 µs | +6,00 µs | +6,75 µs | +6,75 µs | 0,31 µs | +6,25 µs | non mesuré |
+| `DELAY` 1 ms → ouverture de Vanne 1, en parallèle | 300 | +7,25 µs | +8,00 µs | +8,50 µs | +8,50 µs | 0,30 µs | +8,00 µs | non mesuré |
+| durée ouverte de Vanne 1 (impulsion 5 ms) | 300 | 5 005,00 µs | 5 005,25 µs | 5 005,50 µs | 5 005,50 µs | 0,12 µs | 5 007,00 µs | non mesuré |
+
+- **Aucune impulsion manquante ni en double**, largeur du flash 102,00 à 102,25 µs. Chaque capture de 12,5 s couvre 784 à 876 fronts d'un train.
+- **Les tirs lancés depuis l'interruption ne dépendent plus du Wi-Fi** : mêmes chiffres avec et sans. La montée lente à 24-27 µs vue sur un train en mode tir 0.3.9 ne s'est pas reproduite (3 trains ici, 9 en 0.3.9).
+- **Fermeture de la vanne** : 1,75 µs plus tôt qu'avec le Wi-Fi actif. Elle reste faite par la tâche moteur, qui serait un peu plus rapide sans Wi-Fi. Interprétation non vérifiée.
+- Après `STOP`, le Wi-Fi est revenu avec ses 2 clients, puis `hardware_smoke_test.py` : 15 sur 15.
+
+- **Non mesuré sur la 0.3.11** : 8 ms et 50 ms sur l'image corrigée, flashs 2 à 4 et caméra, délai de plus de 3 s (repli sur l'alarme), `SET_TRIM` pendant un délai, sorties faites par la tâche moteur (après `Si`/`Logique`/`Convergence`, relais, PWM, servo) avec et sans Wi-Fi, page web rechargée pendant une capture, prise connectée en mode tir.
 
 **Limites de ces mesures**
 
