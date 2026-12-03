@@ -69,6 +69,50 @@ void hal_pulse_prepare(uint16_t channel);
  * without a special case. */
 void hal_pulse_abort(uint16_t channel);
 
+/* Output fired from the interrupt (2026-12-03). The engine prepares an output
+ * command in advance, while its context starts waiting on a DELAY or an
+ * input edge; the HAL then carries it out from the interrupt that ends the
+ * wait (GPTimer alarm or GPIO edge), without waiting for the engine task.
+ * Measured before this: ~21 us from the edge (or the end of the DELAY) to a
+ * flash, nearly all of it the hop from the interrupt to the engine task.
+ *
+ * A shot is identified by (seq, node): seq is the arming number the
+ * scheduler gives to one wait, node the output node it belongs to. When
+ * the engine reaches that node it calls hal_output_claim(): true means the
+ * interrupt already did the output (the engine must not do it again), false
+ * means it did not, and the shot is withdrawn so it can no longer fire --
+ * the engine then does the output itself. There is never a double output.
+ *
+ * Implementations with nothing to fire from an interrupt return false from
+ * hal_output_schedule(), and the engine behaves exactly as before. */
+typedef struct hal_shot_s {
+    uint16_t seq;
+    uint16_t node;
+    uint16_t channel;
+    bool     pulse;          /* true: pulse of width_ticks; false: write `level` */
+    bool     level;
+    uint32_t width_ticks;
+    bool     on_input;       /* true: on the next edge of input_channel; false: at `tick` */
+    uint16_t input_channel;
+    uint32_t tick;
+} hal_shot_t;
+
+/* Arms a shot. false: this output cannot be fired from an interrupt (not a
+ * native pin, no preloaded pulse, table full) -- the engine does it itself. */
+bool hal_output_schedule(const hal_shot_t *shot);
+
+/* See above. *fired_tick receives the tick the interrupt fired at (only
+ * when it returns true). For a pulse not done by a peripheral (a valve on
+ * a plain pin), the interrupt only raised the output: claim schedules its
+ * end, counted from *fired_tick, so the pulse keeps its width. */
+bool hal_output_claim(uint16_t seq, uint16_t node, uint32_t *fired_tick);
+
+/* Withdraws every shot of one arming (a cancelled context), or all of them
+ * (STOP, PAUSE, new program). A shot already fired is not undone: STOP's
+ * own safe-state handling deals with the outputs. */
+void hal_output_unschedule(uint16_t seq);
+void hal_output_unschedule_all(void);
+
 /* Continuous PWM carrier (MCPWM on ESP32-S3, docs/07-timing-esp32s3.md
  * §7.4) -- unlike hal_pulse_output(), this is not a one-shot: the signal
  * keeps oscillating at `freq_hz`/`duty_pct` until called again with

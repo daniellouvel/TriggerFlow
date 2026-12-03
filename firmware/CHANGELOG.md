@@ -6,6 +6,18 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.10 — 2026-12-03
+
+### Modifié
+- Sorties lancées depuis l'interruption : les sorties qui suivent une `Entrée` ou un `DELAY` (Flash 1-4, Vannes 1-6 en marche/arrêt ou en impulsion, Caméra, sortie impulsion), en parallèle ou enchaînées sans attente, jusqu'à 8 par attente, sont préparées à l'avance par le moteur et déclenchées par l'interruption qui termine l'attente (front d'entrée ou alarme GPTimer), sans attendre la tâche moteur. Le moteur constate ensuite que c'est fait (`hal_output_schedule`/`hal_output_claim`) et garde la suite de la séquence et le journal ; une sortie non déclenchée par l'interruption est faite par le moteur, comme avant, jamais deux fois. Restent faits par le moteur : relais et sortie réserve (MCP23017), PWM, servo, prises, sorties après un bloc intermédiaire (Si, Logique, Convergence) ou sur une jonction. STOP, PAUSE et un nouveau programme retirent les sorties préparées. Aucun changement dans l'éditeur.
+- Suite hôte verte (1167 vérifications, `test_isr_shots.c`, l'interruption y est simulée). Image 0.3.10 flashée sur la carte V3 et mesurée à l'analyseur 4 MHz le 3/12/2026, Wi-Fi actif avec 2 clients (détail dans `docs/09` §9.4.1) :
+  - Entrée 1 → Flash 1 : 6,25 µs en médiane, 7,50 µs au maximum (N = 10 000), contre 21,25 µs en 0.3.9 ;
+  - Entrée 1 → Délai → Flash 1 : délai + 10,00 µs en médiane (100 µs et 1 ms), + 10,50 µs (8 ms), + 13,50 µs (50 ms), contre + 24 à + 27,5 µs en 0.3.9 ;
+  - Vanne 1 en marche/arrêt : ouverture 4,75 µs après l'entrée (28,88 µs en 0.3.6) ;
+  - Flash 1 et Vanne 1 en impulsion de 5 ms en parallèle après un délai : les deux partent, aucune impulsion en double ; 2 durées de vanne sur 300 trop longues (5 031,5 et 5 052,25 µs), fermeture encore faite par la tâche moteur ;
+  - `hardware_smoke_test.py` : 15/15.
+- Non mesuré : flashs 2 à 4, vannes 2 à 6, mode tir avec Wi-Fi coupé.
+
 ## 0.3.9 — 2026-12-03
 
 ### Ajouté

@@ -21,6 +21,64 @@ static void free_context(ExecContext *ctx) {
     ctx->state = CTX_FREE;
 }
 
+/* Outputs fired from the interrupt (2026-12-03): at most this many outputs
+ * are armed per wait. Beyond, the engine fires the rest itself, as before. */
+#define TF_SHOTS_PER_WAIT 8
+
+/* Arms, for the interrupt that will end ctx's wait, the outputs that run
+ * right after it: the wait node's successors, and the outputs chained after
+ * them with nothing in between (fan-outs included). Each output so armed is
+ * then done by the HAL from the interrupt; the engine, when it gets there,
+ * only takes note (exec_digital_output()/exec_pulse_output()).
+ *
+ * A node is armed only if it runs at the very instant the wait ends: a
+ * native output, not a join (a join runs on its last arrival, not this
+ * one), no pre-command wait. The walk stops at anything else, at a node the
+ * HAL cannot fire (the engine must keep the order of the chain), and after
+ * an output that waits itself (response time, pulseWait). */
+static void arm_shots(Scheduler *s, ExecContext *ctx, uint16_t wait_node, bool on_input) {
+    ctx->shot_seq = 0;
+    uint16_t seq = ++s->shot_seq_last;
+    if (seq == 0) {
+        seq = ++s->shot_seq_last;
+    }
+    hal_shot_t base;
+    memset(&base, 0, sizeof(base));
+    base.seq = seq;
+    base.on_input = on_input;
+    base.input_channel = ctx->waiting_channel;
+    base.tick = ctx->wait_until_tick;
+
+    uint16_t stack[TF_SHOTS_PER_WAIT * TF_MAX_OUT_EDGES];
+    int depth = 0;
+    int armed = 0;
+    const NodeIR *wait = &s->graph->nodes[wait_node];
+    for (uint8_t i = 0; i < wait->out_edge_count && i < TF_MAX_OUT_EDGES; i++) {
+        stack[depth++] = wait->out_edges[i];
+    }
+    while (depth > 0 && armed < TF_SHOTS_PER_WAIT) {
+        uint16_t index = stack[--depth];
+        if (index == TF_NO_EDGE || index >= s->graph->node_count) continue;
+        const NodeIR *node = &s->graph->nodes[index];
+        if (node->in_edge_count != 1 || node->pre_wait_ticks > 0) continue;
+        hal_shot_t shot = base;
+        shot.node = index;
+        bool ends_chain = false;
+        if (!block_prepare_shot(node, &shot, &ends_chain)) continue;
+        if (!hal_output_schedule(&shot)) continue;
+        armed++;
+        if (ends_chain) continue;
+        for (uint8_t i = 0; i < node->out_edge_count && i < TF_MAX_OUT_EDGES; i++) {
+            if (depth < (int)(sizeof(stack) / sizeof(stack[0]))) {
+                stack[depth++] = node->out_edges[i];
+            }
+        }
+    }
+    if (armed > 0) {
+        ctx->shot_seq = seq;
+    }
+}
+
 /* Sibling cancellation (2026-09-22) -- see scheduler.h's doc comment for
  * the full reasoning and scope. Frees every OTHER parked context (not
  * `except`) whose very next stop, once woken, is `node_index`: a direct
@@ -32,6 +90,8 @@ int scheduler_cancel_siblings_at(Scheduler *s, uint16_t node_index, const ExecCo
         ExecContext *c = &s->contexts[i];
         if (c == except) continue;
         if ((c->state == CTX_WAITING_TIMER || c->state == CTX_WAITING_INPUT) && c->node_index == node_index) {
+            /* Its wait will never end: what it armed must not fire either. */
+            if (c->shot_seq != 0) hal_output_unschedule(c->shot_seq);
             free_context(c);
             cancelled++;
         }
@@ -136,6 +196,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                 branch->node_index = node->out_edges[i]; /* phase 0: fresh from alloc_context() */
                 branch->prev_node = ctx->node_index;
                 branch->ref_tick = ctx->ref_tick; /* every branch of a fan-out shares one t0 */
+                branch->shot_seq = ctx->shot_seq; /* an output armed past this fan-out finds its shot */
                 scheduler_advance(s, branch);
             }
             ctx->prev_node = ctx->node_index;
@@ -156,6 +217,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
             ctx->node_index = node->out_edges[0];
             ctx->phase = 0;
             ctx->state = CTX_WAITING_TIMER;
+            arm_shots(s, ctx, ctx->waited_node_index, false);
             return;
 
         case EXEC_WAIT_INPUT:
@@ -166,6 +228,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
             ctx->node_index = node->out_edges[0];
             ctx->phase = 0;
             ctx->state = CTX_WAITING_INPUT;
+            arm_shots(s, ctx, ctx->waited_node_index, true);
             return;
 
         case EXEC_WAIT_INPUT_REENTER:
@@ -197,6 +260,7 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
 }
 
 void scheduler_init(Scheduler *s, const Graph *g) {
+    hal_output_unschedule_all(); /* nothing armed for a previous program may fire */
     memset(s, 0, sizeof(*s));
     s->graph = g;
 }
@@ -214,7 +278,7 @@ void scheduler_start(Scheduler *s, uint16_t start_node_index) {
  * (out_edges[1..]) doivent recevoir leur propre branche, toutes avec la même
  * référence de temps (fan-out, docs/08 §8.3). Sans ça, seule la première
  * sortie part (régression test_wait_fanout.c). */
-static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_tick) {
+static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_tick, uint16_t shot_seq) {
     const NodeIR *node = &s->graph->nodes[wait_node];
     for (uint8_t i = 1; i < node->out_edge_count; i++) {
         ExecContext *branch = alloc_context(s);
@@ -225,6 +289,7 @@ static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_t
         branch->node_index = node->out_edges[i];
         branch->prev_node = wait_node;
         branch->ref_tick = ref_tick;
+        branch->shot_seq = shot_seq;
         scheduler_advance(s, branch);
     }
 }
@@ -246,8 +311,9 @@ void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
             ctx->ref_tick = ctx->wait_until_tick;
             uint16_t waited = ctx->waited_node_index;
             uint32_t deadline = ctx->wait_until_tick;
+            uint16_t seq = ctx->shot_seq;
             scheduler_advance(s, ctx);
-            spawn_wait_branches(s, waited, deadline);
+            spawn_wait_branches(s, waited, deadline, seq);
         } else if (ctx->state == CTX_WAITING_INPUT && ctx->has_timeout &&
                    tf_tick_reached(now_ticks, ctx->wait_until_tick)) {
             /* A REENTER input wait that ran out (CHRONO's arrival never
@@ -291,8 +357,9 @@ void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_
             ctx->ref_tick = event_tick;
             uint16_t waited = ctx->waited_node_index;
             bool was_reenter = ctx->reenter;
+            uint16_t seq = ctx->shot_seq;
             scheduler_advance(s, ctx);
-            if (!was_reenter) spawn_wait_branches(s, waited, event_tick);
+            if (!was_reenter) spawn_wait_branches(s, waited, event_tick, seq);
         }
     }
 }
@@ -326,6 +393,8 @@ int32_t scheduler_get_node_value(const Scheduler *s, uint16_t node_index) {
 }
 
 void scheduler_stop_all(Scheduler *s) {
+    /* First: an output armed for the interrupt must not fire after STOP. */
+    hal_output_unschedule_all();
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         s->contexts[i].state = CTX_FREE;
     }
@@ -384,6 +453,10 @@ bool scheduler_next_wakeup(const Scheduler *s, uint32_t *out_tick) {
 }
 
 void scheduler_pause(Scheduler *s, uint32_t now_ticks) {
+    /* The deadlines move by the length of the pause (scheduler_resume()): the
+     * armed outputs would fire at the old ones. Withdrawn; after RESUME the
+     * engine fires those outputs itself, as without arming. */
+    hal_output_unschedule_all();
     s->paused = true;
     s->paused_at_tick = now_ticks;
 }

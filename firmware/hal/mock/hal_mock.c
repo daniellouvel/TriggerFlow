@@ -26,7 +26,21 @@ static bool g_pwm_on[TF_MOCK_MAX_CHANNELS];
 static uint16_t g_pwm_duty[TF_MOCK_MAX_CHANNELS];
 static uint32_t g_pwm_freq[TF_MOCK_MAX_CHANNELS];
 
+#define TF_MOCK_MAX_SHOTS 32
+typedef struct {
+    bool used;
+    bool fired;
+    uint32_t fired_tick;
+    hal_shot_t shot;
+} MockShot;
+static MockShot g_shots[TF_MOCK_MAX_SHOTS];
+static bool g_shots_enabled;
+static int g_claimed_fired;
+
 void mock_hal_reset(void) {
+    memset(g_shots, 0, sizeof(g_shots));
+    g_shots_enabled = false;
+    g_claimed_fired = 0;
     g_now_ticks = 0;
     memset(g_outputs, 0, sizeof(g_outputs));
     memset(g_analog, 0, sizeof(g_analog));
@@ -237,4 +251,104 @@ bool hal_wifi_store(const char *ssid, const char *password, const char *ip, cons
     strncpy(g_wifi_ip, ip, sizeof(g_wifi_ip) - 1);
     strncpy(g_wifi_mask, mask, sizeof(g_wifi_mask) - 1);
     return true;
+}
+
+/* --- Outputs fired from the interrupt (2026-12-03) --- */
+
+static void record_pulse(uint16_t channel, uint32_t width_ticks) {
+    if (g_pulse_count < TF_MOCK_MAX_PULSES) {
+        g_pulses[g_pulse_count].channel = channel;
+        g_pulses[g_pulse_count].width_ticks = width_ticks;
+        g_pulses[g_pulse_count].issued_at_tick = g_now_ticks;
+        g_pulse_count++;
+    }
+}
+
+static void fire(MockShot *e) {
+    e->fired = true;
+    e->fired_tick = g_now_ticks;
+    if (e->shot.pulse) {
+        record_pulse(e->shot.channel, e->shot.width_ticks);
+    } else {
+        g_outputs[e->shot.channel] = e->shot.level;
+    }
+}
+
+void mock_hal_set_shots_enabled(bool enabled) {
+    g_shots_enabled = enabled;
+}
+
+int mock_hal_fire_timer_shots(void) {
+    int n = 0;
+    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
+        MockShot *e = &g_shots[i];
+        if (e->used && !e->fired && !e->shot.on_input && (int32_t)(g_now_ticks - e->shot.tick) >= 0) {
+            fire(e);
+            n++;
+        }
+    }
+    return n;
+}
+
+int mock_hal_fire_input_shots(uint16_t channel) {
+    int n = 0;
+    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
+        MockShot *e = &g_shots[i];
+        if (e->used && !e->fired && e->shot.on_input && e->shot.input_channel == channel) {
+            fire(e);
+            n++;
+        }
+    }
+    return n;
+}
+
+int mock_hal_armed_shot_count(void) {
+    int n = 0;
+    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
+        if (g_shots[i].used) n++;
+    }
+    return n;
+}
+
+int mock_hal_claimed_fired_count(void) {
+    return g_claimed_fired;
+}
+
+bool hal_output_schedule(const hal_shot_t *shot) {
+    if (!g_shots_enabled) {
+        return false;
+    }
+    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
+        if (!g_shots[i].used) {
+            memset(&g_shots[i], 0, sizeof(g_shots[i]));
+            g_shots[i].used = true;
+            g_shots[i].shot = *shot;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool hal_output_claim(uint16_t seq, uint16_t node, uint32_t *fired_tick) {
+    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
+        MockShot *e = &g_shots[i];
+        if (e->used && e->shot.seq == seq && e->shot.node == node) {
+            bool fired = e->fired;
+            if (fired && fired_tick != NULL) *fired_tick = e->fired_tick;
+            e->used = false;
+            if (fired) g_claimed_fired++;
+            return fired;
+        }
+    }
+    return false;
+}
+
+void hal_output_unschedule(uint16_t seq) {
+    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
+        if (g_shots[i].used && g_shots[i].shot.seq == seq) g_shots[i].used = false;
+    }
+}
+
+void hal_output_unschedule_all(void) {
+    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) g_shots[i].used = false;
 }

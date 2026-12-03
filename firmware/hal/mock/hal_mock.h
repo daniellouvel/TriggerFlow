@@ -80,4 +80,18 @@ bool mock_hal_pwm_on(uint16_t channel);
 uint16_t mock_hal_pwm_duty(uint16_t channel);
 uint32_t mock_hal_pwm_freq(uint16_t channel);
 
+/* Outputs fired from the interrupt (2026-12-03, hal_output_schedule()).
+ * Off by default: hal_output_schedule() then refuses every shot and the
+ * engine behaves exactly as before, so the older tests are unaffected.
+ * Once enabled, armed shots wait until the test plays the interrupt:
+ * mock_hal_fire_timer_shots() fires those whose tick is reached at the
+ * current mock time (the GPTimer alarm), mock_hal_fire_input_shots() those
+ * waiting on `channel` (the GPIO edge). A fired pulse is recorded like a
+ * hal_pulse_output() call, a fired level like a hal_digital_write(). */
+void mock_hal_set_shots_enabled(bool enabled);
+int mock_hal_fire_timer_shots(void);
+int mock_hal_fire_input_shots(uint16_t channel);
+int mock_hal_armed_shot_count(void);   /* shots armed, fired or not, not yet claimed */
+int mock_hal_claimed_fired_count(void); /* hal_output_claim() calls that returned true */
+
 #endif /* TF_HAL_MOCK_H */

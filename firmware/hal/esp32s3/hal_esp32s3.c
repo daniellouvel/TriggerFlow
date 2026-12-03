@@ -6,6 +6,7 @@
 #include "driver/rmt_tx.h"
 #include "esp_private/rmt.h" /* rmt_get_channel_id(), for the preloaded pulse */
 #include "hal/rmt_ll.h"
+#include "hal/gpio_ll.h" /* gpio_ll_set_level(), from the output-firing ISRs */
 #include "driver/mcpwm_prelude.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_timer.h"
@@ -111,6 +112,12 @@ static uint32_t s_rmt_loaded_width[TF_ESP32S3_RMT_SLOTS]; /* width in the block,
  * either: unmeasured, docs/09-strategie-test-timing.md. */
 static esp_timer_handle_t s_soft_pulse_timer[TF_GPIO_COUNT];
 
+/* Outputs fired from the interrupt (2026-12-03), see hal_output_schedule()
+ * further down. Declared here for the two ISRs and the RMT helpers. */
+static void shots_fire_timer(void);
+static void shots_fire_input(uint16_t channel);
+static void shots_drop_rmt(int hw_channel, uint32_t keep_width);
+
 /* 2 MCPWM groups x 3 operators/timers each (docs/07-timing-esp32s3.md
  * §7.4) -- a real hardware ceiling on concurrent PWM channels, not a
  * made-up one. */
@@ -173,6 +180,7 @@ static bool channel_is_servo(uint16_t channel) {
  * repeatedly, including from inside the alarm ISR itself. */
 static bool IRAM_ATTR gptimer_trampoline(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_ctx) {
     (void)user_ctx;
+    shots_fire_timer(); /* first: the armed outputs are the point of the alarm */
     if (s_alarm_cb != NULL) {
         return s_alarm_cb(timer, edata, s_alarm_cb_ctx);
     }
@@ -590,6 +598,9 @@ static bool rmt_preload(int slot, uint32_t width_ticks) {
     }
     words[count].val = 0; /* end marker */
     count++;
+    /* An output armed for the interrupt with another width must not start
+     * this one: withdrawn, the engine fires it itself. */
+    shots_drop_rmt(ch, width_ticks);
     rmt_ll_tx_stop(&RMT, ch);
     volatile uint32_t *mem = &RMTMEM + (size_t)ch * TF_ESP32S3_RMT_BLOCK_WORDS;
     for (size_t i = 0; i < count; i++) {
@@ -619,6 +630,9 @@ static bool rmt_preloaded_pulse(int slot, uint32_t width_ticks) {
 
 static void rmt_pulse(int slot, uint32_t width_ticks) {
     int ch = s_rmt_hw_channel[slot];
+    if (ch >= 0) {
+        shots_drop_rmt(ch, 0); /* the driver rewrites the block an armed shot would start */
+    }
     if (s_rmt_loaded_width[slot] != 0 && ch >= 0) {
         /* Hand the channel back to the driver: stop a preloaded shot that
          * may still run, and drop the end-of-transmission flags those
@@ -655,7 +669,8 @@ static void IRAM_ATTR soft_pulse_end(void *arg) {
     gpio_set_level((gpio_num_t)(uintptr_t)arg, 0);
 }
 
-static void soft_pulse(gpio_num_t gpio, uint32_t width_ticks) {
+/* Creates the pin's end-of-pulse timer once. false if it cannot. */
+static bool ensure_soft_pulse_timer(gpio_num_t gpio) {
     if (s_soft_pulse_timer[gpio] == NULL) {
         esp_timer_create_args_t args = {
             .callback = soft_pulse_end,
@@ -671,8 +686,15 @@ static void soft_pulse(gpio_num_t gpio, uint32_t width_ticks) {
         if (err != ESP_OK) {
             ESP_LOGW(TAG, "esp_timer_create failed for GPIO%d: %s", (int)gpio, esp_err_to_name(err));
             s_soft_pulse_timer[gpio] = NULL;
-            return;
+            return false;
         }
+    }
+    return true;
+}
+
+static void soft_pulse(gpio_num_t gpio, uint32_t width_ticks) {
+    if (!ensure_soft_pulse_timer(gpio)) {
+        return;
     }
     ensure_digital_configured(gpio);
     /* A pulse still running is restarted from now with the new width,
@@ -823,6 +845,7 @@ void hal_pulse_abort(uint16_t channel) {
             /* A preloaded shot is invisible to the driver: stop it here.
              * Reload at the next shot, whatever disable/enable does to
              * the block. */
+            shots_drop_rmt(s_rmt_hw_channel[slot], 0);
             rmt_ll_tx_stop(&RMT, s_rmt_hw_channel[slot]);
         }
         s_rmt_loaded_width[slot] = 0;
@@ -835,6 +858,258 @@ void hal_pulse_abort(uint16_t channel) {
     }
     esp_timer_stop(s_soft_pulse_timer[gpio]);
     gpio_set_level(gpio, 0);
+}
+
+/* --- Outputs fired from the interrupt (2026-12-03) ---------------------
+ *
+ * The engine arms, while a context starts waiting, the outputs that follow
+ * its DELAY or input edge (hal_output_schedule(), from the engine task);
+ * the GPTimer alarm or the GPIO edge interrupt then does them at once
+ * (shots_fire_*()), and the engine, reaching the block ~20 us later, only
+ * takes note (hal_output_claim()). Measured before: ~21 us from the edge,
+ * or the end of a DELAY, to Flash 1, nearly all of it the hop to the engine
+ * task (docs/09-strategie-test-timing.md). An earlier test image firing the
+ * flash from the input ISR measured 3.92 us median -- not this code.
+ *
+ * What an ISR does here is register writes only, no driver call, no
+ * allocation (firmware/CLAUDE.md): starting a pulse already written in the
+ * RMT memory block (same two calls as rmt_preloaded_pulse()), or setting a
+ * pin level. A valve pulse on a plain pin is only raised in the ISR; its end
+ * is an esp_timer started by hal_output_claim(), counted from the real start.
+ *
+ * Every entry is guarded by one spinlock, shared by the ISRs (Core 1 for
+ * the GPTimer and the GPIO service, see init_isr_resources_core1) and the
+ * engine task: an entry is either fired by the ISR or withdrawn by the
+ * engine, never both -- there is no double output. */
+#define TF_SHOT_MAX 32
+enum { SHOT_FREE = 0, SHOT_ARMED, SHOT_FIRED };
+enum { SHOT_RMT = 0, SHOT_LEVEL, SHOT_SOFT_PULSE };
+typedef struct {
+    uint8_t  state;
+    uint8_t  kind;
+    bool     on_input;
+    bool     level;
+    int8_t   rmt_hw;
+    uint8_t  gpio;
+    uint16_t seq;
+    uint16_t node;
+    uint16_t input_channel;
+    uint32_t tick;
+    uint32_t width;
+    uint32_t fired_tick;
+} tf_shot_t;
+static DRAM_ATTR tf_shot_t s_shots[TF_SHOT_MAX];
+static DRAM_ATTR volatile int s_shots_armed; /* ARMED entries: lets the ISRs skip the scan */
+static portMUX_TYPE s_shot_lock = portMUX_INITIALIZER_UNLOCKED;
+
+static void IRAM_ATTR shot_fire(tf_shot_t *e, uint32_t now) {
+    switch (e->kind) {
+    case SHOT_RMT:
+        rmt_ll_tx_reset_pointer(&RMT, e->rmt_hw);
+        rmt_ll_tx_start(&RMT, e->rmt_hw);
+        break;
+    case SHOT_LEVEL:
+        gpio_ll_set_level(&GPIO, e->gpio, e->level ? 1 : 0);
+        break;
+    default: /* SHOT_SOFT_PULSE: raised now, ended by hal_output_claim() */
+        gpio_ll_set_level(&GPIO, e->gpio, 1);
+        break;
+    }
+    e->state = SHOT_FIRED;
+    e->fired_tick = now;
+    s_shots_armed--;
+}
+
+static void IRAM_ATTR shots_fire_timer(void) {
+    if (s_shots_armed == 0) {
+        return;
+    }
+    uint32_t now = hal_now_ticks();
+    portENTER_CRITICAL_ISR(&s_shot_lock);
+    for (int i = 0; i < TF_SHOT_MAX; i++) {
+        tf_shot_t *e = &s_shots[i];
+        if (e->state == SHOT_ARMED && !e->on_input && (int32_t)(now - e->tick) >= 0) {
+            shot_fire(e, now);
+        }
+    }
+    portEXIT_CRITICAL_ISR(&s_shot_lock);
+}
+
+static void IRAM_ATTR shots_fire_input(uint16_t channel) {
+    if (s_shots_armed == 0) {
+        return;
+    }
+    uint32_t now = hal_now_ticks();
+    portENTER_CRITICAL_ISR(&s_shot_lock);
+    for (int i = 0; i < TF_SHOT_MAX; i++) {
+        tf_shot_t *e = &s_shots[i];
+        if (e->state == SHOT_ARMED && e->on_input && e->input_channel == channel) {
+            shot_fire(e, now);
+        }
+    }
+    portEXIT_CRITICAL_ISR(&s_shot_lock);
+}
+
+/* Withdraws the armed RMT shots on hw_channel whose width is not
+ * keep_width (0 = all): something is about to rewrite that memory block. */
+static void shots_drop_rmt(int hw_channel, uint32_t keep_width) {
+    portENTER_CRITICAL(&s_shot_lock);
+    for (int i = 0; i < TF_SHOT_MAX; i++) {
+        tf_shot_t *e = &s_shots[i];
+        if (e->state == SHOT_ARMED && e->kind == SHOT_RMT && e->rmt_hw == hw_channel &&
+            (keep_width == 0 || e->width != keep_width)) {
+            e->state = SHOT_FREE;
+            s_shots_armed--;
+        }
+    }
+    portEXIT_CRITICAL(&s_shot_lock);
+}
+
+/* End of a valve pulse the ISR started: low at fired_tick + width, or now
+ * if that is already past. Engine task only (esp_timer is not ISR-safe). */
+static void soft_shot_finish(gpio_num_t gpio, uint32_t fired_tick, uint32_t width) {
+    uint32_t elapsed = hal_now_ticks() - fired_tick;
+    if (elapsed >= width || s_soft_pulse_timer[gpio] == NULL) {
+        gpio_set_level(gpio, 0);
+        return;
+    }
+    esp_timer_stop(s_soft_pulse_timer[gpio]);
+    if (esp_timer_start_once(s_soft_pulse_timer[gpio], width - elapsed) != ESP_OK) {
+        gpio_set_level(gpio, 0); /* never leave a load on without its end */
+    }
+}
+
+bool hal_output_schedule(const hal_shot_t *shot) {
+    if (channel_expander_bit(shot->channel) >= 0) {
+        return false; /* MCP23017 over I2C: not from an interrupt */
+    }
+    gpio_num_t gpio = channel_gpio(shot->channel);
+    if (gpio == GPIO_NUM_NC || board_pin_is_input(gpio)) {
+        return false;
+    }
+    tf_shot_t e;
+    memset(&e, 0, sizeof(e));
+    e.state = SHOT_ARMED;
+    e.on_input = shot->on_input;
+    e.level = shot->level;
+    e.gpio = (uint8_t)gpio;
+    e.seq = shot->seq;
+    e.node = shot->node;
+    e.input_channel = shot->input_channel;
+    e.tick = shot->tick;
+    e.width = shot->width_ticks;
+    e.rmt_hw = -1;
+    if (shot->pulse) {
+        if (shot->width_ticks == 0 || shot->width_ticks > TF_ESP32S3_PULSE_MAX_TICKS) {
+            return false; /* hal_pulse_output() clamps and logs these */
+        }
+        int slot = rmt_slot_of(gpio);
+        if (slot >= 0) {
+            int hw = s_rmt_hw_channel[slot];
+            if (hw < 0) {
+                return false;
+            }
+            /* One memory block per channel: two armed shots of different
+             * widths on it can't both be right. The second is refused. */
+            bool clash = false;
+            portENTER_CRITICAL(&s_shot_lock);
+            for (int i = 0; i < TF_SHOT_MAX; i++) {
+                if (s_shots[i].state == SHOT_ARMED && s_shots[i].kind == SHOT_RMT &&
+                    s_shots[i].rmt_hw == hw && s_shots[i].width != shot->width_ticks) {
+                    clash = true;
+                }
+            }
+            portEXIT_CRITICAL(&s_shot_lock);
+            if (clash) {
+                return false;
+            }
+            if (s_rmt_loaded_width[slot] != shot->width_ticks && !rmt_preload(slot, shot->width_ticks)) {
+                return false; /* longer than the block holds: rmt_transmit() by the engine */
+            }
+            e.kind = SHOT_RMT;
+            e.rmt_hw = (int8_t)hw;
+        } else {
+            if (!ensure_soft_pulse_timer(gpio)) {
+                return false;
+            }
+            ensure_digital_configured(gpio);
+            e.kind = SHOT_SOFT_PULSE;
+        }
+    } else {
+        ensure_digital_configured(gpio);
+        e.kind = SHOT_LEVEL;
+    }
+    bool stored = false;
+    portENTER_CRITICAL(&s_shot_lock);
+    for (int i = 0; i < TF_SHOT_MAX; i++) {
+        if (s_shots[i].state == SHOT_FREE) {
+            s_shots[i] = e;
+            s_shots_armed++;
+            stored = true;
+            break;
+        }
+    }
+    portEXIT_CRITICAL(&s_shot_lock);
+    return stored;
+}
+
+bool hal_output_claim(uint16_t seq, uint16_t node, uint32_t *fired_tick) {
+    tf_shot_t e;
+    bool found = false;
+    portENTER_CRITICAL(&s_shot_lock);
+    for (int i = 0; i < TF_SHOT_MAX; i++) {
+        tf_shot_t *c = &s_shots[i];
+        if (c->state != SHOT_FREE && c->seq == seq && c->node == node) {
+            e = *c;
+            if (c->state == SHOT_ARMED) {
+                s_shots_armed--;
+            }
+            c->state = SHOT_FREE;
+            found = true;
+            break;
+        }
+    }
+    portEXIT_CRITICAL(&s_shot_lock);
+    if (!found || e.state != SHOT_FIRED) {
+        return false;
+    }
+    if (e.kind == SHOT_SOFT_PULSE) {
+        soft_shot_finish((gpio_num_t)e.gpio, e.fired_tick, e.width);
+    }
+    *fired_tick = e.fired_tick;
+    return true;
+}
+
+/* Withdraws matching entries. A valve pulse the ISR already raised gets its
+ * end anyway: dropping it would leave the valve open. */
+static void shots_drop(bool all, uint16_t seq) {
+    tf_shot_t ended[TF_SHOT_MAX];
+    int n = 0;
+    portENTER_CRITICAL(&s_shot_lock);
+    for (int i = 0; i < TF_SHOT_MAX; i++) {
+        tf_shot_t *c = &s_shots[i];
+        if (c->state == SHOT_FREE || (!all && c->seq != seq)) {
+            continue;
+        }
+        if (c->state == SHOT_ARMED) {
+            s_shots_armed--;
+        } else if (c->kind == SHOT_SOFT_PULSE) {
+            ended[n++] = *c;
+        }
+        c->state = SHOT_FREE;
+    }
+    portEXIT_CRITICAL(&s_shot_lock);
+    for (int i = 0; i < n; i++) {
+        soft_shot_finish((gpio_num_t)ended[i].gpio, ended[i].fired_tick, ended[i].width);
+    }
+}
+
+void hal_output_unschedule(uint16_t seq) {
+    shots_drop(false, seq);
+}
+
+void hal_output_unschedule_all(void) {
+    shots_drop(true, 0);
 }
 
 static void ensure_pwm_configured(gpio_num_t gpio) {
@@ -932,6 +1207,7 @@ void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_h
  * handlers only get one opaque argument. */
 static void IRAM_ATTR on_gpio_input_isr(void *arg) {
     uint16_t channel = (uint16_t)(uintptr_t)arg;
+    shots_fire_input(channel); /* before handing the edge to the engine */
     if (s_input_cb != NULL) {
         s_input_cb(channel, s_input_cb_ctx);
     }

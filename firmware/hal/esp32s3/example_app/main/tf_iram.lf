@@ -28,6 +28,8 @@ entries:
     hal_esp32s3:rmt_slot_of (noflash)
     hal_esp32s3:channel_gpio (noflash)
     hal_esp32s3:channel_expander_bit (noflash)
+    hal_esp32s3:hal_output_claim (noflash)
+    hal_esp32s3:soft_shot_finish (noflash)
 
 [mapping:tf_rmt_iram]
 archive: libesp_driver_rmt.a

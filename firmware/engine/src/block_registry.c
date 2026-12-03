@@ -147,6 +147,14 @@ static exec_result_t exec_delay_calc(Scheduler *s, ExecContext *ctx, const NodeI
  * hardware channel a sensor watches -- the same snapshot semantics as
  * every other produces_value block (whatever this node last commanded,
  * not a live pin read-back). */
+/* Output already done by the interrupt that ended this context's wait
+ * (2026-12-03, hal_output_schedule()). Always asked when the context carries
+ * an arming number: a shot that did not fire is withdrawn by the same call,
+ * so the output below can never happen twice. */
+static bool shot_done(const ExecContext *ctx, uint32_t *fired_tick) {
+    return ctx->shot_seq != 0 && hal_output_claim(ctx->shot_seq, ctx->node_index, fired_tick);
+}
+
 static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     /* Impulsion mode (2026-09-18, state=="pulse"): fires once via the
      * exact same autonomous-peripheral mechanism as exec_pulse_output
@@ -175,7 +183,12 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
          * together when the faster one is started later. */
         uint32_t command = ticks + node->latency_ticks;
         uint32_t started = hal_now_ticks();
-        hal_pulse_output(node->channel, command);
+        uint32_t fired = 0;
+        if (shot_done(ctx, &fired)) {
+            started = fired;
+        } else {
+            hal_pulse_output(node->channel, command);
+        }
         tf_log_push(TF_LOG_PULSE, started, node->channel, command);
         /* The graph holds for the response time, plus the impulsion under
          * pulseWait "on" (the valve has then closed) -- same ref_tick rule as
@@ -187,8 +200,12 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
         }
         return EXEC_CONTINUE;
     }
-    hal_digital_write(node->channel, node->out_state != 0);
-    tf_log_push(TF_LOG_OUTPUT_WRITE, hal_now_ticks(), node->channel, node->out_state != 0);
+    uint32_t written = 0;
+    if (!shot_done(ctx, &written)) {
+        hal_digital_write(node->channel, node->out_state != 0);
+        written = hal_now_ticks();
+    }
+    tf_log_push(TF_LOG_OUTPUT_WRITE, written, node->channel, node->out_state != 0);
     scheduler_set_node_value(s, ctx->node_index, node->out_state != 0 ? 1 : 0);
     if (node->latency_ticks > 0) {
         /* Response time (2026-11-12): hold so the graph resumes when the
@@ -280,11 +297,42 @@ static exec_result_t exec_chrono(Scheduler *s, ExecContext *ctx, const NodeIR *n
  * pulse to an autonomous peripheral and returns immediately -- the "arm
  * and forget" pattern from hal.h and docs/06-moteur-de-blocs.md §6.2. */
 static exec_result_t exec_pulse_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)s; (void)ctx;
+    (void)s;
     uint32_t started = hal_now_ticks(); /* before the call: see exec_digital_output */
-    hal_pulse_output(node->channel, node->duration_ticks);
+    uint32_t fired = 0;
+    if (shot_done(ctx, &fired)) {
+        started = fired;
+    } else {
+        hal_pulse_output(node->channel, node->duration_ticks);
+    }
     tf_log_push(TF_LOG_PULSE, started, node->channel, node->duration_ticks);
     return EXEC_CONTINUE;
+}
+
+bool block_prepare_shot(const NodeIR *node, hal_shot_t *shot, bool *ends_chain) {
+    *ends_chain = false;
+    shot->channel = node->channel;
+    if (node->descriptor->exec == exec_pulse_output) {
+        shot->pulse = true;
+        shot->width_ticks = node->duration_ticks;
+        return node->duration_ticks > 0;
+    }
+    if (node->descriptor->exec != exec_digital_output) {
+        return false;
+    }
+    if (node->out_pulse) {
+        /* Same width as exec_digital_output()'s pulse mode. */
+        int64_t pulse = (int64_t)node->duration_ticks + node->trim_us;
+        uint32_t ticks = pulse > 0 ? (uint32_t)pulse : 0u;
+        shot->pulse = true;
+        shot->width_ticks = ticks + node->latency_ticks;
+        *ends_chain = (node->latency_ticks + (node->out_pulse_wait ? ticks : 0u)) > 0;
+        return shot->width_ticks > 0;
+    }
+    shot->pulse = false;
+    shot->level = node->out_state != 0;
+    *ends_chain = node->latency_ticks > 0;
+    return true;
 }
 
 /* VARIABLE (2026-09-17): the only block that originates a value -- every

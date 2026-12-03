@@ -152,6 +152,16 @@ typedef struct {
  * the timing-critical path. */
 const BlockDescriptor *block_registry_find(const char *type_name);
 
+/* Output fired from the interrupt (2026-12-03): fills the channel, kind and
+ * width of the output `node` would perform (same computation as its
+ * executor) and returns true, or returns false for a block that is not a
+ * native output (PWM, plug, anything but DIGITAL_OUTPUT/VALVE/FLASH_TRIGGER/
+ * CAMERA_TRIGGER/PULSE_OUTPUT). *ends_chain is true when the node waits
+ * after its output (response time, pulseWait): what follows it does not
+ * run at the same instant. */
+struct hal_shot_s;
+bool block_prepare_shot(const NodeIR *node, struct hal_shot_s *shot, bool *ends_chain);
+
 /* DELAY_CALC (2026-11-02): time for an object to cover `target_mm` past
  * the arrival sensor of a CHRONO, given the `measured_us` it took between
  * that CHRONO's two sensors `gate_mm` apart. At constant speed, or

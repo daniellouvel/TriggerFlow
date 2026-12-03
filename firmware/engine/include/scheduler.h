@@ -257,6 +257,11 @@ typedef struct ExecContext {
     bool     timed_out;
     bool     pre_waited;   /* 2026-11-12: a pre-command wait (NodeIR.pre_wait_ticks) already ran for this node */
     uint32_t mark_tick;
+    /* Outputs fired from the interrupt (2026-12-03, see hal_output_schedule()):
+     * the arming number given to the outputs that follow this context's last
+     * wait, 0 = none. Copied to the branches spawned from that wait, so each
+     * output finds its own shot with hal_output_claim(shot_seq, node). */
+    uint16_t shot_seq;
 } ExecContext;
 
 /* Tick comparison that survives the 32-bit microsecond counter wrapping
@@ -302,6 +307,7 @@ typedef struct Scheduler {
      * downstream waiting forever. Cleared by scheduler_init(). */
     bool context_overflow;
     bool paused;             /* PAUSE/RESUME, decided 2026-09-16 */
+    uint16_t shot_seq_last;  /* last arming number handed out (2026-12-03), never 0 once used */
     uint32_t paused_at_tick;
 } Scheduler;
 
