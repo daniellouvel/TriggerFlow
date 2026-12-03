@@ -10,8 +10,19 @@ Principe : on programme un graphe de blocs sur PC (type éditeur de flux), on le
 - **Phase 2 — Éditeur de blocs PC** : fonctionnel dans [pc-editor/](pc-editor/) (React + React Flow) — canevas vertical, palette, propriétés, ajout/suppression de branches et de liaisons, menu contextuel, validation de graphe (inaccessibilité + cycles non voulus). Voir [pc-editor/README.md](pc-editor/README.md).
 - **Phase 3 — Moteur d'exécution ESP32** : scheduler implémenté et testé (headless, sans matériel) dans [firmware/](firmware/) — voir [firmware/README.md](firmware/README.md).
 - **Phase 4 — Protocole PC ↔ ESP32-S3** : trames binaires, tokenizer JSON, compilateur programme JSON→IR, dispatch de commandes — implémentés et testés des deux côtés (firmware en C, éditeur en TypeScript, même format binaire vérifié par le même vecteur CRC16). Voir [firmware/protocol/README.md](firmware/protocol/README.md).
-- **Portage matériel `hal/esp32s3/` (Phase 6, en avance sur le calendrier)** : le firmware tourne sur la carte de référence ESP32-S3-DevKitC-1 (premier démarrage le 2026-09-17) et sur la carte V3 (`hardware/`). Les deux moitiés du transport — USB CDC côté firmware, Web Serial côté éditeur — ont été essayées de bout en bout par un vrai câble, depuis l'éditeur et depuis `firmware/hal/esp32s3/tools/hardware_smoke_test.py`. Version actuelle du firmware : 0.3.8 (voir [firmware/CHANGELOG.md](firmware/CHANGELOG.md)), qui ajoute le mode tir (Wi-Fi coupé pendant la séquence, réglé sur le bloc Départ).
-- **Mesure du timing (Phase 7, commencée)** : premières mesures à l'analyseur logique sur la carte V3, consignées dans [docs/09-strategie-test-timing.md](docs/09-strategie-test-timing.md) (latence entrée → flash d'environ 21 µs en médiane avec le firmware 0.3.7, 1000 réactions sur 1000). Température de la puce à 240 MHz relevée avec la sonde interne (stable à 33,8 °C Wi-Fi actif, environ 24 °C en mode tir ; voir §9.4.2). Pas encore mesurés : l'effet du mode tir sur la latence, les prises connectées en mode tir, la consommation.
+- **Portage matériel `hal/esp32s3/` (Phase 6, en avance sur le calendrier)** : le firmware tourne sur la carte de référence ESP32-S3-DevKitC-1 (premier démarrage le 2026-09-17) et sur la carte V3 (`hardware/`). Les deux moitiés du transport — USB CDC côté firmware, Web Serial côté éditeur — ont été essayées de bout en bout par un vrai câble, depuis l'éditeur et depuis `firmware/hal/esp32s3/tools/hardware_smoke_test.py`. Version actuelle du firmware : 0.3.11 (voir [firmware/CHANGELOG.md](firmware/CHANGELOG.md)). Le flash part directement depuis l'interruption d'entrée, et un délai fixe placé entre l'entrée et le flash est compté par le matériel (RMT). Le mode tir coupe le Wi-Fi pendant la séquence ; il se règle sur le bloc Départ.
+- **Mesure du timing (Phase 7, commencée)** : mesures à l'analyseur logique sur la carte V3, consignées dans [docs/09-strategie-test-timing.md](docs/09-strategie-test-timing.md). Avec le firmware 0.3.11 :
+  - entrée → flash : 6,00 µs en médiane, 6,75 µs au maximum ;
+  - entrée → délai → flash : délai + environ 6 µs ;
+  - sorties lancées par le moteur (après `Si`, `Logique`, `Convergence` ou une jonction) : environ 25 µs ;
+  - une vanne lancée par le moteur prend environ 11 µs de retard une fois par seconde, cause inconnue (§9.4.1).
+
+  La température de la puce à 240 MHz a été relevée avec la sonde interne : stable à 33,8 °C avec le Wi-Fi actif, environ 24 °C en mode tir (§9.4.2).
+
+  Pas encore mesurés :
+  - la dérive de l'horloge sur les longs délais (ppm) ;
+  - les flashs 2 à 4, les vannes 2 à 6 et la caméra ;
+  - la consommation.
 
 ## Documents de conception (Phase 1)
 

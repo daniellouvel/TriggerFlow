@@ -279,7 +279,23 @@ Tir depuis l'interruption avec la page rechargée (Entrée 1 → Flash 1 direct,
 - **La page rechargée retarde nettement les sorties faites par le moteur** : 48 % des flashs au-dessus de 45 µs, p99 de 85 µs contre 49,25 µs en mode tir.
 - **Elle retarde aussi, rarement, le tir depuis l'interruption** : 3 tirs sur 1023 à 21,25, 25,25 et 27,75 µs, tous entre 7,3 et 11 s de capture. Sans rechargement, et en mode tir, le maximum reste 6,75 µs. Cause supposée : l'activité Wi-Fi retarde l'entrée dans l'interruption. Non vérifié.
 - **Le maximum d'environ 84 µs, en mode tir comme avec le Wi-Fi, est le premier front du train.** Cause supposée : le code du moteur n'est pas encore dans le cache. Non vérifié.
-- **En mode tir, un retard d'environ 49,5 µs revient une fois par seconde** (sur les 10 tirs au-dessus de 45 µs, tous sauf le premier front tombent à x,37 s). Cela ressemble à la lecture de la température faite chaque seconde par la tâche `tf_shoot`. Non vérifié.
+- **En mode tir, un retard d'environ 49,5 µs revient une fois par seconde** (sur les 10 tirs au-dessus de 45 µs, tous sauf le premier front tombent à x,37 s). L'hypothèse notée d'abord ici, la lecture de la température, est fausse : voir les mesures complémentaires juste dessous.
+**Retard d'une fois par seconde : mesures complémentaires (3 décembre 2026, 0.3.11, mode tir).** Sorties faites par le moteur (Entrée 1 → `MERGE` → sortie), un programme avec Flash 1 seul et le programme ci-dessus (Vanne 1 puis Flash 1) :
+
+| Programme | Écart entre fronts | N | p50 | Max | Retard une fois par seconde |
+|---|---|---|---|---|---|
+| Flash 1 seul | 1 ms | 20 000 | 24,25 µs | 46,50 µs | non |
+| Flash 1 seul | 5 ms | 1023 | 24,25 µs | 46,25 µs | non |
+| Flash 1 seul | 20 ms | 1000 | 24,25 µs | 46,00 µs | non |
+| Flash 1 seul | 100 ms | 200 | 24,25 µs | 46,75 µs | non |
+| Vanne 1 puis Flash 1 | 20 ms | 446 | vanne 25,25 µs | vanne 46,50 µs | oui, la vanne monte environ 11 µs plus tard (36,25 µs) |
+
+- **Le retard n'apparaît que quand le moteur lance une vanne**, et il se produit avant que la vanne monte. Le flash suit avec son écart habituel d'environ 13 µs. Avec Flash 1 seul, il n'apparaît à aucun écart entre fronts.
+- **Ce n'est ni la température ni le cache vidé pendant le repos** : la médiane du flash seul reste 24,25 µs quel que soit l'écart entre fronts. Les 37,75 µs du tableau précédent viennent de l'ordre d'exécution (la vanne passe avant le flash).
+- **Ce n'est pas `esp_timer_stop()`** dans `soft_pulse()`. Essai d'une 0.3.12 qui ne l'appelait que si une impulsion était en cours, 1060 fronts à 20 ms : vanne à 24,00 µs en médiane, mais toujours +11,5 µs une fois par seconde (à x,587 s), jusqu'à +22 µs entre 11,6 et 13,6 s. Essai annulé, firmware revenu à la 0.3.11.
+- **Portée** : seules les vannes lancées par le moteur (après `Si`, `Logique`, `Convergence` ou une jonction). Une vanne lancée depuis l'interruption n'est pas touchée.
+- **Cause : inconnue.** La trouver demande de mesurer sur la carte le temps passé dans chaque étape du moteur.
+
 - **Conclusion sur le mode tir** : inutile pour la médiane des tirs depuis l'interruption, il supprime leurs rares retards dus au Wi-Fi. Il reste nettement utile pour toute séquence qui passe par la tâche moteur.
 
 - **Non mesuré sur la 0.3.11** : 8 ms et 50 ms sur l'image corrigée, flashs 2 à 4 et caméra, délai de plus de 3 s (repli sur l'alarme), `SET_TRIM` pendant un délai, sorties après `Si`/`Logique` (seule la `Convergence` a été mesurée), relais, PWM et servo, prise connectée en mode tir.
