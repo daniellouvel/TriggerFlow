@@ -45,9 +45,10 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 | Bloc / périphérique testé | Conditions | Instrument | N | Min | Max | Moyenne | Écart-type | Résultat |
 |---|---|---|---|---|---|---|---|---|
 | DELAY 5000µs (ESP32-C3, `esp_timer`+`esp_rom_delay_us`, PoC jetable) | Core unique (pas de Wi-Fi/BLE actif), mesure interne (pas de streaming USB pendant le test) | Aucun (auto-mesuré par le firmware via `hal_now_ticks`) | 200 | 5003.0 µs | 5010.0 µs | 5004.08 µs | 0.83 µs | **Indicatif seulement — pas la cible finale, voir note ci-dessus** |
-| DELAY (GPTimer, ESP32-S3, vraie cible) | Wi-Fi off, USB idle, Core1 pinné | *(à compléter)* | — | — | — | — | — | **TBD** |
-| PULSE FLASH 100 µs (RMT) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
-| WAIT PHOTOGATE → FLASH (latence bout-en-bout) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
+| DELAY (GPTimer, ESP32-S3, vraie cible) | Carte V3, firmware 0.3.6, Wi-Fi actif ; écart au délai programmé, latence sans DÉLAI retranchée | Analyseur logique 12 MHz | 1000 (100 µs) | +3,91 µs (médiane, 100 µs) | +7,91 µs (médiane, 50 ms) | — | 0,18 à 0,34 µs | **Mesuré 2026-12-02, voir §9.4.1** — Wi-Fi off non mesuré |
+| PULSE FLASH 100 µs (RMT) | Carte V3, firmware 0.3.6, Flash 1 en sortie d'optocoupleur | Analyseur logique 12 MHz | 1884 | 102,17 µs | 102,33 µs | 102,28 µs | 0,04 µs | **Mesuré 2026-12-02, voir §9.4.1** |
+| WAIT PHOTOGATE → FLASH (latence bout-en-bout) | Carte V3, firmware 0.3.6, `INPUT` (Entrée 1) → `FLASH_TRIGGER` (Flash 1) | Analyseur logique 12 MHz | 1884 | 48,50 µs | 62,83 µs | 49,20 µs | 0,73 µs | **Mesuré 2026-12-02, voir §9.4.1** |
+| Vanne 1, entrée → ouverture puis durée d'impulsion | Carte V3, firmware 0.3.6, vraie électrovanne 12 V 2,5 W | Analyseur logique 4 MHz | 150 (5 ms) | 31,75 µs | 51,25 µs | 33,34 µs | 3,26 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Deux vannes parallèles (déphasage 20 ms vs 35 ms) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | GPIO standard vs GPIO dédié (latence front→réaction) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | Impulsion longue 1 s (train de symboles RMT, ajoutée 2026-09-18) | Largeur électrique réelle en sortie, pas la valeur journalisée | Oscilloscope obligatoire | — | — | — | — | — | **TBD** |
@@ -55,6 +56,94 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 | Latence d'avancement du moteur depuis la tâche Core 1 (au lieu de l'ISR, bascule 2026-09-18) | Écart entre l'échéance armée et l'exécution effective du bloc suivant | Aucun (auto-mesuré par le firmware via les horodatages `node_exec`) | 5 | +36 µs | +41 µs | +39 µs | ~2 µs | **Indicatif — mesure interne, pas à l'oscilloscope** |
 | Enchaînement d'un bloc au suivant (aucun délai) | Chaîne de 10 sorties consécutives, mêmes conditions | Aucun (idem) | 10 | 6 µs | 45 µs* | 7 µs (médiane) | — | **Indicatif — \*les 2 premiers écarts (23/45 µs) couvrent la configuration paresseuse du GPIO au premier usage** |
 | Surcoût d'une Convergence (MERGE) | Branche gagnante sans délai contre branche à 200 ms | Aucun (idem) | 1 | — | — | 41 µs | — | **Indicatif — mesure interne** |
+
+### 9.4.1 Mesures à l'analyseur sur la carte V3 (2 et 3 décembre 2026)
+
+Premières mesures avec un instrument externe sur la carte V3 de production. Elles remplissent une partie du tableau ci-dessus. Elles ne valident pas la Phase 7 à elles seules (voir les limites en fin de section).
+
+**Montage commun**
+
+- Carte V3, firmware de production **0.3.6** (processeur à 160 MHz), sauf pour les essais signalés comme tels.
+- Analyseur logique CWAV USBee AX (pilote fx2lafw), lu avec PulseView. Échantillonnage à 12 MHz (pas de 83 ns) ou à 4 MHz (pas de 250 ns). La précision de son horloge n'est pas connue.
+- Voies de l'analyseur :
+  - D1 : sortie du générateur de test (un second ESP32, commande `TRAIN`), reliée à l'Entrée 1 de la carte ;
+  - D2 : sortie Flash 1, côté optocoupleur, active basse ;
+  - D3 : drain du MOSFET de la vanne 1, à travers un pont 10 kΩ / 3,3 kΩ ; bas = vanne commandée.
+- La latence est mesurée du front montant de D1 au front de sortie. Elle comprend donc tout l'étage d'entrée (comparateur), le firmware et l'étage de sortie.
+- Wi-Fi actif, avec 2 à 3 clients connectés. Pour les mesures de latence du flash, une page web de la carte était rechargée pendant la capture. USB natif branché, au repos pendant la capture.
+- Programme : `START` → `LOOP` → `INPUT` (Entrée 1, front montant) → bloc de sortie → retour au `LOOP`.
+
+**Flash 1 (`FLASH_TRIGGER`, impulsion 100 µs, RMT)**
+
+| Mesure | N | Min | p50 | p95 | p99 | Max | Moyenne | Écart-type |
+|---|---|---|---|---|---|---|---|---|
+| Latence Entrée 1 → Flash 1, page web rechargée | 1884 | 48,50 µs | 49,17 µs | 49,58 µs | 51,25 µs | 62,83 µs | 49,20 µs | 0,73 µs |
+| Même mesure, autre capture | 1000 | 48,50 µs | 49,08 µs | 49,58 µs | 50,17 µs | 55,58 µs | 49,14 µs | 0,44 µs |
+| Largeur réelle de l'impulsion de 100 µs | 1884 | 102,17 µs | 102,25 µs | 102,33 µs | 102,33 µs | 102,33 µs | 102,28 µs | 0,04 µs |
+
+La largeur est lue en sortie de l'optocoupleur HCPL-063L. Les 2,3 µs en trop peuvent venir en partie de l'asymétrie des fronts de l'optocoupleur. Ils n'ont pas été séparés de la part du RMT.
+
+**Bloc `DELAY` entre l'entrée et le flash**
+
+Écart = durée mesurée de l'entrée au flash − délai programmé − 49,17 µs (latence médiane sans `DELAY`).
+
+| Délai programmé | N | Mesure entrée → flash (p50) | Écart-type | Écart au délai (médiane) |
+|---|---|---|---|---|
+| 100 µs | 1000 | 153,08 µs | 0,34 µs | +3,91 µs |
+| 1 ms | 551 | 1 053,08 µs | 0,29 µs | +3,91 µs |
+| 8 ms | 864 | 8 053,58 µs | 0,29 µs | +4,41 µs |
+| 50 ms | 60 | 50 057,08 µs | 0,18 µs | +7,91 µs |
+
+- L'écart vaut environ +3,9 µs fixes, plus environ 80 millionièmes de la durée.
+- La part proportionnelle peut venir de l'horloge de la carte comme de celle de l'analyseur : elle n'est pas attribuée.
+- Décision du 2026-12-02 : pas de correction dans le firmware tant que l'origine n'est pas établie.
+- Sur 8 ms et 50 ms, une impulsion d'entrée par capture est restée sans réaction (864 sur 865, 60 sur 61). La cause n'a pas été cherchée.
+
+**Vanne 1 (`VALVE`, sortie GPIO native, fin d'impulsion par `esp_timer`)**
+
+Mesures faites d'abord sur une résistance de 2,2 kΩ (charge factice), puis sur une vraie électrovanne 12 V de 2,5 W (environ 0,21 A). Elles ne montrent que la commande électrique de la bobine, pas l'ouverture mécanique de la vanne.
+
+Mode impulsion (`state: "pulse"`) sur la vraie vanne, à 4 MHz :
+
+| Durée programmée | N | Ouverture après l'entrée : min / p50 / p99 / max | Durée ouverte (p50) | Écart à la durée : min / p50 / max | Écart-type de la durée |
+|---|---|---|---|---|---|
+| 5 ms | 150 | 31,75 / 32,00 / 45,25 / 51,25 µs | 5 009,50 µs | +8,75 / +9,50 / +15,00 µs | 0,60 µs |
+| 20 ms | 80 | 31,75 / 32,00 / 51,50 / 51,50 µs | 20 010,75 µs | +9,75 / +10,75 / +11,75 µs | 0,40 µs |
+| 100 ms | 20 | 31,75 / 34,12 / 51,25 / 51,25 µs | 100 016,62 µs | +15,75 / +16,62 / +17,50 µs | 0,54 µs |
+
+Mode `VALVE` on → `DELAY` → `VALVE` off sur la vraie vanne, à 4 MHz :
+
+| Délai programmé | N | Ouverture après l'entrée : min / p50 / max | Fermeture comptée depuis l'entrée : min / p50 / max | Écart-type de la fermeture |
+|---|---|---|---|---|
+| 5 ms | 150 | 26,25 / 28,88 / 47,75 µs | 5 030,25 / 5 031,00 / 5 039,00 µs | 1,40 µs |
+| 20 ms | 80 | 26,25 / 34,50 / 47,75 µs | 20 031,50 / 20 032,00 / 20 042,00 µs | 2,80 µs |
+| 100 ms | 20 | 34,50 / 37,88 / 47,75 µs | 100 038,00 / 100 043,50 / 100 053,25 µs | 4,19 µs |
+
+- **Charge factice et vraie vanne donnent les mêmes résultats**, à la microseconde près. Par exemple, l'écart de durée médian en mode impulsion vaut +9,6, +10,7 et +16,5 µs sur la résistance, contre +9,5, +10,8 et +16,6 µs sur la vanne. Sur la résistance, 1000 impulsions de 5 ms ont été mesurées, à 12 MHz : ouverture à 31,92 µs en médiane, 77,08 µs au maximum.
+- **Le mode impulsion compte la durée à partir de l'ouverture.** La durée ouverte est très régulière (écart-type ≤ 0,6 µs). Elle dépasse d'environ 9 µs, plus environ 70 millionièmes de la durée.
+- **Le mode on → `DELAY` → off compte à partir de l'entrée** (horodatage absolu, [08](08-synchronisation.md)). Un retard d'ouverture raccourcit d'autant la durée ouverte : corrélation de −0,85 à −0,96 entre retard d'ouverture et durée.
+- **Coupure de l'alimentation pendant un essai (2026-12-03).** Pendant deux trains sur la vraie vanne, le +12 V a disparu de toute la carte au bout de 1,5 à 2 s. Signes : vanne muette, relais muet, D3 bas alors que la vanne était commandée éteinte. Il n'est revenu qu'après une manipulation de l'alimentation, et la cause précise n'est pas connue (bloc secteur ou contact du jack suspectés). Les mesures ci-dessus ont été refaites ensuite, sans nouvelle coupure. Le firmware a toujours commandé correctement la sortie pendant l'incident.
+
+**Essais de réduction de la latence du flash (firmwares temporaires, non livrés)**
+
+Ces firmwares n'ont été ni commités ni livrés. Les chiffres montrent seulement ce qu'une évolution pourrait apporter.
+
+| Essai | N | Min | p50 | p99 | Max | Écart-type |
+|---|---|---|---|---|---|---|
+| Processeur à 240 MHz | 117 | 33,58 µs | 34,17 µs | 34,67 µs | 34,67 µs | 0,30 µs |
+| 240 MHz + impulsion RMT préparée à l'avance | 222 | 20,92 µs | 21,42 µs | 21,92 µs | 22,25 µs | 0,30 µs |
+| Tir direct depuis l'interruption d'entrée | 1000 | 3,33 µs | 3,92 µs | 4,42 µs | 28,67 µs* | 0,83 µs |
+
+\* Le maximum de 28,67 µs correspond au premier tir de la capture.
+
+**Limites de ces mesures**
+
+- **N ≥ 1000 n'est pas atteint partout.** L'analyseur s'arrête souvent de lui-même avant la fin de la capture, pour une raison inconnue. Les captures sont donc souvent plus courtes que prévu, et les trains de vanne ont été raccourcis pour tenir dedans.
+- **Wi-Fi coupé : pas mesuré.** BLE : pas mesuré.
+- **La précision de l'horloge de l'analyseur n'est pas connue.** Les parts proportionnelles (environ 70 à 80 millionièmes) ne peuvent donc être attribuées ni à la carte ni à l'instrument.
+- **Temps mécanique d'ouverture et de fermeture d'une vraie vanne : pas mesuré.** Il demanderait un capteur sur l'eau, par exemple une barrière optique.
+- **Pas encore mesurés :** les autres sorties (flashs 2 à 4, vannes 2 à 6), deux vannes en parallèle, l'impulsion longue de 1 s, et le niveau de la sortie après un `STOP` pendant une impulsion.
+- Les captures brutes (`.bin`, PulseView) et les scripts d'analyse sont restés sur la machine de mesure. Ils ne sont pas versionnés.
 
 ## 9.5 Critère de sortie de Phase 7
 
