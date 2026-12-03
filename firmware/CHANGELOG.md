@@ -11,7 +11,11 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
 ### Ajouté
 - Température de la puce : `GET_STATUS` renvoie `"chip_temp_c"` (degrés Celsius, une décimale), dernière lecture de la sonde interne de l'ESP32-S3, relue chaque seconde par la tâche `tf_shoot` (cœur 0, jamais sous le verrou du moteur). Champ absent sans sonde ou avant la première lecture. C'est la température du silicium, pas celle du boîtier, et la sonde n'est pas étalonnée.
 - `firmware/hal/esp32s3/tools/thermal_test.py` : relevé de cette température sur une durée donnée (repos, séquence en boucle, mode tir), avec CSV et résumé.
-- **Compilé (V3) et suite hôte verte (1108 vérifications), non testé sur carte** : la lecture de la sonde n'a pas encore été vue sur le matériel, et aucun relevé d'échauffement n'a été fait. Consommation : non mesurable avec le matériel actuel.
+- Suite hôte verte (1108 vérifications). Image 0.3.9 flashée par USB et relevée sur la carte V3 le 3/12/2026 (pièce à 21 °C, 20 min par scénario, un relevé toutes les 10 s) :
+  - repos, Wi-Fi actif : 33,8 °C du début à la fin ;
+  - séquence en boucle (une impulsion de 100 µs toutes les 100 ms), Wi-Fi actif : 33,8 °C du début à la fin ;
+  - même séquence en mode tir (Wi-Fi coupé) : 33,8 °C au début, 24,8 °C après 4 min, 23,8 °C à la fin.
+  Détail et limites : `docs/09-strategie-test-timing.md` §9.4.2. Un relevé par scénario, pas de comparaison à 160 MHz, sonde non étalonnée (résolution d'environ 1 °C). Consommation : non mesurée.
 
 ## 0.3.8 — 2026-12-03
 
@@ -25,7 +29,7 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
 
 ### Amélioré
 - Latence entrée → flash. Mesurée sur la carte V3 en 0.3.6 : 49,17 µs en médiane. La répartition relevée avec une image d'essai instrumentée (compteurs de cycles, 160 MHz) montre un chemin limité par le logiciel : interruption 7,7 µs, passage à la tâche moteur 7,1 µs, verrou 2,8 µs, moteur 7,7 µs, préparation 1,4 µs, `rmt_transmit` 19,8 µs.
-  - Processeur à 240 MHz au lieu de 160 MHz (`sdkconfig.defaults`). Consommation et échauffement à 240 MHz non mesurés.
+  - Processeur à 240 MHz au lieu de 160 MHz (`sdkconfig.defaults`). Consommation non mesurée ; température de la puce relevée en 0.3.9 (voir cette version).
   - Impulsion RMT préchargée (`hal_esp32s3.c`) : une impulsion qui tient dans le bloc mémoire du canal (48 mots, jusqu'à 3 s environ) y est écrite une fois par largeur, et un tir ne fait plus que remettre le pointeur de lecture à zéro et démarrer le canal. Les impulsions plus longues, et le premier tir après un passage par le pilote, utilisent `rmt_transmit` comme avant.
   - Mesuré avec les images d'essai équivalentes, carte V3, Wi-Fi actif, analyseur 12 MHz, une capture chacune : 34,17 µs en médiane à 240 MHz seul (N = 117), 21,42 µs avec l'impulsion préchargée (N = 222, 20,92 à 22,25 µs, écart-type 0,30 µs).
   - Image 0.3.7 de production, flashée et mesurée sur la carte V3 le 3/12/2026 (`GET_INFO` = 0.3.7), Wi-Fi actif avec 2 clients, page web non rechargée (différent des mesures 0.3.6), une capture chacune :

@@ -168,6 +168,27 @@ Même montage et même programme que pour la 0.3.6, analyseur à 4 MHz.
 - **Pas encore mesurés :** les autres sorties (flashs 2 à 4, vannes 2 à 6) et deux vannes en parallèle. L'impulsion longue et le `STOP` pendant une impulsion n'ont été mesurés que sur Flash 1 avec la 0.3.7, une capture chacun.
 - Les captures brutes (`.bin`, PulseView) et les scripts d'analyse sont restés sur la machine de mesure. Ils ne sont pas versionnés.
 
+### 9.4.2 Température de la puce à 240 MHz (3 décembre 2026)
+
+Relevé de la sonde de température interne de l'ESP32-S3 (champ `chip_temp_c` de `GET_STATUS`, firmware 0.3.9, processeur à 240 MHz), carte V3 dans son boîtier (conditions décrites par l'utilisateur), pièce à 21 °C, un relevé toutes les 10 s pendant 20 min (`firmware/hal/esp32s3/tools/thermal_test.py`). Dans les scénarios avec séquence, une impulsion de 100 µs toutes les 100 ms sur Flash 1 (rien n'y était branché).
+
+| Scénario | Début | Fin | Min | Max | Médiane |
+|---|---|---|---|---|---|
+| Repos, Wi-Fi actif | 33,8 °C | 33,8 °C | 33,8 | 34,8 | 33,8 |
+| Séquence en boucle, Wi-Fi actif | 33,8 °C | 33,8 °C | 33,8 | 34,8 | 33,8 |
+| Séquence en boucle, mode tir (Wi-Fi coupé) | 33,8 °C | 23,8 °C | 23,8 | 33,8 | 24,8 |
+
+- **Aucune montée sur 20 min** au repos comme en séquence, avec le Wi-Fi actif : la température reste à 33,8 °C (un seul pas à 34,8 °C).
+- **Mode tir : la température baisse d'environ 9 °C** en 4 min (26,8 °C à 80 s, 24,8 °C à 240 s), puis reste à 24,8 °C ou 23,8 °C jusqu'à la fin. Dans ces relevés, la radio Wi-Fi pèse donc plus sur la température de la puce que la séquence à 240 MHz. Le chiffre ne dit pas laquelle des deux chaleurs vient du processeur seul.
+- Chaque scénario n'a été relevé qu'une fois. L'ordre était : repos, séquence, mode tir ; la carte n'a pas été refroidie entre les deux premiers (elle était déjà à son niveau de repos).
+
+**Limites**
+
+- **C'est la température du silicium, pas celle du boîtier ni de l'air.** La sonde n'est pas étalonnée (quelques °C d'erreur possibles) et sa résolution est d'environ 1 °C. Seuls les écarts entre scénarios sont exploitables.
+- **Pas de comparaison à 160 MHz :** on ne peut pas dire ce que coûtent les 80 MHz de plus. Ce relevé ne montre qu'une température stable, pas une marge.
+- **Consommation non mesurée** : elle demande un testeur USB ou un multimètre.
+- Charge testée : une impulsion toutes les 100 ms. Une séquence plus dense, des sorties de forte charge (vannes) ou une température ambiante plus élevée n'ont pas été essayées.
+
 ## 9.5 Critère de sortie de Phase 7
 
 La Phase 7 n'est considérée validée que lorsque :
