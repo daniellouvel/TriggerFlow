@@ -50,6 +50,7 @@ Protocole de mesure minimal pour chaque ligne du tableau ci-dessus, une fois les
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout) | Carte V3, firmware 0.3.6, `INPUT` (Entrée 1) → `FLASH_TRIGGER` (Flash 1) | Analyseur logique 12 MHz | 1884 | 48,50 µs | 62,83 µs | 49,20 µs | 0,73 µs | **Mesuré 2026-12-02, voir §9.4.1** |
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout), pire cas | Carte V3, firmware 0.3.7 (240 MHz), 3 clients Wi-Fi, page web rechargée | Analyseur logique 4 MHz | 9000 | 20,50 µs | 58,75 µs | 21,25 µs (médiane) | 0,90 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | WAIT PHOTOGATE → FLASH (latence bout-en-bout), sortie lancée depuis l'interruption | Carte V3, firmware 0.3.10, 2 clients Wi-Fi | Analyseur logique 4 MHz | 10000 | 5,50 µs | 7,50 µs | 6,25 µs (médiane) | 0,31 µs | **Mesuré 2026-12-03, voir §9.4.1** |
+| DELAY → FLASH, délai compté par le RMT du flash, en plus du délai | Carte V3, firmware 0.3.11, 2 clients Wi-Fi | Analyseur logique 4 MHz | 870 (1 ms) | +5,50 µs | +6,75 µs | +6,25 µs (médiane, 1 ms) | 0,31 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Vanne 1, entrée → ouverture puis durée d'impulsion | Carte V3, firmware 0.3.6, vraie électrovanne 12 V 2,5 W | Analyseur logique 4 MHz | 150 (5 ms) | 31,75 µs | 51,25 µs | 33,34 µs | 3,26 µs | **Mesuré 2026-12-03, voir §9.4.1** |
 | Deux vannes parallèles (déphasage 20 ms vs 35 ms) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
 | GPIO standard vs GPIO dédié (latence front→réaction) | *(à compléter)* | *(à compléter)* | — | — | — | — | — | **TBD** |
@@ -181,7 +182,7 @@ Les sorties natives qui suivent une `Entrée` ou un `DELAY` sont préparées par
 
 - **Aucune impulsion d'entrée sans réaction et aucune impulsion en double** sur toutes ces captures (un seul front de sortie par période d'entrée). Largeur de l'impulsion de flash de 100 µs : 102,00 à 102,25 µs.
 - **Délai 100 µs** : une seule valeur au-dessus de +15 µs (+22,75 µs) sur 1000. Cause non cherchée.
-- **Pourquoi environ +10 µs avec un délai et 6,25 µs sans** : le délai est compté à partir du moment où la tâche moteur traite le front, pas de l'interruption elle-même. C'est l'explication la plus probable ; elle n'a pas été vérifiée.
+- **Pourquoi environ +10 µs avec un délai et 6,25 µs sans** : le délai est compté à partir du moment où la tâche moteur traite le front, pas de l'interruption elle-même. C'est l'explication la plus probable ; elle n'a pas été vérifiée. **Corrigé avec la 0.3.11 : cette explication était fausse.** Le délai part déjà de l'heure lue dans l'interruption d'entrée ; l'écart vient du chemin de l'alarme GPTimer (voir la 0.3.11 plus bas).
 
 Vanne 1 (vraie électrovanne 12 V, D3) :
 
@@ -197,6 +198,44 @@ Vanne 1 (vraie électrovanne 12 V, D3) :
 - **Durée de l'impulsion de vanne** : 2 valeurs sur 300 sont trop longues (5 031,50 et 5 052,25 µs). L'ouverture vient de l'interruption, mais la fermeture reste programmée par la tâche moteur (`esp_timer`), ce qui pourrait l'expliquer. Non démontré.
 - `hardware_smoke_test.py` : 15 scénarios sur 15 réussis sur la 0.3.10.
 - **Non mesuré sur la 0.3.10** : flashs 2 à 4 et vannes 2 à 6 (pas de voie d'analyseur libre), mode tir avec Wi-Fi coupé, rechargement de page web pendant la capture, sorties après un `Si`/`Logique`/`Convergence` (elles ne passent pas par l'interruption).
+
+**Firmware 0.3.11 (délai compté par le RMT du flash), 3 décembre 2026**
+
+Pour Entrée → `DELAY` fixe → Flash (ou caméra, ou sortie impulsion), le canal RMT est préchargé avec le repos pendant le délai puis l'impulsion, et l'interruption d'entrée le démarre : l'alarme GPTimer n'intervient plus. Voir `firmware/CHANGELOG.md`. Même montage, analyseur à 4 MHz, Wi-Fi actif avec 2 clients. Les captures de 12,5 s ne couvrent qu'environ 870 des 1000 fronts d'un train.
+
+Une première image 0.3.11 lisait l'heure du front après avoir lancé le flash dans l'interruption d'entrée ; la vanne en parallèle s'ouvrait alors à +14,00 µs (min +13,50, max +14,50, N = 300). L'image corrigée lit l'heure en premier. Les deux colonnes ci-dessous disent sur quelle image chaque mesure a été faite.
+
+| Mesure | Image | N | Min | p50 | p99 | Max | Écart-type | 0.3.10 (p50) |
+|---|---|---|---|---|---|---|---|---|
+| Entrée 1 → Flash 1, sans délai | corrigée | 835 | 5,50 µs | 6,00 µs | 6,75 µs | 6,75 µs | 0,31 µs | 6,25 µs |
+| Entrée 1 → `DELAY` 100 µs → Flash 1, en plus du délai | corrigée | 881 | +5,50 µs | +6,00 µs | +6,75 µs | +8,00 µs | 0,31 µs | +10,00 µs |
+| Idem, `DELAY` 100 µs | première | 890 | +5,50 µs | +6,25 µs | +6,75 µs | +6,75 µs | 0,31 µs | +10,00 µs |
+| Idem, `DELAY` 1 ms | corrigée | 870 | +5,50 µs | +6,25 µs | +6,75 µs | +6,75 µs | 0,31 µs | +10,00 µs |
+| Idem, `DELAY` 1 ms | première | 869 | +5,50 µs | +6,25 µs | +6,75 µs | +6,75 µs | 0,31 µs | +10,00 µs |
+| Idem, `DELAY` 8 ms | première | 880 | +6,00 µs | +6,75 µs | +7,25 µs | +7,25 µs | 0,31 µs | +10,50 µs |
+| Idem, `DELAY` 50 ms | première | 60 | +9,25 µs | +9,75 µs | +10,35 µs | +10,50 µs | 0,29 µs | +13,50 µs |
+
+- **Aucune impulsion manquante ni en double** sur ces captures. Largeur du flash de 100 µs : 102,00 à 102,25 µs.
+- **Le délai ne coûte plus rien de plus qu'un tir direct** : environ 6 µs dans les deux cas, contre 6,25 et +10,00 µs en 0.3.10.
+- **50 ms** : +3,5 µs de plus qu'à 1 ms, le même écart qu'en 0.3.10 (+13,50 contre +10,00). Il grandit avec la durée, ce qui correspond à un écart d'horloge de l'analyseur d'environ 70 ppm. Non vérifié avec une autre référence.
+
+Flash 1 et Vanne 1 en parallèle, image corrigée (Entrée → `DELAY` 1 ms → `FLASH_TRIGGER` et `VALVE` impulsion 5 ms, N = 300) :
+
+| Mesure | Min | p50 | p99 | Max | Écart-type | 0.3.10 (p50) |
+|---|---|---|---|---|---|---|
+| Flash 1 après l'entrée | 1 005,50 µs | 1 006,25 µs | 1 006,75 µs | 1 006,75 µs | 0,31 µs | 1 010,00 µs |
+| ouverture de la vanne après l'entrée | 1 007,50 µs | 1 008,00 µs | 1 008,50 µs | 1 008,50 µs | 0,30 µs | 1 008,25 µs |
+| durée ouverte de la vanne | 5 006,75 µs | 5 007,00 µs | 5 007,00 µs | 5 007,00 µs | 0,12 µs | 5 007,00 µs |
+
+- La vanne reste sur l'alarme GPTimer (pas de RMT) : son ouverture ne change pas. Les 2 durées trop longues de la 0.3.10 ne sont pas revenues sur ces 300 ; un seul relevé, cela ne prouve pas qu'elles ont disparu.
+
+STOP et PAUSE pendant le délai, image corrigée (Entrée → `DELAY` 2 s → Flash 1, un front par essai, capture de 25 s) :
+
+- **STOP 0,5 s après le front** : aucun flash.
+- **Témoin** (START, front, rien d'autre) : un flash 2,000 s après le front.
+- **PAUSE 0,5 s après le front, reprise 0,5 s plus tard** : un seul flash, 2,502 s après le front, aucun à 2 s. Le flash lancé par l'interruption a bien été arrêté, puis refait par le moteur à la reprise.
+- `hardware_smoke_test.py` : 15 scénarios sur 15 réussis sur l'image corrigée.
+- **Non mesuré sur la 0.3.11** : 8 ms et 50 ms sur l'image corrigée, flashs 2 à 4 et caméra, mode tir avec Wi-Fi coupé, délai de plus de 3 s (repli sur l'alarme), `SET_TRIM` pendant un délai.
 
 **Limites de ces mesures**
 
