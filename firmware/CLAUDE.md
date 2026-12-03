@@ -95,9 +95,9 @@ Vérifié le 15/11/2026. Écrire ces états tels quels. Ne pas les arrondir.
 
 - **Testé sur carte** (configuration V3 chargée sur le DevKit, 14-15/11/2026) : Wi-Fi du réseau « TriggerFlow », page web (statut, démarrer, pause, reprendre, arrêter), journal `PEEK_LOG`, décalage `SET_TRIM` sur un délai (+500 µs réglés, +465 à +498 µs mesurés sur les horodatages du journal), prises connectées (`SMART_PLUG`, `PING_PLUG`), version `GET_INFO`.
 - **Compilé, suite hôte verte (682 vérifications), non testé sur carte** : `GET_OUTPUTS` et `SET_PLUG` (firmware 0.3.1), décalage sur une impulsion de vanne ou de flash, bouton « Appliquer » de la page téléphone.
-- **Non testé sur carte V3** : les sorties réelles, qui passent par le MCP23017 ; la lecture de leur niveau (`GET_OUTPUTS`) n'est pas vérifiée sur le matériel.
+- **Non testé sur carte V3** : les sorties réelles, sauf l'impulsion de Flash 1 (mesurée à l'analyseur le 2/12/2026), la vanne 1 (mesurée à l'analyseur sur une vraie électrovanne le 3/12/2026) et le relais (commandé et entendu le 3/12/2026) ; la lecture de leur niveau (`GET_OUTPUTS`) n'est pas vérifiée sur le matériel. Les vannes et les flashs sont sur des GPIO natifs (`hardware/docs/BROCHAGE.md`) ; seuls le relais (GPA7) et l'alimentation du servo (GPA6) passent par le MCP23017.
 - **Correctif de pause** : un blocage du moteur pendant une pause (watchdog) a été trouvé et corrigé le 14/11/2026, vérifié par pause et reprise sur carte. Pas de test automatique sur l'hôte : le code est dans `hal/esp32s3/example_app/main/main.c`.
-- **Non mesuré** : toute précision de timing, jitter, priorités ISR réelles (oscilloscope). Phase 7, `docs/09-strategie-test-timing.md` vide.
+- **Mesuré à l'analyseur (2-3/12/2026)** : latence entrée → Flash 1, impulsion de flash, bloc `DELAY`, vanne 1 ; chiffres et limites dans `docs/09-strategie-test-timing.md` §9.4.1. **Non mesuré** : Wi-Fi coupé, les autres sorties, priorités ISR réelles. La Phase 7 n'est pas validée.
 - **Manquant** : mise à jour OTA 0.3.1 non testée sur la carte, Wi-Fi sans mot de passe supplémentaire (accès réservé au mot de passe WPA2), GET_LOG non exposé sur la page.
 
 ---
