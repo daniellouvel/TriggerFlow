@@ -296,6 +296,18 @@ Tir depuis l'interruption avec la page rechargée (Entrée 1 → Flash 1 direct,
 - **Portée** : seules les vannes lancées par le moteur (après `Si`, `Logique`, `Convergence` ou une jonction). Une vanne lancée depuis l'interruption n'est pas touchée.
 - **Cause : inconnue.** La trouver demande de mesurer sur la carte le temps passé dans chaque étape du moteur.
 
+**Retard d'une fois par seconde : essai de reproduction, 0.3.11 puis 0.3.12 (4 décembre 2026, mode tir).** Banc `valve_bench.py` : `START` → `Boucle` → `INPUT` (Entrée 1, front montant) → `MERGE`, qui lance Vanne 1 (impulsion 5 ms) puis Flash 1 (100 µs) par la tâche moteur. Générateur `TRAIN 100 20000 1000 4` (un front toutes les 20 ms, 1000 fronts, 20 s), analyseur 4 MHz (±0,25 µs), délai entrée (front montant) → ouverture de la vanne (front descendant). Même montage, même programme, même mode pour les deux firmwares ; carte mise à jour entre les deux par USB.
+
+| Firmware | N | p50 | p95 | p99 | Écart-type | Max | Fronts à plus de 5 µs au-dessus de la médiane |
+|---|---|---|---|---|---|---|---|
+| 0.3.11 | 1000 | 25,25 µs | 27,25 µs | 29,00 µs | 1,53 µs | 68,50 µs | 1 (le premier front) |
+| 0.3.12 (IRAM étendu) | 1000 | 25,25 µs | 26,53 µs | 30,25 µs | 1,08 µs | 41,50 µs | 2 (le premier front, et un front à 30,50 µs, le n° 852) |
+
+- **Le retard de +11 µs par seconde n'a pas été reproduit, même sur la 0.3.11.** Aucun front régulier ne s'écarte de la médiane. Cet essai ne dit donc rien sur l'effet du placement en IRAM : il n'y avait pas de retard à faire disparaître. Cela ne contredit pas les mesures du 3/12 (446 fronts, programme Vanne 1 puis Flash 1) : le programme et la durée d'impulsion de la vanne diffèrent peut-être, et un seul essai par firmware ne permet pas de conclure à une disparition.
+- **Premier front après le START** : 68,50 µs en 0.3.11, 41,50 µs en 0.3.12. Une mesure chacune ; écart non attribué au changement d'IRAM.
+- **Non mesuré** : un front par seconde, une capture plus longue que 20 s, le programme exact du 3/12.
+- Captures conservées hors dépôt (dossier temporaire de la session) ; reproductibles avec `valve_bench.py --shoot on` et `analyse_sr.py … latence --ref D1 --ref-front mont --cible D3 --cible-front desc`.
+
 - **Conclusion sur le mode tir** : inutile pour la médiane des tirs depuis l'interruption, il supprime leurs rares retards dus au Wi-Fi. Il reste nettement utile pour toute séquence qui passe par la tâche moteur.
 
 - **Non mesuré sur la 0.3.11** : 8 ms et 50 ms sur l'image corrigée, flashs 2 à 4 et caméra, délai de plus de 3 s (repli sur l'alarme), `SET_TRIM` pendant un délai, sorties après `Si`/`Logique` (seule la `Convergence` a été mesurée), relais, PWM et servo, prise connectée en mode tir.
