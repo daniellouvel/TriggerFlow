@@ -28,9 +28,17 @@ import serial
 
 from hardware_smoke_test import cmd, upload
 
-def program(variant, shoot):
+# Délais des branches (µs) : la jonction barrière part à la date de la plus longue (1000 µs).
+# Les deux premiers sont ceux du banc d'origine ; --branches 3 ou 4 ajoute 750 puis 250 µs.
+BRANCH_DELAYS = [500, 1000, 750, 250]
+
+
+def program(variant, shoot, branches=2):
     """variant : barrier (jonction = flash), merge (Convergence puis flash),
-    valve (jonction = Vanne 1 en impulsion de 5 ms, à lire sur D3)."""
+    valve (jonction = Vanne 1 en impulsion de 5 ms, à lire sur D3).
+    branches : 2 (défaut) à 4 ; au-delà de 2, seule la variante barrier est prévue."""
+    assert 2 <= branches <= len(BRANCH_DELAYS)
+    assert branches == 2 or variant == "barrier"
     start = {"shoot_mode": "on", "shoot_max_min": 0} if shoot else {}
     out = {"valve": {"id": 6, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "pulse", "duration": 5, "unit": "ms"}}}.get(
         variant, {"id": 6, "type": "FLASH_TRIGGER", "params": {"channel": "Flash 1", "duration": 100, "unit": "us"}})
@@ -58,7 +66,13 @@ def program(variant, shoot):
         {"from": {"node": 5, "port": "out"}, "to": {"node": join, "port": "in"}},
         {"from": {"node": 6, "port": "out"}, "to": {"node": 2, "port": "in"}},
     ]
-    return {"version": 1, "name": "t_jonction_" + variant, "nodes": nodes, "connections": conns}
+    for extra in range(2, branches):  # branches 3 et 4 : nœuds 8 et 9
+        node_id = 6 + extra
+        nodes.append({"id": node_id, "type": "DELAY", "params": {"duration": BRANCH_DELAYS[extra], "unit": "us"}})
+        conns.append({"from": {"node": 3, "port": "out"}, "to": {"node": node_id, "port": "in"}})
+        conns.append({"from": {"node": node_id, "port": "out"}, "to": {"node": join, "port": "in"}})
+    name = "t_jonction_" + variant + ("" if branches == 2 else f"_{branches}br")
+    return {"version": 1, "name": name, "nodes": nodes, "connections": conns}
 
 
 def main():
@@ -68,6 +82,8 @@ def main():
     ap.add_argument("--hold", type=float, default=25.0)
     ap.add_argument("--variant", choices=["barrier", "merge", "valve"], default="barrier")
     ap.add_argument("--shoot", choices=["on", "off"], default="on", help="off : Wi-Fi actif")
+    ap.add_argument("--branches", type=int, choices=[2, 3, 4], default=2,
+                    help="nombre de branches DELAY qui se rejoignent (variante barrier seulement au-delà de 2)")
     args = ap.parse_args()
 
     gen = serial.Serial(args.gen, 115200, timeout=0.3)
@@ -77,7 +93,7 @@ def main():
     with serial.Serial(args.port, 115200, timeout=0.05) as ser:
         time.sleep(0.5)
         print(f"Firmware {cmd(ser, {'cmd': 'GET_INFO'}).get('firmware_version')}")
-        assert upload(ser, program(args.variant, args.shoot == "on"))["ok"]
+        assert upload(ser, program(args.variant, args.shoot == "on", args.branches))["ok"]
         assert cmd(ser, {"cmd": "START"})["ok"]
         time.sleep(1.0)
         try:
