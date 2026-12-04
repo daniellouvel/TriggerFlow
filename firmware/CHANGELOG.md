@@ -6,9 +6,12 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
-## 0.3.12 — 2026-12-04 (non publiée, non flashée)
+## 0.3.12 — 2026-12-04 (non publiée)
 
-Étapes E0 à E2 du plan « moteur hybride » : fiabilité et observabilité. Le chemin nominal entrée → sortie n'est pas modifié. **Compilé et suite hôte verte (1243 vérifications) ; rien n'est validé sur la carte.**
+Étapes E0 à E2 du plan « moteur hybride » : fiabilité et observabilité. Le chemin nominal entrée → sortie n'est pas modifié. Suite hôte verte (1243 vérifications).
+
+**Flashée sur la carte V3 le 4/12/2026.** Vérifié sur la carte : `GET_INFO` répond 0.3.12 ; `hardware_smoke_test.py` 15/15 ; `GET_STATUS` renvoie `lost` (tous compteurs à 0) ; `GET_PLAN` sur le scénario à deux gouttes (Entrée → vanne → délai 1 ms → vanne → délai 0,5 ms → Entrée → délai 15 ms → vanne) donne les classes et décalages attendus (2 références EVENT, vannes STATIC à 0, 1000 et 15000 µs de leur référence).
+**Non validé sur la carte** : les compteurs de fronts perdus (aucun front d'entrée réel envoyé, il faut le générateur externe), la purge d'un front antérieur au START, la correction ADC1 (aucune lecture analogique d'entrée testée), et tout effet de latence ou de gigue du placement en IRAM (aucune mesure à l'analyseur).
 
 ### Ajouté
 - `GET_STATUS` renvoie `"lost":{"paused":N,"no_waiter":N,"stale":N,"queue":N}` : fronts d'entrée reçus pendant une pause, sans attente correspondante, datés d'avant le START du run, et événements que l'ISR n'a pas pu mettre en file (file de 16 pleine). Les trois premiers sont comptés par séquence, `queue` depuis le démarrage.
