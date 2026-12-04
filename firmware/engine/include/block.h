@@ -162,6 +162,10 @@ const BlockDescriptor *block_registry_find(const char *type_name);
 struct hal_shot_s;
 bool block_prepare_shot(const NodeIR *node, struct hal_shot_s *shot, bool *ends_chain);
 
+/* A block that does nothing but let the context through (MERGE, 2026-12-04, E5):
+ * a join in front of it can arm what follows it. */
+bool block_is_passthrough(const NodeIR *node);
+
 /* A DELAY whose wait can be handed to a peripheral (2026-12-03): true with
  * its effective duration (duration + live trim, the same value exec_delay()
  * waits), false for any other block or a zero duration. */

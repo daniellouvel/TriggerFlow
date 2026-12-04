@@ -559,6 +559,12 @@ void app_main(void) {
     chip_temp_init();
     dev.chip_temp_c = chip_temp_cached;
     dev.lost_queue_full = lost_queue_full_count;
+    /* E5 (2026-12-04): outputs behind a join of timer waits armed for the
+     * interrupt. Build with -DTF_FOLD_JOINS=0 to get the engine path back. */
+#ifndef TF_FOLD_JOINS
+#define TF_FOLD_JOINS 1
+#endif
+    scheduler_set_fold_joins(TF_FOLD_JOINS != 0);
     fw_update_init(&dev);
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
     tf_v3_init();

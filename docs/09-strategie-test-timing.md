@@ -244,6 +244,14 @@ STOP et PAUSE pendant le délai, image corrigée (Entrée → `DELAY` 2 s → Fl
 | 0.3.13 (réarmement au RESUME, E3) | 6,00 µs (5,50–6,50), N = 26 | 6,00 µs (6,50), N = 26 |
 
   Avant E3, la PAUSE retirait le tir armé et le moteur faisait le flash à la reprise. Non mesuré : reprise pendant un DELAY armé sur l'alarme, tir en vol au moment de la PAUSE.
+- **Sortie après une jonction (4 décembre 2026, mode tir, analyseur 4 MHz, `join_bench.py` : Entrée 1 → deux `DELAY` de 500 et 1000 µs → Flash 1 comme jonction, 1000 fronts à 20 ms)**, surcharge par rapport aux 1000 µs :
+
+| Firmware | N | Médiane | Min–max | Impulsions de flash |
+|---|---|---|---|---|
+| 0.3.13 (jonction par le moteur) | 1000 | 24,00 µs | 23,50–30,00 µs | 1000 |
+| 0.3.14 (jonction repliée, E5) | 1000 | 9,25 µs | 8,50–9,75 µs | 1000 |
+
+  Non mesuré : `Convergence` sur la carte, jonction dont la sortie est une vanne, Wi-Fi actif. L'écart entre les 9,25 µs et les ~6 µs d'un `DELAY` → flash armé directement n'est pas expliqué.
 - `hardware_smoke_test.py` : 15 scénarios sur 15 réussis sur l'image corrigée.
 
 Mode tir (`START` avec `"shoot_mode": "on"`, Wi-Fi coupé pendant toute la séquence, vérifié par `GET_WIFI` après chaque train), image corrigée, même montage :

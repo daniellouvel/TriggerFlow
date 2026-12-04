@@ -331,6 +331,12 @@ typedef struct Scheduler {
     bool context_overflow;
     bool paused;             /* PAUSE/RESUME, decided 2026-09-16 */
     uint16_t shot_seq_last;  /* last arming number handed out (2026-12-03), never 0 once used */
+    /* Folded joins (2026-12-04, E5): per join node, the arming number of the
+     * outputs armed for the instant its wait ends, 0 = nothing armed. Taken by
+     * the context that passes the join (scheduler_advance()), so its output
+     * finds the shot with hal_output_claim(). Zeroed by scheduler_init(),
+     * scheduler_stop_all() and scheduler_pause(). */
+    uint16_t join_seq[TF_MAX_NODES];
     /* Input edges that reached the engine but moved nothing (2026-12-04, E0
      * of the hybrid-engine plan): no event used to be lost without a trace.
      * Zeroed by scheduler_init(), so they count from the last START.
@@ -450,6 +456,14 @@ void scheduler_stop_all(Scheduler *s);
  * every CTX_WAITING_TIMER context's wait_until_tick forward by the
  * elapsed pause duration, so the remaining wait is preserved exactly
  * rather than the timer firing immediately or drifting. */
+/* Folded joins (E5, 2026-12-04), OFF by default. On, a join whose every
+ * incoming branch is a timer wait (DELAY, valve hold...) has its output armed
+ * for the interrupt at the date the last branch (MERGE: the first) ends, as a
+ * DELAY's outputs are. Anything else about the join (an input wait, a branch
+ * still far from it) keeps the engine path. Global, not in Scheduler:
+ * scheduler_init() zeroes the whole struct. */
+void scheduler_set_fold_joins(bool enabled);
+
 void scheduler_pause(Scheduler *s, uint32_t now_ticks);
 void scheduler_resume(Scheduler *s, uint32_t now_ticks);
 

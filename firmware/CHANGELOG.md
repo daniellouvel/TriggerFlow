@@ -6,6 +6,20 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.14 — 2026-12-04 (non publiée)
+
+Étape E5 du plan « moteur hybride » : jonctions repliées. Étape E4 (armer toute une chaîne de DELAY à l'avance) abandonnée : elle n'apporte un gain que si un DELAY est plus court que le délai du moteur (~25 à 40 µs), pour un risque de double sortie et une modification du HAL.
+
+### Ajouté
+- `arm_joins()` (`scheduler.c`) : après chaque passage du moteur (START, minuteur, entrée, RESUME), une jonction dont **toutes** les branches entrantes sont des attentes de minuteur (ou déjà arrivées) a sa sortie armée pour l'interruption à la date de la dernière branche (barrière) ou de la première (`Convergence`). Le contexte qui franchit la jonction prend le numéro de tir (`Scheduler.join_seq`), si bien que la sortie constate le tir de l'interruption sans le refaire. Rien n'est changé dans le HAL : l'alarme de la dernière branche suffit.
+- Reste sur le chemin moteur, comme avant : une branche qui attend une entrée, une branche encore en amont, une attente avec commande préalable ou un nœud d'attente à plusieurs sorties, une jonction qui n'est ni une sortie native ni une `Convergence`.
+- Indicateur `scheduler_set_fold_joins()`, éteint par défaut dans le moteur ; allumé par `main.c` sur la carte (`-DTF_FOLD_JOINS=0` pour l'éteindre à la compilation).
+
+Suite hôte verte (1306 vérifications) : `test_join_fold.c` (éteint par défaut, barrière, égalité de dates, `Convergence`, branche sur entrée, PAUSE/RESUME, STOP).
+
+**Flashée sur la carte V3 le 4/12/2026.** Vérifié sur la carte : `GET_INFO` répond 0.3.14 ; `hardware_smoke_test.py` 16/16 (dont `test_merge_join`). Mesuré à l'analyseur 4 MHz, mode tir, `join_bench.py` (Entrée 1 → deux DELAY de 500 et 1000 µs → Flash 1, la jonction est le flash, 1000 fronts à 20 ms) : surcharge par rapport aux 1000 µs, médiane **24,00 µs en 0.3.13** (min 23,50, max 30,00) contre **9,25 µs en 0.3.14** (min 8,50, max 9,75, aucun front au-dessus de 12 µs). 1000 impulsions de flash, de 102,0 à 102,25 µs, sur chaque capture : pas de doublon.
+**Non mesuré** : `Convergence` sur la carte (seul le test matériel fonctionnel passe), jonction dont la sortie est une vanne, branches de plus de deux, jonction dans une boucle avec PAUSE, le mode Wi-Fi actif. L'écart avec les ~6 µs d'un DELAY → flash armé directement (9,25 contre ~6) n'est pas expliqué.
+
 ## 0.3.13 — 2026-12-04 (non publiée)
 
 Étape E3 du plan « moteur hybride » : réarmement des sorties au RESUME.

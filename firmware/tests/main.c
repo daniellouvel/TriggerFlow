@@ -12,6 +12,7 @@ void test_safe_state(TestResult *r);
 void test_pause_resume(TestResult *r);
 void test_plan(TestResult *r);
 void test_resume_rearm(TestResult *r);
+void test_join_fold(TestResult *r);
 void test_io_and_log(TestResult *r);
 void test_log_partial_drain(TestResult *r);
 void test_needs_sync(TestResult *r);
@@ -61,6 +62,7 @@ int main(void) {
     test_pause_resume(&r);
     test_plan(&r);
     test_resume_rearm(&r);
+    test_join_fold(&r);
     test_io_and_log(&r);
     test_log_partial_drain(&r);
     test_needs_sync(&r);

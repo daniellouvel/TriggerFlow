@@ -340,6 +340,10 @@ bool block_prepare_shot(const NodeIR *node, hal_shot_t *shot, bool *ends_chain) 
     return true;
 }
 
+bool block_is_passthrough(const NodeIR *node) {
+    return node->descriptor->exec == exec_merge;
+}
+
 bool block_delay_lead(const NodeIR *node, uint32_t *lead_ticks) {
     if (node->descriptor->exec != exec_delay) {
         return false;
