@@ -6,6 +6,19 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.13 — 2026-12-04 (non publiée)
+
+Étape E3 du plan « moteur hybride » : réarmement des sorties au RESUME.
+
+### Modifié
+- `scheduler_resume()` arme de nouveau les sorties qui l'étaient avant la PAUSE (attente de DELAY ou d'entrée), à leur échéance décalée. Avant, la PAUSE retirait ces tirs et après la reprise le moteur faisait lui-même les sorties (25 à 38 µs au lieu de ~6 µs mesurés avec les tirs armés). Une attente qui n'avait rien armé n'arme rien.
+- Suite hôte verte (1265 vérifications) : `test_resume_rearm.c` (DELAY → flash, entrée → flash, HAL sans tirs) ; `test_isr_shots.c` cas 6 adapté (l'alarme tire après RESUME, le moteur ne double pas l'impulsion).
+- La partie « START » de E3 ne demande aucun changement : le premier DELAY ou la première attente après START arme déjà ses sorties dans `scheduler_advance`.
+
+**Flashée sur la carte V3 le 4/12/2026.** Vérifié sur la carte : `GET_INFO` répond 0.3.13 ; `hardware_smoke_test.py` 16/16 (dont `test_pause_resume_preserves_remaining_time`). Latence mesurée à l'analyseur 4 MHz après PAUSE/RESUME (`resume_bench.py` : START → Boucle → Entrée 1 → Flash 1, mode tir, générateur sur Entrée 1, 26 cycles PAUSE/RESUME suivis de deux fronts à 100 ms) : premier front après RESUME médiane 6,00 µs (min 5,50, max 6,50, N = 26), front suivant médiane 6,00 µs (max 6,50, N = 26). Aucun front au-dessus de 12 µs. Le réarmement fonctionne donc sur le matériel pour une entrée → flash.
+**Même banc sur la 0.3.12 (mesuré le 4/12/2026, même montage, même capture de 26 cycles)** : premier front après RESUME médiane 24,13 µs (min 23,75, max 24,75, N = 26, tous au-dessus de 12 µs) ; front suivant médiane 6,00 µs (max 6,50, N = 26). Le réarmement de E3 ramène donc le premier front après une reprise de ~24 µs à ~6 µs (entrée → flash, mode tir).
+**Non mesuré** : une reprise pendant un DELAY armé sur l'alarme (cas DELAY → sortie) ; un tir en vol au moment de la PAUSE ; les 4 cycles manquants de chaque capture (30 lancés, 26 mesurés sur les deux firmwares : la capture débute avant le banc, cause exacte non vérifiée).
+
 ## 0.3.12 — 2026-12-04 (non publiée)
 
 Étapes E0 à E2 du plan « moteur hybride » : fiabilité et observabilité. Le chemin nominal entrée → sortie n'est pas modifié. Suite hôte verte (1243 vérifications).

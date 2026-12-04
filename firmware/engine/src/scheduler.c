@@ -530,4 +530,19 @@ void scheduler_resume(Scheduler *s, uint32_t now_ticks) {
         }
     }
     s->paused = false;
+    /* Re-arm (E3, 2026-12-04): scheduler_pause() withdrew every shot, so after
+     * RESUME the engine would fire those outputs itself (25 to 38 us instead of
+     * ~6 us). A context that had armed shots before the pause (shot_seq or
+     * carry_seq set; the old numbers are dead) gets them armed again, at its
+     * shifted deadline. A wait that never armed anything, or a re-entering
+     * input wait, has nothing to re-arm. */
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        ExecContext *c = &s->contexts[i];
+        if (c->shot_seq == 0 && c->carry_seq == 0) continue;
+        if (c->state == CTX_WAITING_TIMER) {
+            arm_shots(s, c, c->waited_node_index, false);
+        } else if (c->state == CTX_WAITING_INPUT && !c->reenter) {
+            arm_shots(s, c, c->waited_node_index, true);
+        }
+    }
 }

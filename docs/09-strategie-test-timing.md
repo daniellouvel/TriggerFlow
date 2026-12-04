@@ -236,6 +236,14 @@ STOP et PAUSE pendant le délai, image corrigée (Entrée → `DELAY` 2 s → Fl
 - **STOP 0,5 s après le front** : aucun flash.
 - **Témoin** (START, front, rien d'autre) : un flash 2,000 s après le front.
 - **PAUSE 0,5 s après le front, reprise 0,5 s plus tard** : un seul flash, 2,502 s après le front, aucun à 2 s. Le flash lancé par l'interruption a bien été arrêté, puis refait par le moteur à la reprise.
+- **Latence du premier front après RESUME (4 décembre 2026, mode tir, analyseur 4 MHz, `resume_bench.py` : Entrée 1 → Flash 1 dans une boucle, 26 cycles PAUSE/RESUME, deux fronts à 100 ms après chaque reprise)** :
+
+| Firmware | Premier front après RESUME (médiane, min–max) | Front suivant (médiane, max) |
+|---|---|---|
+| 0.3.12 | 24,13 µs (23,75–24,75), N = 26 | 6,00 µs (6,50), N = 26 |
+| 0.3.13 (réarmement au RESUME, E3) | 6,00 µs (5,50–6,50), N = 26 | 6,00 µs (6,50), N = 26 |
+
+  Avant E3, la PAUSE retirait le tir armé et le moteur faisait le flash à la reprise. Non mesuré : reprise pendant un DELAY armé sur l'alarme, tir en vol au moment de la PAUSE.
 - `hardware_smoke_test.py` : 15 scénarios sur 15 réussis sur l'image corrigée.
 
 Mode tir (`START` avec `"shoot_mode": "on"`, Wi-Fi coupé pendant toute la séquence, vérifié par `GET_WIFI` après chaque train), image corrigée, même montage :
