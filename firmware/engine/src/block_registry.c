@@ -352,6 +352,15 @@ bool block_delay_lead(const NodeIR *node, uint32_t *lead_ticks) {
     return true;
 }
 
+TfBlockRole block_plan_role(const NodeIR *node) {
+    block_exec_fn fn = node->descriptor->exec;
+    if (fn == exec_start) return TF_ROLE_START;
+    if (fn == exec_delay) return TF_ROLE_DELAY;
+    if (fn == exec_digital_output || fn == exec_pulse_output) return TF_ROLE_OUTPUT;
+    if (fn == exec_wait_input) return TF_ROLE_EVENT;
+    return TF_ROLE_OTHER;
+}
+
 /* VARIABLE (2026-09-17): the only block that originates a value -- every
  * other value-producing block (IF/AND/OR/NOT/COMPARE below) derives its
  * value from operands, this one is the source. capture_digital/

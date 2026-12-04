@@ -310,6 +310,8 @@ void scheduler_start(Scheduler *s, uint16_t start_node_index) {
     ctx->node_index = start_node_index;
     ctx->prev_node = TF_NO_EDGE;
     ctx->ref_tick = hal_now_ticks();
+    s->start_tick = ctx->ref_tick;
+    s->started = true;
     scheduler_advance(s, ctx);
 }
 
@@ -375,6 +377,14 @@ void scheduler_on_input_event(Scheduler *s, uint16_t channel) {
 
 void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_tick) {
     if (s->paused) {
+        s->lost_while_paused++;
+        return;
+    }
+    /* An edge stamped before this run started was queued by an earlier run
+     * (the queue isn't flushed by STOP/START): it must not satisfy the new
+     * run's first wait. Signed difference, so the 32-bit tick may wrap. */
+    if (s->started && (int32_t)(event_tick - s->start_tick) < 0) {
+        s->lost_stale++;
         return;
     }
     bool logged = false;
@@ -405,6 +415,9 @@ void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_
             scheduler_advance(s, ctx);
             if (!was_reenter) spawn_wait_branches(s, waited, event_tick, seq, carry);
         }
+    }
+    if (!logged) {
+        s->lost_no_waiter++;
     }
 }
 

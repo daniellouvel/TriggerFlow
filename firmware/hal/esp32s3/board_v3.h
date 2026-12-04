@@ -89,6 +89,13 @@ bool tf_v3_poll(void);
 
 bool tf_v3_powered(void);
 
+/* The ADC1 oneshot unit that tf_v3_init() claims for the +5V sense, as an
+ * adc_oneshot_unit_handle_t, or NULL when it hasn't been created. The
+ * driver gives one handle per unit: hal_esp32s3.c must reuse this one
+ * instead of calling adc_oneshot_new_unit(ADC_UNIT_1) a second time, which
+ * fails and used to abort() through ESP_ERROR_CHECK. */
+void *tf_v3_adc_unit(void);
+
 /* MCP23017 output bit. Ignored (and remembered for when the chips come
  * up) while the +5V is absent. */
 void tf_v3_expander_write(int bit, bool level);

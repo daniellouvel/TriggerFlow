@@ -177,9 +177,28 @@ typedef struct {
     bool stop_on;
 } TfPlug;
 
+/* Execution plan (2026-12-04, E2 of the hybrid-engine plan). Computed once by
+ * tf_compile_program(), read by GET_PLAN; the engine does NOT use it yet, so
+ * it changes nothing at run time. 0 = not analysed (unreachable, or a Graph
+ * built by hand), which must keep meaning "behave as before". */
+typedef enum {
+    TF_PLAN_NONE = 0,
+    TF_PLAN_STATIC,   /* date known from a reference: ref + offset_ticks */
+    TF_PLAN_EVENT,    /* waits for an input: defines a new reference */
+    TF_PLAN_DYNAMIC   /* needs the scheduler: condition, join, value, loop... */
+} TfPlanClass;
+
+typedef struct {
+    uint8_t klass;         /* TfPlanClass */
+    uint8_t armable;       /* STATIC output that arm_shots() could hand to the HAL */
+    uint16_t ref_node;     /* START or EVENT node whose time this offset counts from */
+    uint32_t offset_ticks; /* sum of the DELAYs since ref_node, without the live trim */
+} NodePlan;
+
 typedef struct {
     const NodeIR *nodes;
     uint16_t node_count;
+    NodePlan plan[TF_MAX_NODES];
     bool channel_has_safe_state[TF_MAX_CHANNELS];
     bool channel_safe_state[TF_MAX_CHANNELS];
     char channel_names[TF_MAX_CHANNELS][24];
@@ -312,6 +331,19 @@ typedef struct Scheduler {
     bool context_overflow;
     bool paused;             /* PAUSE/RESUME, decided 2026-09-16 */
     uint16_t shot_seq_last;  /* last arming number handed out (2026-12-03), never 0 once used */
+    /* Input edges that reached the engine but moved nothing (2026-12-04, E0
+     * of the hybrid-engine plan): no event used to be lost without a trace.
+     * Zeroed by scheduler_init(), so they count from the last START.
+     * - lost_while_paused: edge received during PAUSE (by design, now visible).
+     * - lost_no_waiter: edge on a channel no context was waiting on, e.g. a
+     *   drop that arrives before the engine reached its wait block. */
+    uint32_t lost_while_paused;
+    uint32_t lost_no_waiter;
+    /* - lost_stale: edge stamped before the current run's START (left in the
+     *   ISR queue by the previous run), discarded. */
+    uint32_t lost_stale;
+    uint32_t start_tick;     /* hal_now_ticks() at scheduler_start() */
+    bool started;            /* scheduler_start() was called since scheduler_init() */
     uint32_t paused_at_tick;
 } Scheduler;
 

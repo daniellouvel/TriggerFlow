@@ -167,6 +167,17 @@ bool block_prepare_shot(const NodeIR *node, struct hal_shot_s *shot, bool *ends_
  * waits), false for any other block or a zero duration. */
 bool block_delay_lead(const NodeIR *node, uint32_t *lead_ticks);
 
+/* What a node is for the execution plan (2026-12-04): decided from its
+ * executor, never from its type name, so it follows block_registry.c. */
+typedef enum {
+    TF_ROLE_OTHER = 0,  /* needs the scheduler */
+    TF_ROLE_START,
+    TF_ROLE_DELAY,      /* fixed delay (not DELAY_CALC) */
+    TF_ROLE_OUTPUT,     /* native output: DIGITAL_OUTPUT/VALVE/FLASH/CAMERA/PULSE_OUTPUT */
+    TF_ROLE_EVENT       /* waits for an input edge */
+} TfBlockRole;
+TfBlockRole block_plan_role(const NodeIR *node);
+
 /* DELAY_CALC (2026-11-02): time for an object to cover `target_mm` past
  * the arrival sensor of a CHRONO, given the `measured_us` it took between
  * that CHRONO's two sensors `gate_mm` apart. At constant speed, or

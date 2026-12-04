@@ -8,8 +8,8 @@
 #include <string.h>
 
 static bool response_ok(const char *json) {
-    tf_json_token_t toks[16];
-    int n = tf_json_parse(json, strlen(json), toks, 16);
+    tf_json_token_t toks[48]; /* GET_STATUS answers with a nested "lost" object (2026-12-04) */
+    int n = tf_json_parse(json, strlen(json), toks, 48);
     if (n < 0) return false;
     int ok_idx = tf_json_object_get(json, toks, 0, "ok");
     return ok_idx >= 0 && toks[ok_idx].type == TF_JSON_PRIMITIVE && strncmp(json + toks[ok_idx].start, "true", 4) == 0;
@@ -83,6 +83,16 @@ void test_commands(TestResult *r) {
         size_t n = tf_dispatch_command(&dev, UPLOAD_LINEAR, strlen(UPLOAD_LINEAR), resp, sizeof(resp));
         TF_CHECK(r, n > 0 && response_ok(resp));
         TF_CHECK(r, dev.program_loaded == true);
+    }
+
+    {
+        /* GET_PLAN (2026-12-04): START is the first STATIC reference. Checked
+         * by text: the answer has more tokens than response_ok() parses. */
+        const char *cmd = "{\"cmd\":\"GET_PLAN\"}";
+        char big[1024];
+        size_t n = tf_dispatch_command(&dev, cmd, strlen(cmd), big, sizeof(big));
+        TF_CHECK(r, n > 0 && strstr(big, "\"ok\":true") != NULL);
+        TF_CHECK(r, strstr(big, "{\"node\":0,\"class\":\"static\",\"ref\":0,\"offset_us\":0") != NULL);
     }
 
     {

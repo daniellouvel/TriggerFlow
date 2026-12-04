@@ -203,7 +203,7 @@ static bool is_read_only_cmd(const char *cmd) {
     static const char *const READ_ONLY[] = {
         "CONNECT", "GET_INFO", "GET_STATUS", "DOWNLOAD_PROGRAM",
         "GET_INPUTS", "GET_OUTPUTS", "GET_LOG", "GET_SENSORS", "WATCH_STATUS", "GET_WIFI", "PING_PLUG",
-        "PEEK_LOG", "GET_TRIMS",
+        "PEEK_LOG", "GET_TRIMS", "GET_PLAN",
     };
     for (size_t i = 0; i < sizeof(READ_ONLY) / sizeof(READ_ONLY[0]); i++) {
         if (strcmp(cmd, READ_ONLY[i]) == 0) return true;
@@ -864,13 +864,17 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
         const char *fault = dev->fault;
         bool shoot_mode = loaded && dev->graph.shoot_mode;
         unsigned shoot_max_min = dev->graph.shoot_max_min;
+        unsigned lost_paused = (unsigned)dev->scheduler.lost_while_paused;
+        unsigned lost_no_waiter = (unsigned)dev->scheduler.lost_no_waiter;
+        unsigned lost_stale = (unsigned)dev->scheduler.lost_stale;
         engine_give(dev);
+        unsigned lost_queue = (dev->lost_queue_full != NULL) ? (unsigned)dev->lost_queue_full() : 0u;
 
         const char *state_name = "IDLE";
         if (state == TF_ENGINE_RUNNING) state_name = "RUNNING";
         else if (state == TF_ENGINE_PAUSED) state_name = "PAUSED";
         else if (state == TF_ENGINE_ERROR) state_name = "ERROR";
-        char buf[256];
+        char buf[384];
         int n = snprintf(buf, sizeof(buf), "{\"ok\":true,\"state\":\"%s\",\"program_loaded\":%s,\"waiting_input\":%s",
                          state_name, loaded ? "true" : "false", waiting ? "true" : "false");
         if (fault != NULL) {
@@ -887,6 +891,11 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
         if (dev->chip_temp_c != NULL && dev->chip_temp_c(&chip_temp)) {
             n += snprintf(buf + n, sizeof(buf) - (size_t)n, ",\"chip_temp_c\":%.1f", (double)chip_temp);
         }
+        /* Input edges that moved nothing (2026-12-04): counted per run, except
+         * "queue" which counts since boot. Never lost without a trace. */
+        n += snprintf(buf + n, sizeof(buf) - (size_t)n,
+                      ",\"lost\":{\"paused\":%u,\"no_waiter\":%u,\"stale\":%u,\"queue\":%u}",
+                      lost_paused, lost_no_waiter, lost_stale, lost_queue);
         snprintf(buf + n, sizeof(buf) - (size_t)n, "}");
         *out_len = respond(out_json, out_cap, buf);
         return true;
@@ -946,6 +955,37 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
             if (!node_accepts_trim(dev, i)) continue;
             sb_append(&sb, "%s{\"node\":%u,\"trim_us\":%d}", first ? "" : ",", (unsigned)i, (int)dev->nodes[i].trim_us);
             first = false;
+        }
+        sb_append(&sb, "]}");
+        *out_len = sb.len;
+        return true;
+    }
+
+    /* Execution plan of the loaded program (2026-12-04, E2): the class the
+     * compiler gave each node, with the date of the STATIC ones relative to
+     * their reference. Informational: the engine does not read it yet. Written
+     * only by UPLOAD_PROGRAM, another command: no engine lock. The editor shows
+     * this instead of re-deriving it, so the two can never disagree. */
+    if (strcmp(cmd, "GET_PLAN") == 0) {
+        if (!dev->program_loaded) {
+            *out_len = respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no program loaded\"}");
+            return true;
+        }
+        tf_strbuf_t sb;
+        sb_init(&sb, out_json, out_cap);
+        sb_append(&sb, "{\"ok\":true,\"plan\":[");
+        for (uint16_t i = 0; i < dev->graph.node_count; i++) {
+            const NodePlan *p = &dev->graph.plan[i];
+            const char *klass = "none";
+            if (p->klass == TF_PLAN_STATIC) klass = "static";
+            else if (p->klass == TF_PLAN_EVENT) klass = "event";
+            else if (p->klass == TF_PLAN_DYNAMIC) klass = "dynamic";
+            sb_append(&sb, "%s{\"node\":%u,\"class\":\"%s\"", i == 0 ? "" : ",", (unsigned)i, klass);
+            if (p->klass == TF_PLAN_STATIC || p->klass == TF_PLAN_EVENT) {
+                sb_append(&sb, ",\"ref\":%u,\"offset_us\":%u,\"armable\":%s", (unsigned)p->ref_node,
+                          (unsigned)p->offset_ticks, p->armable ? "true" : "false");
+            }
+            sb_append(&sb, "}");
         }
         sb_append(&sb, "]}");
         *out_len = sb.len;

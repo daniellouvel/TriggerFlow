@@ -184,6 +184,10 @@ static void sense_init(void) {
     }
 }
 
+void *tf_v3_adc_unit(void) {
+    return (void *)s_adc_unit;
+}
+
 static uint16_t sense_read_mv(void) {
     int raw = 0;
     if (adc_oneshot_read(s_adc_unit, s_sense_channel, &raw) != ESP_OK) {

@@ -97,6 +97,16 @@ static StaticQueue_t s_engine_queue_struct;
 static uint8_t s_engine_queue_storage[ENGINE_QUEUE_LEN * sizeof(engine_event_t)];
 static QueueHandle_t s_engine_queue;
 
+/* Events an ISR could not queue because the engine queue was full
+ * (2026-12-04). Written only from the two ISRs below (Core 1, level 3, they
+ * don't nest), read as a plain word by GET_STATUS: a lost count by one at
+ * worst, never a torn value. DRAM, not IRAM-const: the ISRs write it. */
+static volatile uint32_t DRAM_ATTR s_lost_queue_full;
+
+static uint32_t lost_queue_full_count(void) {
+    return s_lost_queue_full;
+}
+
 static StaticSemaphore_t s_engine_mutex_struct;
 static SemaphoreHandle_t s_engine_mutex; /* priority-inheriting: the engine task must not be held off by the lower-priority USB task */
 
@@ -324,7 +334,9 @@ static bool IRAM_ATTR on_gptimer_alarm(gptimer_handle_t timer, const gptimer_ala
     (void)user_ctx;
     BaseType_t higher_woken = pdFALSE;
     engine_event_t ev = { .kind = ENGINE_EV_TIMER, .channel = 0, .tick = 0 };
-    xQueueSendFromISR(s_engine_queue, &ev, &higher_woken);
+    if (xQueueSendFromISR(s_engine_queue, &ev, &higher_woken) != pdTRUE) {
+        s_lost_queue_full++;
+    }
     return higher_woken == pdTRUE; /* let the driver yield straight to the engine task */
 }
 
@@ -336,7 +348,9 @@ static void IRAM_ATTR on_gpio_input(uint16_t channel, uint32_t tick, void *user_
      * task waiting for its lock) is latency the program must not see --
      * scheduler_on_input_event_at() times what follows the input from it. */
     engine_event_t ev = { .kind = ENGINE_EV_INPUT, .channel = channel, .tick = tick };
-    xQueueSendFromISR(s_engine_queue, &ev, &higher_woken);
+    if (xQueueSendFromISR(s_engine_queue, &ev, &higher_woken) != pdTRUE) {
+        s_lost_queue_full++;
+    }
     if (higher_woken == pdTRUE) {
         portYIELD_FROM_ISR();
     }
@@ -544,6 +558,7 @@ void app_main(void) {
     tf_device_init(&dev);
     chip_temp_init();
     dev.chip_temp_c = chip_temp_cached;
+    dev.lost_queue_full = lost_queue_full_count;
     fw_update_init(&dev);
 #if CONFIG_TF_BOARD_TRIGGERFLOW_V3
     tf_v3_init();

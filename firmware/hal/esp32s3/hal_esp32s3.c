@@ -437,6 +437,11 @@ static void ensure_adc_configured(gpio_num_t gpio) {
         return;
     }
     if (s_adc_unit == NULL) {
+        /* The V3 board already owns ADC1 (+5V sense): a second
+         * adc_oneshot_new_unit() would fail and abort(). */
+        s_adc_unit = (adc_oneshot_unit_handle_t)tf_v3_adc_unit();
+    }
+    if (s_adc_unit == NULL) {
         adc_oneshot_unit_init_cfg_t unit_cfg = { .unit_id = ADC_UNIT_1 };
         ESP_ERROR_CHECK(adc_oneshot_new_unit(&unit_cfg, &s_adc_unit));
     }
