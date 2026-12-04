@@ -33,11 +33,13 @@ from hardware_smoke_test import cmd, upload
 BRANCH_DELAYS = [500, 1000, 750, 250]
 
 
-def program(variant, shoot, branches=2):
+def program(variant, shoot, branches=2, delays=None):
     """variant : barrier (jonction = flash), merge (Convergence puis flash),
     valve (jonction = Vanne 1 en impulsion de 5 ms, à lire sur D3).
-    branches : 2 (défaut) à 4 ; au-delà de 2, seule la variante barrier est prévue."""
-    assert 2 <= branches <= len(BRANCH_DELAYS)
+    branches : 2 (défaut) à 4 ; au-delà de 2, seule la variante barrier est prévue.
+    delays : délais des branches en µs, à la place de BRANCH_DELAYS (join_resume_bench.py)."""
+    BRANCH = delays if delays is not None else BRANCH_DELAYS
+    assert 2 <= branches <= len(BRANCH)
     assert branches == 2 or variant == "barrier"
     start = {"shoot_mode": "on", "shoot_max_min": 0} if shoot else {}
     out = {"valve": {"id": 6, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "pulse", "duration": 5, "unit": "ms"}}}.get(
@@ -46,8 +48,8 @@ def program(variant, shoot, branches=2):
         {"id": 1, "type": "START", "params": start},
         {"id": 2, "type": "LOOP", "params": {"count": 1000000}},
         {"id": 3, "type": "INPUT", "params": {"channel": "Entrée 1", "edge": "rising"}},
-        {"id": 4, "type": "DELAY", "params": {"duration": 500, "unit": "us"}},
-        {"id": 5, "type": "DELAY", "params": {"duration": 1000, "unit": "us"}},
+        {"id": 4, "type": "DELAY", "params": {"duration": BRANCH[0], "unit": "us"}},
+        {"id": 5, "type": "DELAY", "params": {"duration": BRANCH[1], "unit": "us"}},
         out,
     ]
     conns = [
@@ -68,7 +70,7 @@ def program(variant, shoot, branches=2):
     ]
     for extra in range(2, branches):  # branches 3 et 4 : nœuds 8 et 9
         node_id = 6 + extra
-        nodes.append({"id": node_id, "type": "DELAY", "params": {"duration": BRANCH_DELAYS[extra], "unit": "us"}})
+        nodes.append({"id": node_id, "type": "DELAY", "params": {"duration": BRANCH[extra], "unit": "us"}})
         conns.append({"from": {"node": 3, "port": "out"}, "to": {"node": node_id, "port": "in"}})
         conns.append({"from": {"node": node_id, "port": "out"}, "to": {"node": join, "port": "in"}})
     name = "t_jonction_" + variant + ("" if branches == 2 else f"_{branches}br")
