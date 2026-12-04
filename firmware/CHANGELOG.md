@@ -23,7 +23,7 @@ Compteurs de fronts perdus vérifiés avec le générateur de test (DevKit, `TRA
 - `tf_iram.lf` : le reste du chemin d'armement (`hal_output_schedule`, `shots_drop*`, `rmt_build_lead`, …) et le chemin de vanne lancée par le moteur (`soft_pulse`, `ensure_soft_pulse_timer`, `ensure_digital_configured`) passent en IRAM. Ils étaient restés en flash. Effet sur le retard d'environ 11 µs par seconde de la vanne : **non établi**, à mesurer.
 
 ### Corrigé
-- ADC1 (V3) : `hal_esp32s3.c` réutilise l'unité ADC1 déjà prise par `board_v3.c` pour la mesure du +5 V, au lieu d'en demander une seconde (échec du pilote, donc `abort()` par `ESP_ERROR_CHECK`, sur une première lecture analogique d'une entrée 1 à 4). Déduit de la lecture du code, plantage jamais reproduit sur la carte.
+- ADC1 (V3) : `hal_esp32s3.c` réutilise l'unité ADC1 déjà prise par `board_v3.c` pour la mesure du +5 V, au lieu d'en demander une seconde (échec du pilote, donc `abort()` par `ESP_ERROR_CHECK`, sur une première lecture analogique d'une entrée 1 à 4). Déduit de la lecture du code, plantage jamais reproduit sur la carte. Vérifié en 0.3.12 sur la carte V3 : un `VARIABLE` en `capture_analog` sur l'Entrée 1 (GPIO4, ADC1) lu trois fois par `GET_INPUTS` renvoie 4095 (entrée à l'état haut, saturée), sans redémarrage. C'était la première lecture analogique depuis le démarrage, donc le chemin corrigé a bien été exercé ; on ne sait pas si la 0.3.11 aurait planté, elle n'a pas été rejouée.
 
 ## 0.3.11 — 2026-12-03 (non publiée)
 
