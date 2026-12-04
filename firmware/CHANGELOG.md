@@ -6,6 +6,21 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.12 — 2026-12-04 (non publiée, non flashée)
+
+Étapes E0 à E2 du plan « moteur hybride » : fiabilité et observabilité. Le chemin nominal entrée → sortie n'est pas modifié. **Compilé et suite hôte verte (1243 vérifications) ; rien n'est validé sur la carte.**
+
+### Ajouté
+- `GET_STATUS` renvoie `"lost":{"paused":N,"no_waiter":N,"stale":N,"queue":N}` : fronts d'entrée reçus pendant une pause, sans attente correspondante, datés d'avant le START du run, et événements que l'ISR n'a pas pu mettre en file (file de 16 pleine). Les trois premiers sont comptés par séquence, `queue` depuis le démarrage.
+- `GET_PLAN` : classe de chaque nœud du programme chargé (`static`, `event`, `dynamic`), avec sa référence, son décalage en µs et s'il est armable. Calculé par le compilateur à l'envoi ; le moteur ne le lit pas encore.
+
+### Modifié
+- Un front d'entrée daté d'avant le START du run courant est ignoré (et compté) au lieu de satisfaire la première attente : la file du moteur n'est pas vidée par STOP/START.
+- `tf_iram.lf` : le reste du chemin d'armement (`hal_output_schedule`, `shots_drop*`, `rmt_build_lead`, …) et le chemin de vanne lancée par le moteur (`soft_pulse`, `ensure_soft_pulse_timer`, `ensure_digital_configured`) passent en IRAM. Ils étaient restés en flash. Effet sur le retard d'environ 11 µs par seconde de la vanne : **non établi**, à mesurer.
+
+### Corrigé
+- ADC1 (V3) : `hal_esp32s3.c` réutilise l'unité ADC1 déjà prise par `board_v3.c` pour la mesure du +5 V, au lieu d'en demander une seconde (échec du pilote, donc `abort()` par `ESP_ERROR_CHECK`, sur une première lecture analogique d'une entrée 1 à 4). Déduit de la lecture du code, plantage jamais reproduit sur la carte.
+
 ## 0.3.11 — 2026-12-03 (non publiée)
 
 ### Modifié
