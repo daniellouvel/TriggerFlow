@@ -36,11 +36,11 @@ BRANCH_DELAYS = [500, 1000, 750, 250]
 def program(variant, shoot, branches=2, delays=None):
     """variant : barrier (jonction = flash), merge (Convergence puis flash),
     valve (jonction = Vanne 1 en impulsion de 5 ms, à lire sur D3).
-    branches : 2 (défaut) à 4 ; au-delà de 2, seule la variante barrier est prévue.
+    branches : 2 (défaut) à 4 ; au-delà de 2, variantes barrier et merge seulement (merge : date de la branche la plus courte).
     delays : délais des branches en µs, à la place de BRANCH_DELAYS (join_resume_bench.py)."""
     BRANCH = delays if delays is not None else BRANCH_DELAYS
     assert 2 <= branches <= len(BRANCH)
-    assert branches == 2 or variant == "barrier"
+    assert branches == 2 or variant in ("barrier", "merge")
     start = {"shoot_mode": "on", "shoot_max_min": 0} if shoot else {}
     out = {"valve": {"id": 6, "type": "VALVE", "params": {"channel": "Vanne 1", "state": "pulse", "duration": 5, "unit": "ms"}}}.get(
         variant, {"id": 6, "type": "FLASH_TRIGGER", "params": {"channel": "Flash 1", "duration": 100, "unit": "us"}})
@@ -85,7 +85,7 @@ def main():
     ap.add_argument("--variant", choices=["barrier", "merge", "valve"], default="barrier")
     ap.add_argument("--shoot", choices=["on", "off"], default="on", help="off : Wi-Fi actif")
     ap.add_argument("--branches", type=int, choices=[2, 3, 4], default=2,
-                    help="nombre de branches DELAY qui se rejoignent (variante barrier seulement au-delà de 2)")
+                    help="nombre de branches DELAY qui se rejoignent (variantes barrier et merge au-delà de 2)")
     args = ap.parse_args()
 
     gen = serial.Serial(args.gen, 115200, timeout=0.3)
