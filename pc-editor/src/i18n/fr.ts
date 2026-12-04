@@ -357,6 +357,8 @@ export const fr: Record<string, string> = {
   "device.status.connected": "Connecté",
   "device.status.busy": "Communication…",
   "device.status.running": "En cours",
+  "device.lost_events": "Événements perdus : {edges} front(s) d'entrée, {dropped} ligne(s) de journal",
+  "device.lost_events_hint": "Un front d'entrée est perdu s'il arrive pendant une pause, avant que la séquence attende cette entrée, ou si le contrôleur est trop chargé. Les lignes de journal perdues sont les plus anciennes, écrasées avant lecture.",
   "device.status.waiting": "En attente d'une entrée",
   "device.status.paused": "En pause",
   "device.status.error": "Erreur contrôleur",

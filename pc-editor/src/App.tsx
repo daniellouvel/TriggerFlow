@@ -305,6 +305,11 @@ function Editor() {
   /* Vrai quand le moteur attend une entrée (GET_STATUS, 2026-11-06) : la séquence
    * reste « en cours » tant que l'entrée n'arrive pas. */
   const [waitingInput, setWaitingInput] = useState(false);
+  /* Fronts d'entrée et événements de journal perdus (GET_STATUS "lost", GET_LOG
+   * "dropped", 2026-12-04) : plus aucune perte silencieuse. Les fronts sont comptés
+   * par séquence côté firmware ; le journal, depuis la connexion. */
+  const [lostEdges, setLostEdges] = useState(0);
+  const [logDropped, setLogDropped] = useState(0);
   const previousEngineStateRef = useRef<EngineState>(null);
   const [logEvents, setLogEvents] = useState<LogEvent[]>([]);
   /* Carnet de séance (2026-11-12) : une séance gardée à chaque séquence terminée
@@ -490,6 +495,10 @@ function Editor() {
       for (let round = 0; round < 8; round++) {
         const reply = await transport.sendFrame(getLogFrame());
         if (!reply.ok || !Array.isArray(reply.events)) return;
+        if (typeof reply.dropped === "number" && reply.dropped > 0) {
+          const dropped = reply.dropped;
+          setLogDropped((n) => n + dropped);
+        }
         const newEvents = reply.events as LogEvent[];
         if (newEvents.length === 0) return;
         setLogEvents((prev) => [...prev, ...newEvents].slice(-LOG_EVENTS_MAX));
@@ -563,6 +572,11 @@ function Editor() {
           previousEngineStateRef.current = nextState;
           setEngineState(nextState);
           setWaitingInput(reply.waiting_input === true);
+          const lost = reply.lost as Record<string, unknown> | undefined;
+          if (lost && typeof lost === "object") {
+            const num = (v: unknown) => (typeof v === "number" ? v : 0);
+            setLostEdges(num(lost.paused) + num(lost.no_waiter) + num(lost.stale) + num(lost.queue));
+          }
           setFaultKey(deviceFaultKey(reply.fault));
         }
       } catch {
@@ -1767,6 +1781,11 @@ function Editor() {
           <div className="warning-pill danger">
             ⚠ {t("device.waiting_stop_hint")}{" "}
             <button className="tool-btn" onClick={handleStopDevice}>{t("action.stop")}</button>
+          </div>
+        )}
+        {(lostEdges > 0 || logDropped > 0) && (
+          <div className="warning-pill" title={t("device.lost_events_hint")}>
+            ⚠ {t("device.lost_events", { edges: lostEdges, dropped: logDropped })}
           </div>
         )}
         {validation.durationOutOfRange.size > 0 && (
