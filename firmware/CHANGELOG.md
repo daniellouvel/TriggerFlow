@@ -18,7 +18,16 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
 Suite hôte verte (1306 vérifications) : `test_join_fold.c` (éteint par défaut, barrière, égalité de dates, `Convergence`, branche sur entrée, PAUSE/RESUME, STOP).
 
 **Flashée sur la carte V3 le 4/12/2026.** Vérifié sur la carte : `GET_INFO` répond 0.3.14 ; `hardware_smoke_test.py` 16/16 (dont `test_merge_join`). Mesuré à l'analyseur 4 MHz, mode tir, `join_bench.py` (Entrée 1 → deux DELAY de 500 et 1000 µs → Flash 1, la jonction est le flash, 1000 fronts à 20 ms) : surcharge par rapport aux 1000 µs, médiane **24,00 µs en 0.3.13** (min 23,50, max 30,00) contre **9,25 µs en 0.3.14** (min 8,50, max 9,75, aucun front au-dessus de 12 µs). 1000 impulsions de flash, de 102,0 à 102,25 µs, sur chaque capture : pas de doublon.
-**Non mesuré** : `Convergence` sur la carte (seul le test matériel fonctionnel passe), jonction dont la sortie est une vanne, branches de plus de deux, jonction dans une boucle avec PAUSE, le mode Wi-Fi actif. L'écart avec les ~6 µs d'un DELAY → flash armé directement (9,25 contre ~6) n'est pas expliqué.
+**Mesures complémentaires (4/12/2026, même banc `join_bench.py`, 1000 fronts chacune, même analyseur ; surcharge par rapport à la date de la branche gagnante)** :
+
+| Cas | 0.3.13 (médiane, max) | 0.3.14 (médiane, max) | Impulsions |
+|---|---|---|---|
+| `Convergence` puis flash, mode tir (500 µs) | 28,00 µs (34,00) | 9,25 µs (9,75) | 1000 / 1000 |
+| Jonction = Vanne 1, impulsion 5 ms, mode tir (1000 µs) | 24,50 µs (40,50) | 7,75 µs (8,50) | 1000 / 1000, largeur 5005,0 à 5005,75 µs |
+| Jonction = flash, Wi-Fi actif (`--shoot off`, 1000 µs) | 24,00 µs (30,00) | 9,25 µs (10,00) | 1000 / 1000 |
+
+Aucun front au-dessus de 12 µs en 0.3.14 dans aucun cas. Le Wi-Fi n'avait aucun client connecté pendant ces essais.
+**Non mesuré** : branches de plus de deux, jonction dans une boucle avec PAUSE, jonction dont la sortie est suivie d'un autre bloc, clients Wi-Fi connectés. L'écart avec les ~6 µs d'un DELAY → flash armé directement (9,25 contre ~6) n'est pas expliqué.
 
 ## 0.3.13 — 2026-12-04 (non publiée)
 

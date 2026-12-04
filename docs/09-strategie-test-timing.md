@@ -251,7 +251,15 @@ STOP et PAUSE pendant le délai, image corrigée (Entrée → `DELAY` 2 s → Fl
 | 0.3.13 (jonction par le moteur) | 1000 | 24,00 µs | 23,50–30,00 µs | 1000 |
 | 0.3.14 (jonction repliée, E5) | 1000 | 9,25 µs | 8,50–9,75 µs | 1000 |
 
-  Non mesuré : `Convergence` sur la carte, jonction dont la sortie est une vanne, Wi-Fi actif. L'écart entre les 9,25 µs et les ~6 µs d'un `DELAY` → flash armé directement n'est pas expliqué.
+  Autres cas, même banc (`join_bench.py --variant merge|valve`, `--shoot off`), 1000 fronts chacun, surcharge par rapport à la date de la branche gagnante :
+
+| Cas | 0.3.13 (médiane, max) | 0.3.14 (médiane, max) |
+|---|---|---|
+| `Convergence` puis flash (mode tir) | 28,00 µs (34,00) | 9,25 µs (9,75) |
+| Jonction = Vanne 1, impulsion 5 ms (mode tir) | 24,50 µs (40,50) | 7,75 µs (8,50) |
+| Jonction = flash, Wi-Fi actif, sans client connecté | 24,00 µs (30,00) | 9,25 µs (10,00) |
+
+  Non mesuré : plus de deux branches, jonction en boucle avec PAUSE, clients Wi-Fi connectés. L'écart entre les 9,25 µs et les ~6 µs d'un `DELAY` → flash armé directement n'est pas expliqué.
 - `hardware_smoke_test.py` : 15 scénarios sur 15 réussis sur l'image corrigée.
 
 Mode tir (`START` avec `"shoot_mode": "on"`, Wi-Fi coupé pendant toute la séquence, vérifié par `GET_WIFI` après chaque train), image corrigée, même montage :
