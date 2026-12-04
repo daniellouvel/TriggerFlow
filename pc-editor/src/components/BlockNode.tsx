@@ -22,6 +22,12 @@ export type BlockNodeExtra = {
   /** Ce nœud précis est celui que le dernier UPLOAD_PROGRAM refusé a
    * désigné (reply.node_index, App.tsx) -- erreur bloquante. */
   compileError?: boolean;
+  /** Classe du bloc d'après le contrôleur (GET_PLAN, firmware 0.3.12) :
+   * "static" = date fixe après une référence, "event" = attend un front
+   * d'entrée, "dynamic" = décidé à l'exécution. Absente sans réponse de la carte. */
+  planClass?: string;
+  planOffsetUs?: number;
+  planArmable?: boolean;
   onAddBranch?: (nodeId: string, port: string) => void;
   /** Clic droit sur le "+" : menu de choix du bloc à ajouter (2026-11-06). */
   onAddBranchMenu?: (nodeId: string, port: string, x: number, y: number) => void;
@@ -74,6 +80,7 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
   const isJoin = (data.incomingCount ?? 0) > 1;
 
   const sub = summarize(descriptor, data.params);
+  const planBadge = planBadgeFor(data);
 
   const stateTitle = data.compileError
     ? t("graph.compile_error_hint")
@@ -100,6 +107,11 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
         style={userColor ? { background: userColor, width: 10, borderRadius: "5px 0 0 5px" } : { background: colorVar }}
       />
       {data.executed && <div className="block-node-executed-dot" />}
+      {planBadge && (
+        <div className={`block-node-plan plan-${data.planClass}`} title={planBadge.title}>
+          {planBadge.label}
+        </div>
+      )}
       {descriptor.valuePortNames ? (
         descriptor.valuePortNames.map((port, i) => (
           <div
@@ -171,6 +183,21 @@ export function BlockNode({ id, data, selected }: NodeProps<BlockNodeType> & { d
       )}
     </div>
   );
+}
+
+/** Pastille « plan » (GET_PLAN) : texte court et infobulle, ou null sans réponse de la carte. */
+function planBadgeFor(data: BlockNodeExtra): { label: string; title: string } | null {
+  if (data.planClass !== "static" && data.planClass !== "event" && data.planClass !== "dynamic") {
+    return null;
+  }
+  const armable = data.planArmable ? ` ${t("graph.plan_armable")}` : "";
+  const title =
+    data.planClass === "static"
+      ? t("graph.plan_static_hint", { offset: data.planOffsetUs ?? 0 })
+      : data.planClass === "event"
+        ? t("graph.plan_event_hint")
+        : t("graph.plan_dynamic_hint");
+  return { label: t(`graph.plan_${data.planClass}`), title: title + armable };
 }
 
 function summarize(descriptor: BlockDescriptor, params: Record<string, unknown>): string {
