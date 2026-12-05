@@ -259,6 +259,7 @@ export const fr: Record<string, string> = {
   "editor_settings.io_refresh.1s": "Toutes les secondes",
   "editor_settings.io_refresh.2s": "Toutes les 2 secondes",
   "editor_settings.io_pause": "Suspendre pendant une séquence",
+  "editor_settings.plan_badges": "Afficher les pastilles « fixe / front / moteur » sur les blocs",
   "io.col_channel": "Canal",
   "io.col_state": "État",
   "io.col_output": "Commande",

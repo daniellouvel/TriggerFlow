@@ -241,11 +241,13 @@ interface EditorSettingsProps {
   onDockTabChange: (tab: "journal" | "chrono") => void;
   toolbarIcons: boolean;
   onToolbarIconsChange: (on: boolean) => void;
+  showPlanBadges: boolean;
+  onShowPlanBadgesChange: (on: boolean) => void;
   onClose: () => void;
 }
 
 /** Fenêtre « Éditeur » (2026-11-15) : thème et onglet affiché en bas. */
-export function EditorSettingsPanel({ ioRefresh, onIoRefreshChange, ioPause, onIoPauseChange, showMiniMap, onMiniMapChange, theme, onThemeChange, dockTab, onDockTabChange, toolbarIcons, onToolbarIconsChange, onClose }: EditorSettingsProps) {
+export function EditorSettingsPanel({ ioRefresh, onIoRefreshChange, ioPause, onIoPauseChange, showMiniMap, onMiniMapChange, theme, onThemeChange, dockTab, onDockTabChange, toolbarIcons, onToolbarIconsChange, showPlanBadges, onShowPlanBadgesChange, onClose }: EditorSettingsProps) {
   return (
     <Modal title={t("editor_settings.title")} onClose={onClose}>
       <label className="settings-block-row">
@@ -285,6 +287,10 @@ export function EditorSettingsPanel({ ioRefresh, onIoRefreshChange, ioPause, onI
           <option value="icons">{t("display.toolbar.icons")}</option>
           <option value="labels">{t("display.toolbar.labels")}</option>
         </select>
+      </label>
+      <label className="settings-block-row">
+        <input type="checkbox" checked={showPlanBadges} onChange={(e) => onShowPlanBadgesChange(e.target.checked)} />
+        {t("editor_settings.plan_badges")}
       </label>
     </Modal>
   );

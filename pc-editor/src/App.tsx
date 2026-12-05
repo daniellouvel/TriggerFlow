@@ -330,6 +330,12 @@ function Editor() {
     setToolbarIcons(on);
     saveJSON("toolbarMode", on ? "icons" : "labels");
   }, []);
+  /* Pastilles « fixe / front / moteur » sur les blocs (GET_PLAN), réglables dans Éditeur (2026-12-05). */
+  const [showPlanBadges, setShowPlanBadges] = useState<boolean>(() => loadJSON<boolean>("planBadges") !== false);
+  const changeShowPlanBadges = useCallback((on: boolean) => {
+    setShowPlanBadges(on);
+    saveJSON("planBadges", on);
+  }, []);
   /* Rafraîchissement des entrées (0 = jamais) et suspension pendant une séquence (2026-11-15). */
   const [ioRefresh, setIoRefresh] = useState<number>(() => {
     const v = loadJSON<number>("ioRefresh");
@@ -1630,14 +1636,14 @@ function Editor() {
           unreachable: validation.unreachable.has(n.id),
           illegalCycle: validation.illegalCycle.has(n.id),
           executed: executedNodeIds.has(n.id),
-          planClass: planByNodeId[n.id]?.klass,
-          planOffsetUs: planByNodeId[n.id]?.offsetUs,
-          planArmable: planByNodeId[n.id]?.armable,
+          planClass: showPlanBadges ? planByNodeId[n.id]?.klass : undefined,
+          planOffsetUs: showPlanBadges ? planByNodeId[n.id]?.offsetUs : undefined,
+          planArmable: showPlanBadges ? planByNodeId[n.id]?.armable : undefined,
           valueSourceUnreachable: validation.valueSourceUnreachable.has(n.id),
           compileError: activeCompileErrorNodeId === n.id,
         },
       })),
-    [nodes, incomingCounts, handleAddBranch, validation, executedNodeIds, planByNodeId, activeCompileErrorNodeId],
+    [nodes, incomingCounts, handleAddBranch, validation, executedNodeIds, planByNodeId, showPlanBadges, activeCompileErrorNodeId],
   );
 
   const displayEdges = useMemo(
@@ -2212,6 +2218,8 @@ function Editor() {
             onIoPauseChange={changeIoPause}
             toolbarIcons={toolbarIcons}
             onToolbarIconsChange={changeToolbarIcons}
+            showPlanBadges={showPlanBadges}
+            onShowPlanBadgesChange={changeShowPlanBadges}
             onClose={() => setEditorOpen(false)}
           />
       )}
