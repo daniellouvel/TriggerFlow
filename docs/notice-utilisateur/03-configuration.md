@@ -19,7 +19,8 @@ Il y a deux familles de réglages, et il est important de savoir laquelle est en
 | **Wi-Fi de la carte** | Dans la carte | Aucun. Le réseau appartient à la carte. |
 | **Prises connectées** (liste) | Dans ce navigateur, et copiées dans le programme à l'enregistrement | Oui : les prises du programme sont celles de la liste. |
 | **Configuration d'une prise** (type, voyants, état au démarrage) | Envoyée à la prise par la carte | Non, sauf l'état au STOP, qui est dans le programme. |
-| **Éditeur…** (mini-carte, thème, rafraîchissement, barre d'outils) | Dans ce navigateur | Aucun. |
+| **Éditeur…** (mini-carte, thème, rafraîchissement, barre d'outils, pastilles de plan) | Dans ce navigateur | Aucun. |
+| **Types de servo** | Dans ce navigateur, et copiés dans le programme à l'enregistrement | Oui, pour un bloc PWM : la plage du type borne son rapport cyclique. |
 | **Blocs affichés** | Dans ce navigateur | Aucun. |
 | **Valeurs par défaut des blocs** | Dans ce navigateur | Aucun sur les programmes déjà enregistrés. |
 
@@ -102,6 +103,7 @@ Une prise du programme peut aussi être allumée ou éteinte à la main, **hors 
 - **Thème** : clair, sombre, ou automatique (selon le système).
 - **Onglet affiché en bas** : **Journal** ou **Chronogramme**, l'onglet qui s'ouvre dans la zone du bas.
 - **Barre d'outils** : **Icônes** (par défaut) ou **Libellés**, pour afficher le nom des boutons au lieu de leur icône.
+- **Afficher les pastilles « fixe / front / moteur » sur les blocs** (cochée par défaut) : montre ou cache la petite pastille de plan de chaque bloc (chapitre 2, section 2.11). La décocher ne change rien au programme ni à la carte.
 
 Ces réglages sont gardés dans ce navigateur. Ils ne changent pas le programme.
 
@@ -136,13 +138,13 @@ Les colonnes proposées :
 | Réglage | Blocs concernés | Valeurs | Ce que ça veut dire |
 |---|---|---|---|
 | **Attendre la fin de l'impulsion** | Sortie numérique, Vanne, Déclencheur flash, Déclencheur caméra | **Non (continuer aussitôt)** / **Oui (attendre la fin)** | Une impulsion dure un temps réglé. Avec **Non**, le programme passe à l'étape suivante tout de suite. Avec **Oui**, il attend la fin de l'impulsion avant de continuer. |
-| **Réglable en prise de vue** | Délai, Vanne, Déclencheur flash | Non / Oui | Si **Oui**, la durée peut être ajustée dans la fenêtre de prise de vue, sans modifier le programme. Voir le chapitre sur la prise de vue. **[À CONFIRMER : libellé exact des valeurs]** |
+| **Réglable en prise de vue** | Délai, Vanne, Déclencheur flash | **Non** / **Oui (panneau Prise de vue)** | Si **Oui**, la durée peut être ajustée dans le panneau **Prise de vue**, sans modifier le programme. Voir le chapitre 5 et le chapitre 8. |
 
 Règles :
 
 - **Rétablir les valeurs d'origine** remet les réglages d'usine.
 - Ces valeurs ne s'appliquent qu'aux **nouveaux** blocs. Les blocs d'un programme déjà enregistré gardent leurs réglages.
-- Pour le **PWM**, le tableau propose aussi le **rapport cyclique** (50 % par défaut) et la **fréquence** (1000 Hz par défaut).
+- Pour le **PWM**, le tableau propose aussi le **rapport cyclique** (7 % par défaut) et la **fréquence** (50 Hz par défaut, la fréquence des servos courants). Ces valeurs ont changé avec la version 0.2.30 de l'éditeur (50 % et 1000 Hz auparavant) : un PWM déjà posé dans un programme garde ses réglages.
 - Elles sont propres à ce navigateur.
 
 ---
@@ -153,6 +155,14 @@ Deux entrées du menu Configuration ouvrent des bibliothèques :
 
 - **Flashs** : les flashs connus, avec leur puissance et leur retard. L'étalonnage et la bibliothèque sont décrits au **chapitre 8** (blocs spécialisés).
 - **Électrovannes** : les vannes connues, avec leur temps de réponse. Décrites au **chapitre 8**.
+
+---
+
+### Types de servo
+
+**Configuration › Types de servo…** ouvre la liste des servos que l'éditeur connaît : leur nom, leur plage d'impulsion minimale et maximale (en µs) et leur angle total. Deux types sont fournis : **SG90** et **TD-8120MG**. Le bloc PWM s'en sert pour borner son rapport cyclique à une plage sûre. Le détail est au **chapitre 7, section 7.4**.
+
+La liste est enregistrée **avec le programme** : un programme ouvert sur un autre ordinateur apporte ses types de servo, sans écraser ceux qui existent déjà.
 
 ---
 
@@ -175,6 +185,5 @@ Deux entrées du menu Configuration ouvrent des bibliothèques :
 
 ## À vérifier avant la publication de ce chapitre
 
-- Libellés exacts de la valeur « Oui » pour **Réglable en prise de vue** (point marqué [À CONFIRMER]).
 - Comportement réel de **Appliquer à la prise** sur une vraie Shelly Plug S, avec la carte branchée. **[À FAIRE]**
 - Les réglages de la fenêtre **Éditeur…** ont été relus à l'écran, mais leur effet sur la carte connectée (rafraîchissement, onglet du bas) n'a pas été vérifié. **[À CONFIRMER]**

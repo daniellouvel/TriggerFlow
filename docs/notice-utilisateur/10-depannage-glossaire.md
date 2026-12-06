@@ -25,6 +25,7 @@ Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapit
 | Le réseau n'apparaît pas sur le téléphone | Redémarrez la carte après l'enregistrement du Wi-Fi. | Ch. 1, §1.3 |
 | La page `192.168.4.1` dit « Impossible de joindre la carte » | Le téléphone doit être connecté au réseau de la carte, et non au Wi-Fi de la maison. | Ch. 1, §1.4 |
 | Une prise ne réagit pas, le journal dit « non acquittée » | Vérifiez son adresse, et qu'elle est sur le réseau de la carte. | Ch. 2, §2.5 et ch. 8, §8.4 |
+| Une prise réagit avec plusieurs secondes de retard pendant un tir | En mode tir, les commandes données pendant la coupure du Wi-Fi sont gardées et partent à la fin. | Ch. 8, §8.4 |
 | Le programme est refusé à cause d'une prise | Une prise sans nom, en double, ou à adresse invalide ne peut pas être envoyée. | Ch. 3, §3.3 |
 
 ### La séquence
@@ -39,6 +40,10 @@ Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapit
 | « Durée négative ou de plus de 30 minutes » | Corrigez la durée du bloc signalé. | Ch. 5, §5.1 |
 | Le journal ne montre pas un bloc attendu | Ce bloc n'a pas été atteint : vérifiez les fils. | Ch. 9, §9.6 |
 | Une pause rate un signal | Pendant une pause, les signaux d'entrée ne sont pas mémorisés. | Ch. 2, §2.4 |
+| Une pastille « ⚠ Événements perdus » apparaît | Un signal d'entrée n'a rien déclenché (arrivé pendant une pause, ou avant que la séquence n'attende cette entrée), ou le journal a un trou. Relancez la séquence sans pause et vérifiez le câblage de l'entrée. | Ch. 2, §2.5 |
+| Le téléphone perd la page pendant la séquence | C'est le **mode tir** : le Wi-Fi est coupé pendant l'exécution et revient à la fin. Attendez la fin du programme, ou arrêtez-le par l'éditeur en USB. | Ch. 4, §4.2 |
+| Un programme en mode tir ne peut plus être arrêté depuis le téléphone | Le Wi-Fi est coupé et la durée maximale est à 0 (sans limite). Arrêtez par l'éditeur branché en USB, ou coupez l'alimentation. Choisissez une durée maximale pour la prochaine fois. | Ch. 4, §4.2 |
+| Une pastille « fixe », « front » ou « moteur » est absente | Elle n'apparaît qu'avec la carte connectée, un programme envoyé et un firmware 0.3.12 ou plus. Vérifiez aussi la case dans **Configuration › Éditeur…**. | Ch. 2, §2.11 |
 
 ### Les sorties et les appareils
 
@@ -51,6 +56,7 @@ Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapit
 | Le flash part trop tôt ou trop tard | Étalonnez le flash, et vérifiez la puissance réglée sur le flash. | Ch. 8, §8.2 et §8.6 |
 | La vanne n'est pas compensée par le Délai calculé | Le modèle de vanne n'est pas configuré, ou le temps est en mauvaise unité. | Ch. 8, §8.1 |
 | Une cellule déclenche sans arrêt, ou ne déclenche jamais | Refaites le réglage du seuil, ou vérifiez l'alignement de la cellule. | Ch. 6, §6.2 |
+| Le servo force contre sa butée, ou ne bouge pas jusqu'au bout | Choisissez le bon **type de servo** dans le bloc PWM. La carte limite de toute façon le rapport cyclique entre 3 % et 12 % à 50 Hz. | Ch. 7, §7.4 |
 
 ### La mise à jour du firmware
 
@@ -95,7 +101,7 @@ Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapit
 
 **Fil** : la liaison tirée d'un bloc vers le suivant. La séquence suit les fils de haut en bas.
 
-**Front** : le sens d'un changement de signal. **Montant** = de bas à haut ; **Descendant** = de haut à bas.
+**Front** : le sens d'un changement de signal. **Montant** = de bas à haut ; **Descendant** = de haut à bas. Un **front perdu** est un changement de signal qui n'a rien déclenché (chapitre 2, section 2.5).
 
 **Impulsion** : signal bref, d'une durée réglée, qui revient seul au repos.
 
@@ -105,7 +111,11 @@ Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapit
 
 **Mode manuel** : réglage qui permet de commander une sortie ou une prise à la main, hors séquence (chapitre 2, section 2.10).
 
+**Mode tir** : réglage du bloc Départ qui coupe le Wi-Fi de la carte pendant la séquence, et le rallume à la fin (chapitre 4, section 4.2).
+
 **Moniteur d'E/S** : tableau de la colonne de droite qui montre l'état des entrées et des sorties du programme.
+
+**Pastille de plan** : petite étiquette « fixe », « front » ou « moteur » sur un bloc du programme chargé sur la carte. Elle dit comment la carte a prévu de l'exécuter (chapitre 2, section 2.11).
 
 **Point d'accès (Wi-Fi)** : le réseau que la carte crée elle-même, auquel se connectent les prises et le téléphone.
 
@@ -113,7 +123,9 @@ Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapit
 
 **Protocole** : les règles d'échange entre l'éditeur et la carte. Les versions doivent correspondre.
 
-**PWM** : sortie qui produit un signal continu, à une fréquence et un rapport cyclique réglés.
+**PWM** : sortie qui produit un signal continu, à une fréquence et un rapport cyclique réglés. Sur cette carte, elle commande le servo.
+
+**Servo (type de)** : modèle de servo, avec sa plage d'impulsion et son angle. Le bloc PWM s'en sert pour ne pas dépasser la plage du servo (chapitre 7, section 7.4).
 
 **Séquence** : l'exécution d'un programme sur la carte, du Départ à la Fin.
 

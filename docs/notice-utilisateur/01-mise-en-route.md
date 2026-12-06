@@ -64,6 +64,18 @@ Quand la carte n'est alimentée que par l'USB, elle le note dans son journal de 
 
 **Si rien ne s'allume :** essayez un autre câble USB, puis un autre port de l'ordinateur.
 
+**La LED d'état de la carte V3.** Depuis le firmware 0.3.3, la carte signale son état par une LED :
+
+| Ce que fait la LED | Sens |
+|---|---|
+| Battement lent | La carte est au repos. |
+| Clignotement rapide | Un ordinateur est connecté par USB. |
+| Double clignotement | La carte démarre. |
+| Éteinte | Une séquence est en cours. |
+| N clignotements | Le dernier programme envoyé a été refusé ; le nombre de clignotements est le code de l'erreur. |
+
+**[À CONFIRMER sur la carte]** : ces comportements sont écrits dans le firmware et vérifiés par les tests sur ordinateur, mais n'ont pas été observés sur la carte. Ne vous fiez à la LED que pour un repérage rapide, et lisez le message de l'éditeur pour connaître la cause d'un refus.
+
 ---
 
 ## 1.3 Donner un réseau Wi-Fi à la carte
@@ -130,6 +142,10 @@ Une fois le réseau actif :
 *Figure 4 — Aperçu de la page web à largeur de téléphone, **sans la carte** : la page affiche « Hors ligne ». Une capture avec la carte branchée reste à faire. **[À FAIRE avec la carte]**
 
 Si la page affiche « Impossible de joindre la carte », vérifiez que le téléphone est bien connecté au réseau de la carte et que la carte a été redémarrée après l'enregistrement du Wi-Fi.
+
+Le bouton **◐** de la page bascule entre l'affichage clair et sombre. Par défaut, la page suit le réglage du téléphone, et votre choix est gardé dans son navigateur.
+
+**Si le programme est en mode tir** (chapitre 4, section 4.2), la page prévient avant le démarrage : « Mode tir : le Wi-Fi de la carte se coupe une demi-seconde après le démarrage et revient à la fin du programme… », et le bouton de démarrage demande une confirmation : « Confirmer ? (Wi-Fi coupé) ». **C'est normal que la page perde la liaison** pendant l'exécution : elle revient seule quand le Wi-Fi est rallumé. Si le programme n'a pas de limite de durée, un programme sans fin ne pourra plus être arrêté depuis le téléphone ; la page l'indique.
 
 > La page web ne sert qu'à suivre et à piloter la séquence. Elle ne permet ni de modifier un programme, ni de changer le Wi-Fi.
 

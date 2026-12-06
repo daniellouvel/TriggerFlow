@@ -2,7 +2,7 @@
 
 Les blocs temporels font attendre la séquence. Il y en a deux dans la palette **TEMPOREL** : **Délai**, qui attend une durée réglée, et **Délai calculé**, qui attend le moment où un objet mesuré arrive à une cible.
 
-> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** n'ont pas été vérifiés sur la carte. **Aucune précision de temps n'est encore mesurée** : ce chapitre décrit ce que le bloc fait, pas l'écart qu'il peut avoir (voir section 5.4).
+> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** n'ont pas été vérifiés sur la carte. **Les mesures de précision sont partielles** : ce chapitre décrit ce que le bloc fait, et la section 5.4 donne les écarts relevés, avec leurs limites.
 
 ---
 
@@ -97,7 +97,21 @@ Ce réglage existe sur **Délai**, et peut être pris par défaut pour chaque no
 
 ## 5.4 Précision
 
-Les blocs temporels reposent sur les minuteurs matériels de la carte. Le temps réel d'un délai, son écart par rapport à la valeur réglée, et la régularité d'un déclenchement **ne sont pas encore mesurés**. Ne comptez pas sur une précision particulière avant que ces mesures soient faites.
+Les blocs temporels reposent sur les minuteurs matériels de la carte, pas sur l'ordinateur : une fois le programme envoyé, la précision ne dépend ni de l'éditeur ni du câble USB.
+
+**Ce qui a été mesuré** (décembre 2026, analyseur logique sur la carte V3, firmware 0.3.11 à 0.3.14, Wi-Fi actif avec deux clients connectés ou coupé selon le cas ; le détail et les conditions exactes sont dans `docs/09-strategie-test-timing.md`, section 9.4) :
+
+| Mesure | Résultat (médiane) | Conditions |
+|---|---|---|
+| Entrée → impulsion de flash, sans délai | environ **6 µs** (6,25 µs, pire valeur 7,5 µs) | Flash 1, firmware 0.3.10, Wi-Fi actif, 10 000 mesures ; 6,00 µs en mode tir avec le firmware 0.3.11 (2 499 mesures) |
+| Délai de 1 ms entre l'entrée et le flash | le flash part **environ 6 µs après** les 1 ms réglées (+6,25 µs) | Flash 1, firmware 0.3.11, Wi-Fi actif avec deux clients |
+| Entrée → ouverture d'une vanne | environ **25 µs** | Vanne lancée par le moteur après une condition, firmware 0.3.11 et 0.3.12 |
+| Flash après une jonction de délais (barrière ou Convergence) | environ **8 à 9 µs** de plus que la date prévue | Firmware 0.3.14 |
+| Premier signal d'entrée après une pause suivie d'une reprise | environ **6 µs** | Firmware 0.3.13 |
+
+**Ce qui n'est pas mesuré :** la dérive de l'horloge sur de longues durées (en ppm), les autres sorties, la consommation, et toute mesure avec un programme complexe. **Un retard d'environ 11 µs, une fois par seconde, a été vu sur une vanne lancée par le moteur le 3 décembre ; il n'a pas été revu le 4 décembre et sa cause est inconnue.** Ces valeurs sont celles d'une carte, d'un montage et d'un jour : elles ne sont **pas garanties**. Pour une prise de vue où la microseconde compte, mesurez avec votre propre montage.
+
+Un délai est aussi limité par le matériel de sortie : un flash ou un appareil photo a sa propre latence, que la carte ne peut pas connaître (chapitres 8.2 et 8.3).
 
 ---
 

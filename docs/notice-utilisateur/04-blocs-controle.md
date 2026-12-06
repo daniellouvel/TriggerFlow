@@ -31,7 +31,31 @@ Pour relier deux blocs, tirez un fil depuis la sortie d'un bloc jusqu'à l'entr�
 
 - **Rôle** : point d'entrée unique du programme. Il n'a pas d'entrée, une seule sortie.
 - **Un seul par programme.** La palette l'affiche en grisé quand il est déjà posé.
-- **Réglages** : aucun.
+- **Réglages** : le **mode tir** (voir ci-dessous). Par défaut, il est désactivé et le bloc n'a rien d'autre à régler.
+
+### Le mode tir
+
+Le mode tir sert aux prises de vue où l'on veut que la carte soit **au plus calme possible** pendant la séquence. Quand il est activé, la carte **coupe son réseau Wi-Fi** pendant que le programme tourne, puis le rallume à la fin. Sans Wi-Fi, la carte n'a plus de communication radio à gérer pendant que les flashs, les vannes et l'appareil photo sont commandés.
+
+| Réglage | Choix | Effet |
+|---|---|---|
+| **Mode tir** | **Non (Wi-Fi allumé)** (défaut), **Oui (Wi-Fi coupé pendant l'exécution)** | Active la coupure du Wi-Fi pendant la séquence. |
+| **Wi-Fi coupé au plus (min, 0 = sans limite)** | un nombre entier de minutes, de 0 à 1440. Défaut : 5 | Visible seulement en mode tir. Au bout de ce délai, le Wi-Fi revient **même si le programme tourne encore**. Avec 0, il ne revient qu'à la fin du programme. |
+
+**Ce qui se passe, dans l'ordre :**
+
+1. Vous envoyez le programme et vous le démarrez, depuis l'éditeur ou depuis le téléphone.
+2. Une demi-seconde après le départ, la carte coupe son Wi-Fi. Si le programme contient des prises connectées, elle commence par envoyer les commandes de prise du début (au plus 2,5 secondes d'attente de plus).
+3. Le téléphone perd la liaison avec la carte : c'est normal. La page web affiche « Mode tir en cours ».
+4. Quand le programme se termine ou qu'on l'arrête, le Wi-Fi revient. Le téléphone se reconnecte de lui-même au bout de quelques secondes (4 à 11 secondes relevées à l'essai).
+
+> **Arrêter un programme pendant le tir.** Sans Wi-Fi, le téléphone ne peut plus rien commander. Les boutons de la carte sont dans le boîtier, donc inaccessibles. Il reste l'éditeur branché en **USB** (bouton **Arrêter**) ou la coupure de l'alimentation. C'est pour cela que le délai « Wi-Fi coupé au plus » existe : passé ce délai, le Wi-Fi revient et le téléphone peut arrêter le programme. **Ne mettez 0 (sans limite) que pour un programme qui se termine de lui-même.** Un programme sans fin, avec 0, ne pourra plus être arrêté que par l'USB.
+
+> **Prises connectées pendant le tir.** Une prise ne peut être commandée que si le Wi-Fi est allumé. Une commande donnée pendant la coupure est **gardée**, et part au retour du Wi-Fi, avec quelques secondes de retard (la prise doit d'abord se reconnecter, ce qui a pris de 5 à 20 secondes à l'essai). L'éditeur affiche un avertissement « Mode tir : les prises sont commandées avant la coupure du Wi-Fi… » quand un programme en mode tir contient une prise (voir le chapitre 8, section 8.4).
+
+> **Ce qui est mesuré, et ce qui ne l'est pas.** La coupure et le retour du Wi-Fi ont été vérifiés sur la carte. L'effet du mode tir sur la précision des flashs et des vannes **n'est pas établi** : les mesures disponibles sont dans `docs/09-strategie-test-timing.md`. N'activez pas le mode tir en comptant sur un gain de précision.
+
+L'éditeur refuse un programme dont la durée maximale n'est pas un nombre entier de minutes entre 0 et 1440 (bandeau rouge « Mode tir : durée maximale à donner en minutes entières, de 0 à 1440 »). Un firmware plus ancien que la version 0.3.8 ignore ce réglage : le Wi-Fi reste alors allumé.
 
 ---
 

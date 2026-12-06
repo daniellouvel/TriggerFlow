@@ -4,7 +4,7 @@ Cette notice explique comment alimenter et configurer la carte TriggerFlow, util
 
 Elle est rédigée chapitre par chapitre. Chaque chapitre contient son texte, ses schémas et des captures d'écran de l'éditeur ou de la page web.
 
-> **État : brouillon.** Les chapitres 1 à 9 et l'annexe sont validés, y compris les mises à jour avec l'éditeur 0.2.29 et le firmware 0.3.1. Les autres sont à écrire, dans l'ordre ci-dessous, et chacun est validé avant le suivant.
+> **État : à jour du 2026-12-06** avec l'éditeur 0.2.30 (et ses ajouts non publiés : mode tir, pastilles de plan, avertissement d'événements perdus) et le firmware 0.3.14. Les points marqués **[À CONFIRMER]** restent à vérifier sur la carte. Le PDF est généré à partir de ces fichiers : il faut le régénérer après toute modification.
 
 ## Sommaire
 
@@ -23,7 +23,7 @@ Elle est rédigée chapitre par chapitre. Chaque chapitre contient son texte, se
 
 ## Sources
 
-Les textes sont vérifiés contre le comportement réel de l'éditeur (`pc-editor/`) et du firmware (`firmware/`, version 0.3.0). Le catalogue des blocs est dans `pc-editor/src/model/blocks.ts` et dans `docs/11-reference-blocs.md`.
+Les textes sont vérifiés contre le comportement réel de l'éditeur (`pc-editor/`) et du firmware (`firmware/`, version 0.3.14). Le catalogue des blocs est dans `pc-editor/src/model/blocks.ts` et dans `docs/11-reference-blocs.md`.
 
 ## Conventions
 
@@ -106,7 +106,7 @@ Les captures `editeur-bloc-*.png` (blocs posés sans fils) sont conservées mais
 - `editeur-exemple-deux-vannes.png` — exemple « deux vannes synchronisées ».
 - `editeur-exemple-declencheur-flash-complet.png` — exemple « déclencheur et flash ».
 
-**Mise à jour (éditeur 0.2.29, firmware 0.3.1)**
+**Mise à jour (éditeur 0.2.29, firmware 0.3.1)** — captures prises avant le mode tir, les pastilles de plan et les types de servo ; ces écrans n'ont pas de capture, ils sont décrits par le texte
 
 - `v2-vue-generale.png` — l'éditeur avec la nouvelle disposition (zone du bas, colonne de droite).
 - `v2-menu-configuration.png` — le menu Configuration, avec « Éditeur… ».

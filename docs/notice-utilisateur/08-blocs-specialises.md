@@ -35,6 +35,8 @@ Commande une électrovanne sur l'une des six sorties **Vanne 1 à Vanne 6**. C'e
 - **Temps de réponse à l'ouverture (ms)** : le délai que met la vanne à s'ouvrir après l'ordre. Il est rempli à partir du modèle.
 - **Enregistrer dans la configuration** : mémorise le modèle choisi pour cette sortie.
 
+**En mode Impulsion**, le panneau Électrovanne affiche la durée réelle de commande, par exemple : « Impulsion : la carte commande la vanne pendant 120 ms (100 ms + 20 ms de temps de réponse). La vanne s'ouvre à l'heure prévue et reste ouverte 100 ms. » Autrement dit, la carte **avance** l'ordre du temps de réponse de la vanne et **l'allonge d'autant**. La vanne s'ouvre à l'instant du programme et reste ouverte la durée que vous avez saisie. Ne retranchez donc pas vous-même le temps de réponse de la durée d'impulsion.
+
 Ce temps de réponse sert au **Délai calculé** : il permet de compenser le retard de la vanne pour que le liquide arrive au bon moment (chapitre 5, section 5.2).
 
 > **Attention à l'unité.** Le temps de réponse est en **millisecondes**. Une valeur de 0,02, ou une valeur de plusieurs milliers, est probablement une erreur d'unité. L'éditeur affiche alors un avertissement.
@@ -127,6 +129,7 @@ Allume ou éteint une prise Wi-Fi Shelly Plug S, placée ailleurs que sur la car
 - **Une prise absente de la liste**, sans nom, ou à adresse invalide, fait refuser le programme à l'envoi. Vérifiez la liste (chapitre 3).
 - **À la main, hors séquence** : la prise peut aussi être commandée depuis le moniteur d'E/S, en mode manuel (chapitre 2, section 2.10). Cette commande demande le firmware 0.3.1 ou plus.
 - **Pour que la prise réagisse**, elle doit être connectée au réseau de la carte (chapitre 1, section 1.3).
+- **En mode tir** (chapitre 4, section 4.2), le Wi-Fi de la carte est coupé pendant le programme, et la prise ne peut plus être jointe. Les commandes données **au début** du programme partent avant la coupure. Une commande donnée **pendant** le tir est **gardée** et part à la fin, au retour du Wi-Fi, avec quelques secondes de retard : la carte la renvoie chaque seconde pendant 30 secondes, le temps que la prise se reconnecte. L'éditeur le signale par un avertissement. N'utilisez donc pas une prise pour un instant précis pendant un tir ; servez-vous-en pour allumer ou éteindre avant et après.
 
 ---
 
