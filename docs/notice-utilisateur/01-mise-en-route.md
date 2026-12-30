@@ -147,10 +147,10 @@ La carte crée son propre réseau Wi-Fi. Les prises connectées (Shelly Plug S) 
 
    Gardez les valeurs par défaut pour l'adresse et le masque, sauf raison précise. Les prises doivent avoir une adresse du même sous-réseau (par exemple `192.168.4.50`).
 
-5. Cliquez sur **Enregistrer sur la carte**. Le message « Wi-Fi enregistré sur la carte. » confirme l'écriture.
-6. **Redémarrez la carte.** Débranchez puis rebranchez l'USB, ou appuyez sur le bouton de réinitialisation **EN**.
+5. Cliquez sur **Enregistrer sur la carte**. Le message « Wi-Fi enregistré sur la carte. » confirme l'écriture et rappelle de redémarrer la carte.
+6. **Redémarrez la carte.** Débranchez l'USB et l'alimentation 12 V, puis rebranchez-les, ou appuyez sur le bouton de réinitialisation **EN**.
 
-> **Pourquoi redémarrer ?** La carte ne crée le réseau qu'au démarrage. Enregistrer les réglages ne suffit pas : sans redémarrage, le réseau n'apparaît pas et les prises ne se connectent pas. Le message de l'éditeur ne le signale pas encore.
+> **Pourquoi redémarrer ?** La carte ne crée le réseau qu'au démarrage. Enregistrer les réglages ne suffit pas : sans redémarrage, le réseau n'apparaît pas et les prises ne se connectent pas.
 
 ### Le mot de passe
 
