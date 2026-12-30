@@ -62,7 +62,7 @@ Mesures et essais : procédure pas à pas dans `docs/TESTS_PROTOTYPE.md`.
 ### Limites connues à noter dans la notice
 - Au-delà de 4 sorties simultanées avec délai < 20 µs, le plancher de `esp_timer` (~20 µs) s'applique.
 - TVS SMF24A et 2N7002 limités à 24 V de tension de synchro : adaptateur Safe-Sync pour les anciens flashs (voir `docs/SAFE_SYNC.md`).
-- Alimentation 12 V : 8 A sans limite, ou 6 A avec limite du nombre de vannes ouvertes (firmware 0.3.15, à régler à 4 sur la page du téléphone ; non testée sur la carte).
+- Alimentation 12 V : 8 A sans limite, ou 6 A avec limite du nombre de vannes ouvertes (firmware 0.3.15, à régler à 4 sur la page du téléphone ; testée sur la carte le 30/12/2026 sans vannes, courant non mesuré).
 
 ## 5. Points de conception à décider
 
@@ -82,7 +82,7 @@ Mesures et essais : procédure pas à pas dans `docs/TESTS_PROTOTYPE.md`.
   - Suppression du `sdkconfig` local qui masque des options.
   - Test de gigue entrée-sortie au banc.
 - MCP4728 : code de reprogrammation du second en 0x61 écrit, non testé ; exécution physique à faire à réception.
-- Reste : Wi-Fi (absent), surveillance du blocage du servo (absente), limite du nombre de vannes ouvertes en même temps (budget 12 V ; écrite en 0.3.15, à tester sur la carte), masquage des `TLV_OUT` tant que les seuils ne sont pas configurés.
+- Reste : Wi-Fi (absent), surveillance du blocage du servo (absente), limite du nombre de vannes ouvertes en même temps (budget 12 V ; faite en 0.3.15, testée sans vannes ; reste le courant à mesurer), masquage des `TLV_OUT` tant que les seuils ne sont pas configurés.
 
 ## 7. Documents à ignorer
 

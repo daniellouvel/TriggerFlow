@@ -68,7 +68,7 @@ Quand la carte n'est alimentée que par l'USB, ses entrées et ses sorties ne so
 **Choisir le bloc d'alimentation**
 
 - **Le plus simple : un bloc 12 V, centre positif, de 8 A.** À 12 V, cela représente environ 96 W : assez pour la carte et les six électrovannes ouvertes à la fois. Il n'y a rien à régler.
-- **Possible : un bloc de 6 A, avec la limite de vannes réglée à 4.** Il faut le firmware 0.3.15 ou plus, et régler la limite **avant** de brancher les vannes (« Régler la limite de vannes », ci-dessous). **[À CONFIRMER : limite testée sur ordinateur, pas encore sur la carte]**
+- **Possible : un bloc de 6 A, avec la limite de vannes réglée à 4.** Il faut le firmware 0.3.15 ou plus, et régler la limite **avant** de brancher les vannes (« Régler la limite de vannes », ci-dessous). **[À CONFIRMER : limite testée sur la carte sans vannes branchées ; courant réel pas encore mesuré]**
 - **Ne dépassez pas 13 V.** Un bloc 15 V ou 24 V peut endommager la bobine du relais et la protection d'entrée. Un bloc 12 V « nominal » est acceptable s'il ne sort pas au-delà de 13 V à vide.
 - **N'utilisez pas un chargeur de téléphone ou un bloc USB** à la place : leur tension et leur courant ne conviennent pas.
 - **Contrôlez la polarité** : le symbole doit indiquer le centre positif (+ au centre de la fiche). Une inversion ne doit jamais être tentée au hasard.

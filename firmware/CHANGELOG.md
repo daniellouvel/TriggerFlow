@@ -22,8 +22,9 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
 ### État
 - Suite hôte verte (1409 vérifications, `test_valve_limit.c`, interruptions simulées).
 - Compile en configuration V3 (ESP-IDF v6.0), compilé hors du PC de développement avec TinyUSB pris sur GitHub : à recompiler sur le PC avant de flasher. Configuration DevKit et `esp32c3_poc` non compilées.
-- Script d'essai pour la carte : `tools/valve_limit_test.py` (30 vérifications), passé seulement contre le moteur et le HAL simulé.
-- **Non testé sur la carte** : rien de cette version n'a été flashé. Latence du flash **non mesurée** avec ce code.
+- Script d'essai pour la carte : `tools/valve_limit_test.py` (30 vérifications), passé contre le moteur et le HAL simulé, puis sur la carte.
+- **Flashée et testée sur la carte V3 le 30/12/2026, sorties débranchées** : `valve_limit_test.py` 30/30 (limite 4 : quatre vannes ouvertes, deux refusées), `hardware_smoke_test.py` 15/15 (un test ignoré, il demande le générateur d'impulsions). L'utilisateur a confirmé le réglage et les refus affichés sur la page du téléphone, et la limite gardée après une coupure.
+- **Non mesuré** : latence du flash avec ce code, courant réel. Pas d'essai avec des électrovannes branchées.
 - Pas de durée maximale d'ouverture (choix de l'utilisateur, 30/12/2026).
 - Limite connue : deux branches exécutées par la tâche moteur au même instant (sans tir d'interruption) sont traitées dans l'ordre des fils ; si l'ouverture passe avant la fermeture, elle est refusée.
 
