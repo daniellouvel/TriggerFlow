@@ -91,6 +91,12 @@ uint32_t mock_hal_pwm_freq(uint16_t channel);
  * waiting on `channel` (the GPIO edge). A fired pulse is recorded like a
  * hal_pulse_output() call, a fired level like a hal_digital_write(). */
 void mock_hal_set_shots_enabled(bool enabled);
+
+/* Valve limit (2026-12-30): makes `channel` one of the board's valves. */
+void mock_hal_add_valve(uint16_t channel);
+int mock_hal_open_valve_count(void);
+/* false: hal_valve_limit_store() fails, as with a full flash. */
+void mock_hal_set_valve_store_ok(bool ok);
 /* Channels whose shots may carry a lead (Entrée -> DELAY -> pulse timed by
  * the peripheral, 2026-12-03): the real HAL only accepts it on an RMT
  * channel. None by default. */

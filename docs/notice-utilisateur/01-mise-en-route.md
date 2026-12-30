@@ -62,19 +62,35 @@ Quand la carte n'est alimentée que par l'USB, ses entrées et ses sorties ne so
 
 - **Tension** : 12 V, **sans dépasser 13 V**.
 - **Polarité** : centre positif.
-- **Courant** : 8 A pour un usage sans limite du nombre de vannes ouvertes, 6 A minimum si la limite de vannes est activée.
+- **Courant** : 8 A pour un usage sans limite du nombre de vannes ouvertes, 6 A minimum si la limite de vannes est réglée sur la carte (voir plus bas).
 - Un fusible de 6,3 A protège l'entrée de la carte.
 
 **Choisir le bloc d'alimentation**
 
-- **Prenez un bloc 12 V, centre positif, de 8 A au minimum.** À 12 V, cela représente environ 96 W : c'est la puissance nécessaire pour faire fonctionner la carte et ouvrir plusieurs électrovannes à la fois.
-- **Pas de 6 A pour l'instant.** Le 6 A suppose de limiter le nombre de vannes ouvertes en même temps, et cette limite n'existe pas encore. Avec 8 A, il n'y a rien à régler.
+- **Le plus simple : un bloc 12 V, centre positif, de 8 A.** À 12 V, cela représente environ 96 W : assez pour la carte et les six électrovannes ouvertes à la fois. Il n'y a rien à régler.
+- **Possible : un bloc de 6 A, avec la limite de vannes réglée à 4.** Il faut le firmware 0.3.15 ou plus, et régler la limite **avant** de brancher les vannes (« Régler la limite de vannes », ci-dessous). **[À CONFIRMER : limite testée sur la carte sans vannes branchées ; courant réel pas encore mesuré]**
 - **Ne dépassez pas 13 V.** Un bloc 15 V ou 24 V peut endommager la bobine du relais et la protection d'entrée. Un bloc 12 V « nominal » est acceptable s'il ne sort pas au-delà de 13 V à vide.
 - **N'utilisez pas un chargeur de téléphone ou un bloc USB** à la place : leur tension et leur courant ne conviennent pas.
 - **Contrôlez la polarité** : le symbole doit indiquer le centre positif (+ au centre de la fiche). Une inversion ne doit jamais être tentée au hasard.
 - **Vérifiez la fiche** : elle doit correspondre à la prise DC de la carte, sans jeu excessif.
 
 > Les électrovannes sont en 12 V. Elles tirent leur courant sur cette même alimentation : c'est pourquoi le bloc doit suffire à toutes les vannes ouvertes en même temps.
+
+**Régler la limite de vannes (bloc de 6 A)**
+
+La limite se règle depuis le téléphone, une seule fois. La carte la garde en mémoire, même débranchée.
+
+1. Ouvrez la page web de la carte (section 1.4), séquence arrêtée.
+2. Dans **Alimentation 12 V**, choisissez **4 (bloc 6 A)**, puis **Appliquer**. Le message « Enregistré : 4 au plus. » confirme.
+3. Pour revenir à un bloc de 8 A, choisissez **Sans limite**. C'est le réglage d'origine.
+
+Quand la limite est atteinte, la vanne en trop **reste fermée** et la séquence **continue** : le flash et l'appareil photo partent à l'heure prévue. La page indique combien d'ouvertures ont été refusées, et le journal nomme la vanne. La règle vaut aussi pour les vannes ouvertes à la main.
+
+- Une vanne qui se ferme laisse sa place à la suivante au même instant : des vannes qui s'ouvrent l'une après l'autre ne sont pas gênées.
+- La limite compte les **ouvertures à venir** : elle ne ferme pas une vanne déjà ouverte.
+- Elle ne limite pas la **durée** : une vanne mise sur « Activé » reste ouverte jusqu'à « Désactivé » ou **Arrêter**.
+
+> **D'où vient le chiffre 4 ?** D'un calcul, pas d'une mesure : 4 vannes à 0,6 A, un servo bloqué (1,5 A), le reste de la carte (1 A) et le relais font environ 5 A. Si vos vannes consomment plus de 0,6 A, choisissez moins. **[À CONFIRMER avec la fiche de vos vannes]**
 
 **Ordre à respecter**
 
@@ -189,7 +205,7 @@ Le bouton **◐** de la page bascule entre l'affichage clair et sombre. Par déf
 
 **Si le programme est en mode tir** (chapitre 4, section 4.2), la page prévient avant le démarrage : « Mode tir : le Wi-Fi de la carte se coupe une demi-seconde après le démarrage et revient à la fin du programme… », et le bouton de démarrage demande une confirmation : « Confirmer ? (Wi-Fi coupé) ». **C'est normal que la page perde la liaison** pendant l'exécution : elle revient seule quand le Wi-Fi est rallumé. Si le programme n'a pas de limite de durée, un programme sans fin ne pourra plus être arrêté depuis le téléphone ; la page l'indique.
 
-> La page web ne sert qu'à suivre et à piloter la séquence. Elle ne permet ni de modifier un programme, ni de changer le Wi-Fi.
+> La page web ne sert qu'à suivre et à piloter la séquence. Elle permet aussi de régler la limite de vannes (section 1.2), mais ni de modifier un programme, ni de changer le Wi-Fi.
 
 ---
 

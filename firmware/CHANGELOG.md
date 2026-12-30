@@ -8,8 +8,6 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
 
 ## 0.3.16 — 2026-12-30 (non publiée)
 
-Le numéro 0.3.15 est réservé à la limite d'électrovannes ouvertes ensemble (autre branche).
-
 ### Corrigé
 - **Boucle qui bloquait la carte.** Une `LOOP` sans attente, ou avec un délai plus court que le temps d'exécution de son corps, gardait la tâche moteur et son verrou : un STOP ne pouvait plus passer (sans fin avec 65535 itérations ou des boucles imbriquées). Au-delà de 10 000 blocs exécutés d'affilée sans vraie attente (`TF_BURST_MAX_STEPS`), la séquence est arrêtée, sorties en état sûr, et `GET_STATUS` renvoie `"fault":"loop"`. Une boucle à délai trop court qui allait jusqu'au bout, en retard, peut donc maintenant être arrêtée.
 - **Nombre d'itérations.** `LOOP.count` doit être un entier de 0 à 65534 (`TF_COMPILE_BAD_LOOP_COUNT`). Avant, 100000 devenait 34464 sans message.
@@ -18,6 +16,28 @@ Le numéro 0.3.15 est réservé à la limite d'électrovannes ouvertes ensemble 
 - `PAUSE` sur une séquence déjà finie ou arrêtée pour défaut répond `not running`, au lieu de passer la carte en pause.
 
 Suite hôte : `test_self_stop.c`. Compilé pour l'ESP32-S3 en configuration V3 (ESP-IDF 6.0, TinyUSB pris sur GitHub). **Non testé sur carte.** La durée du blocage avant l'arrêt (environ 0,1 s) est une estimation, pas une mesure.
+
+## 0.3.15 — 2026-12-30 (non publiée)
+
+### Ajouté
+- Limite du nombre d'électrovannes ouvertes en même temps, pour un bloc 12 V de 6 A (décision du 29/10/2026, point F1 de l'audit du 2/11/2026). **Désactivée par défaut** : sans réglage, le comportement est celui de la 0.3.14.
+- Réglage `SET_VALVE_LIMIT` (`max`, 0 à 6, 0 = sans limite), gardé par la carte, accessible sur la page du téléphone (« Alimentation 12 V »). C'est un réglage de la carte, pas du programme : il dépend du bloc branché.
+- Quand la limite est atteinte (choix de l'utilisateur, 30/12/2026), la vanne en trop reste fermée et la séquence continue aux heures prévues. Le refus est compté dans `GET_STATUS` (`valves_refused`), écrit dans le journal (`valve_refused`) et vaut 0 pour un bloc `Logique`.
+- Chemins couverts, tous dans le HAL sous le verrou des tirs : tâche moteur (marche et impulsion), tirs d'interruption (entrée, délai, jonction repliée, reprise après PAUSE), `SET_OUTPUT`, état de sécurité au STOP, PWM sur une vanne.
+- Une impulsion à qui il reste 200 µs ou moins ne compte plus, pour que des vannes qui se suivent sans pause ne soient pas refusées. Deux vannes peuvent donc se chevaucher 200 µs au plus en plus de la limite.
+
+### Modifié
+- Avec une limite réglée, l'interruption lance d'abord les flashs et les fermetures, puis les ouvertures de vanne.
+- STOP éteint d'abord les sorties, puis allume celles dont l'état de sécurité est « Activé ».
+
+### État
+- Suite hôte verte (1409 vérifications, `test_valve_limit.c`, interruptions simulées).
+- Compile en configuration V3 (ESP-IDF v6.0), compilé hors du PC de développement avec TinyUSB pris sur GitHub : à recompiler sur le PC avant de flasher. Configuration DevKit et `esp32c3_poc` non compilées.
+- Script d'essai pour la carte : `tools/valve_limit_test.py` (30 vérifications), passé contre le moteur et le HAL simulé, puis sur la carte.
+- **Flashée et testée sur la carte V3 le 30/12/2026, sorties débranchées** : `valve_limit_test.py` 30/30 (limite 4 : quatre vannes ouvertes, deux refusées), `hardware_smoke_test.py` 15/15 (un test ignoré, il demande le générateur d'impulsions). L'utilisateur a confirmé le réglage et les refus affichés sur la page du téléphone, et la limite gardée après une coupure.
+- **Non mesuré** : latence du flash avec ce code, courant réel. Pas d'essai avec des électrovannes branchées.
+- Pas de durée maximale d'ouverture (choix de l'utilisateur, 30/12/2026).
+- Limite connue : deux branches exécutées par la tâche moteur au même instant (sans tir d'interruption) sont traitées dans l'ordre des fils ; si l'ouverture passe avant la fermeture, elle est refusée.
 
 ## 0.3.14 — 2026-12-04 (non publiée)
 

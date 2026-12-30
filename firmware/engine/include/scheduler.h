@@ -363,6 +363,9 @@ typedef struct Scheduler {
     /* - lost_stale: edge stamped before the current run's START (left in the
      *   ISR queue by the previous run), discarded. */
     uint32_t lost_stale;
+    /* Valves left closed because the limit was reached (hal_valve_limit(),
+     * 2026-12-30), since the last START. Shown by GET_STATUS. */
+    uint32_t valves_refused;
     uint32_t start_tick;     /* hal_now_ticks() at scheduler_start() */
     bool started;            /* scheduler_start() was called since scheduler_init() */
     uint32_t paused_at_tick;

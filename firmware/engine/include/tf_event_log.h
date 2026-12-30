@@ -48,7 +48,8 @@ typedef enum {
     TF_LOG_NODE_EXEC,
     TF_LOG_MEASURE,    /* CHRONO (2026-11-02): node index, measured us (0 = arrival not seen in time) */
     TF_LOG_DELAY_CALC, /* DELAY_CALC: node index, delay actually waited in us */
-    TF_LOG_PLUG        /* SMART_PLUG (2026-11-13): command sent, value = 1 on / 0 off (acknowledgement is not journalled yet) */
+    TF_LOG_PLUG,       /* SMART_PLUG (2026-11-13): command sent, value = 1 on / 0 off (acknowledgement is not journalled yet) */
+    TF_LOG_VALVE_REFUSED /* 2026-12-30: valve left closed, too many open; value = the limit */
 } tf_log_kind_t;
 
 typedef struct {

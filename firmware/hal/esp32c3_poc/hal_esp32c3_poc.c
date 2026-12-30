@@ -35,10 +35,11 @@ uint32_t hal_now_ticks(void) {
     return (uint32_t)esp_timer_get_time();
 }
 
-void hal_digital_write(uint16_t channel, bool level) {
+bool hal_digital_write(uint16_t channel, bool level) {
     if (channel < TF_ESP32C3_POC_MAX_CHANNELS) {
         gpio_set_level(CHANNEL_TO_GPIO[channel], level ? 1 : 0);
     }
+    return true;
 }
 
 bool hal_digital_read(uint16_t channel) {
@@ -61,8 +62,9 @@ uint16_t hal_analog_read(uint16_t channel) {
  * branches making progress during the pulse. hal/esp32s3/ MUST use RMT
  * (docs/07-timing-esp32s3.md §7.3) instead; do not copy this function
  * into that port. */
-void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
+bool hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
     hal_digital_write(channel, true);
     esp_rom_delay_us(width_ticks);
     hal_digital_write(channel, false);
+    return true;
 }

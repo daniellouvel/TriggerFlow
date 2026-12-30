@@ -48,6 +48,7 @@ void test_peek_log(TestResult *r);
 void test_status_led(TestResult *r);
 void test_test_generator(TestResult *r);
 void test_isr_shots(TestResult *r);
+void test_valve_limit(TestResult *r);
 
 int main(void) {
     TestResult r = {0, 0};
@@ -99,6 +100,7 @@ int main(void) {
     test_status_led(&r);
     test_test_generator(&r);
     test_isr_shots(&r);
+    test_valve_limit(&r);
 
     printf("\n%d passed, %d failed\n", r.passed, r.failed);
     return r.failed == 0 ? 0 : 1;

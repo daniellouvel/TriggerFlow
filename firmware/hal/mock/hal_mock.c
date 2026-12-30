@@ -1,3 +1,4 @@
+#include "tf_valve_limit.h"
 #include "hal_mock.h"
 #include "hal.h"
 #include <string.h>
@@ -39,7 +40,69 @@ static bool g_shots_enabled;
 static bool g_lead_capable[TF_MOCK_MAX_CHANNELS];
 static int g_claimed_fired;
 
+/* Valve limit (2026-12-30): same rule as the real HAL, tf_valve_limit.h.
+ * No channel is a valve until the test says so. */
+static uint8_t g_valve_limit;
+static bool g_valve_store_ok = true;
+static int g_valve_of[TF_MOCK_MAX_CHANNELS]; /* 0 = not a valve, else index + 1 */
+static uint16_t g_valve_channel[TF_VALVE_COUNT];
+static tf_valve_pulse_t g_valve_pulse[TF_VALVE_COUNT];
+static int g_valve_count;
+
+static uint32_t open_valves(void) {
+    uint32_t mask = 0;
+    for (int i = 0; i < g_valve_count; i++) {
+        const tf_valve_pulse_t *p = &g_valve_pulse[i];
+        bool pulsing = p->timed && g_now_ticks - p->start < p->width;
+        if (g_outputs[g_valve_channel[i]] || g_pwm_on[g_valve_channel[i]] || pulsing) mask |= 1u << i;
+    }
+    return mask;
+}
+
+static int valve_of(uint16_t channel) {
+    return channel < TF_MOCK_MAX_CHANNELS ? g_valve_of[channel] - 1 : -1;
+}
+
+/* width 0 = held open. false = refused, nothing changed. */
+static bool open_valve(uint16_t channel, uint32_t width) {
+    int valve = valve_of(channel);
+    if (valve < 0) return true;
+    if (!tf_valve_may_open(g_valve_limit, open_valves(), g_valve_pulse, valve, g_now_ticks)) return false;
+    g_valve_pulse[valve] = (tf_valve_pulse_t){ .timed = width > 0, .start = g_now_ticks, .width = width };
+    return true;
+}
+
+void mock_hal_add_valve(uint16_t channel) {
+    if (g_valve_count < TF_VALVE_COUNT) {
+        g_valve_channel[g_valve_count++] = channel;
+        g_valve_of[channel] = g_valve_count;
+    }
+}
+
+int mock_hal_open_valve_count(void) {
+    return __builtin_popcount(open_valves());
+}
+
+void mock_hal_set_valve_store_ok(bool ok) {
+    g_valve_store_ok = ok;
+}
+
+uint8_t hal_valve_limit(void) {
+    return g_valve_limit;
+}
+
+bool hal_valve_limit_store(uint8_t max_open) {
+    if (!g_valve_store_ok) return false;
+    g_valve_limit = max_open;
+    return true;
+}
+
 void mock_hal_reset(void) {
+    g_valve_limit = 0;
+    g_valve_store_ok = true;
+    g_valve_count = 0;
+    memset(g_valve_of, 0, sizeof(g_valve_of));
+    memset(g_valve_pulse, 0, sizeof(g_valve_pulse));
     memset(g_shots, 0, sizeof(g_shots));
     g_shots_enabled = false;
     memset(g_lead_capable, 0, sizeof(g_lead_capable));
@@ -117,8 +180,10 @@ uint32_t hal_now_ticks(void) {
     return g_now_ticks;
 }
 
-void hal_digital_write(uint16_t channel, bool level) {
+bool hal_digital_write(uint16_t channel, bool level) {
+    if (level && !open_valve(channel, 0)) return false;
     g_outputs[channel] = level;
+    return true;
 }
 
 bool hal_digital_read(uint16_t channel) {
@@ -129,7 +194,8 @@ uint16_t hal_analog_read(uint16_t channel) {
     return g_analog[channel];
 }
 
-void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
+bool hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
+    if (width_ticks > 0 && !open_valve(channel, width_ticks)) return false;
     if (g_pulse_count < TF_MOCK_MAX_PULSES) {
         g_pulses[g_pulse_count].channel = channel;
         g_pulses[g_pulse_count].width_ticks = width_ticks;
@@ -138,6 +204,7 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
     }
     /* Like the real call, this can block for a while before returning. */
     g_now_ticks += g_pulse_cost_ticks;
+    return true;
 }
 
 void hal_pulse_prepare(uint16_t channel) {
@@ -150,14 +217,18 @@ void hal_pulse_abort(uint16_t channel) {
     if (channel < TF_MOCK_MAX_CHANNELS) {
         g_pulse_aborts[channel]++;
     }
+    int valve = valve_of(channel);
+    if (valve >= 0) g_valve_pulse[valve].timed = false;
 }
 
-void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz) {
+bool hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz) {
+    if (on && !open_valve(channel, 0)) return false;
     g_pwm_on[channel] = on;
     if (on) {
         g_pwm_duty[channel] = duty_pct;
         g_pwm_freq[channel] = freq_hz;
     }
+    return true;
 }
 
 int mock_hal_plug_count(void) {
@@ -310,11 +381,25 @@ static void drop_shot(MockShot *e) {
     e->used = false;
 }
 
-int mock_hal_fire_timer_shots(void) {
+/* Like the real interrupt: valve openings last when there is a limit, and one
+ * that finds no room is withdrawn. */
+static bool shot_due(const MockShot *e, bool on_input, uint16_t channel) {
+    if (!e->used || e->fired || e->shot.on_input != on_input) return false;
+    return on_input ? e->shot.input_channel == channel : (int32_t)(g_now_ticks - e->shot.tick) >= 0;
+}
+
+static int fire_due(bool on_input, uint16_t channel) {
     int n = 0;
-    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
-        MockShot *e = &g_shots[i];
-        if (e->used && !e->fired && !e->shot.on_input && (int32_t)(g_now_ticks - e->shot.tick) >= 0) {
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
+            MockShot *e = &g_shots[i];
+            if (!shot_due(e, on_input, channel)) continue;
+            bool opens = valve_of(e->shot.channel) >= 0 && (e->shot.pulse || e->shot.level);
+            if (opens && g_valve_limit != 0 && pass == 0) continue;
+            if (opens && !open_valve(e->shot.channel, e->shot.pulse ? e->shot.width_ticks : 0)) {
+                e->used = false;
+                continue;
+            }
             fire(e);
             n++;
         }
@@ -322,16 +407,12 @@ int mock_hal_fire_timer_shots(void) {
     return n;
 }
 
+int mock_hal_fire_timer_shots(void) {
+    return fire_due(false, 0);
+}
+
 int mock_hal_fire_input_shots(uint16_t channel) {
-    int n = 0;
-    for (int i = 0; i < TF_MOCK_MAX_SHOTS; i++) {
-        MockShot *e = &g_shots[i];
-        if (e->used && !e->fired && e->shot.on_input && e->shot.input_channel == channel) {
-            fire(e);
-            n++;
-        }
-    }
-    return n;
+    return fire_due(true, channel);
 }
 
 int mock_hal_armed_shot_count(void) {

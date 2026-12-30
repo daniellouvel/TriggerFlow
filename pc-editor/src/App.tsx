@@ -1522,6 +1522,9 @@ function Editor() {
     if (e.kind === "plug_ping") {
       return t(e.value === 1 ? "log.plug_ping_ok" : "log.plug_ping_no", { plug: e.channel ?? "?" });
     }
+    if (e.kind === "valve_refused") {
+      return t("log.valve_refused", { channel: e.channel ?? "?", max: e.value ?? "?" });
+    }
     if (e.node_index === undefined) return null;
     const node = uploadedNodesRef.current[e.node_index];
     const value = e.value ?? 0;

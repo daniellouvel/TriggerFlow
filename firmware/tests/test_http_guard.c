@@ -21,6 +21,7 @@ void test_http_guard(TestResult *r) {
     TF_CHECK(r, allowed("{\"cmd\":\"SET_TRIM\",\"node\":2,\"trim_us\":500}"));
     TF_CHECK(r, allowed("{\"cmd\":\"GET_TRIMS\"}"));
     TF_CHECK(r, allowed("{\"cmd\":\"PEEK_LOG\"}"));
+    TF_CHECK(r, allowed("{\"cmd\":\"SET_VALVE_LIMIT\",\"max\":4}"));
 
     /* Refusées : écriture, mise à jour, Wi-Fi, sorties, journal. */
     TF_CHECK(r, !allowed("{\"cmd\":\"UPLOAD_PROGRAM\",\"program\":{}}"));

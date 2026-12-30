@@ -12,6 +12,7 @@ Règle : la version éditeur évolue indépendamment de la version firmware (`fi
 - Menu « Éditeur » : case « Afficher les pastilles « fixe / front / moteur » sur les blocs » (cochée par défaut, mémorisée dans le navigateur). Décochée, les pastilles ne s'affichent plus ; la carte est toujours interrogée (`GET_PLAN`).
 - Boucle : avertissement si le nombre d'itérations n'est pas un entier de 0 à 65534 (limite du firmware 0.3.16).
 - Message « une boucle tourne sans délai suffisant » quand la carte arrête une séquence pour cette raison (firmware 0.3.16).
+- Journal et moniteur E/S : une vanne refusée par la limite de vannes de la carte (firmware 0.3.15) est annoncée en clair. La limite se règle sur la page du téléphone, pas dans l'éditeur.
 - Information quand un programme en mode tir contient une prise connectée : ses commandes pendant le tir partent à la fin, avec quelques secondes de retard.
 
 ### Modifié

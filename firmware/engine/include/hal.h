@@ -28,7 +28,10 @@ uint32_t hal_now_ticks(void);
 /* Generic digital output. VALVE and friends are software
  * abstractions over this single call, never a separate hardware path
  * (docs/03-architecture-materielle.md §3.3). */
-void hal_digital_write(uint16_t channel, bool level);
+/* Returns false when the write was refused because it would open one valve too
+ * many (hal_valve_limit(), 2026-12-30): the output is then left as it was.
+ * Same meaning for hal_pulse_output() and hal_pwm_write() below. */
+bool hal_digital_write(uint16_t channel, bool level);
 bool hal_digital_read(uint16_t channel);
 
 /* Generic analog input (docs/07-timing-esp32s3.md §7.6: the ADC1/ADC2
@@ -49,7 +52,7 @@ uint16_t hal_analog_read(uint16_t channel);
  * the fine timing" principle from docs/06-moteur-de-blocs.md §6.2. This is
  * why a block using it returns EXEC_CONTINUE, not EXEC_WAIT_TIMER: from the
  * scheduler's point of view the action is already done once armed. */
-void hal_pulse_output(uint16_t channel, uint32_t width_ticks);
+bool hal_pulse_output(uint16_t channel, uint32_t width_ticks);
 
 /* Prepares `channel` for pulses without emitting anything (2026-11-12).
  * Called once per channel at UPLOAD_PROGRAM, outside any execution, so the
@@ -132,7 +135,18 @@ void hal_output_unschedule_all(void);
  * output (DIGITAL_OUTPUT/VALVE), not a momentary pulse, since a PWM
  * carrier is inherently continuous. `duty_pct` and `freq_hz` are ignored
  * when `on` is false. */
-void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz);
+bool hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz);
+
+/* Most valves allowed open at once, 0 = no limit (2026-12-30, see
+ * tf_valve_limit.h). Kept in non-volatile memory by the board. Checked by the
+ * HAL itself at every opening, whoever asks: engine, interrupt, manual
+ * command, safe state. A shot the interrupt has to refuse is withdrawn, so
+ * hal_output_claim() returns false and the engine tries the output itself; it
+ * is that second try that settles the refusal and reports it.
+ * hal_valve_limit_store() returns false when the value could not be saved; the
+ * limit in force is then unchanged. */
+uint8_t hal_valve_limit(void);
+bool hal_valve_limit_store(uint8_t max_open);
 
 /* Commands a Wi-Fi smart plug on the local network (2026-11-13). Returns at
  * once: the request is handed to the communication side and the graph never

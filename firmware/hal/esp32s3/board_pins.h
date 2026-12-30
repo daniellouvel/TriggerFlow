@@ -38,6 +38,9 @@ typedef struct {
     /* 0-based sensor input (gain/threshold/pull-up, board_v3.h) for the
      * "Entrée N" channels, -1 otherwise. */
     int8_t input_index;
+    /* Electrovalve on the 12 V supply: counted by the valve limit
+     * (tf_valve_limit.h, 2026-12-30). */
+    bool is_valve;
 } tf_board_pin_t;
 
 /* Pin for `name`, or NULL if this board has no such channel. Always NULL

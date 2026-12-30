@@ -69,6 +69,7 @@ Flash et moniteur : voir les pièges ci-dessous. Ne pas flasher sans la présenc
 - **Perte du +5 V** : le programme s'arrête. Les vannes, flashs et servo ont perdu leur alimentation.
 - Aucun GPIO ne pilote une charge directement (règle racine : GPIO → driver/opto → étage de puissance).
 - Impulsion > ~65 ms : train de symboles RMT (un symbole porte 15 bits par niveau). Plafond 10 s (`TF_ESP32S3_PULSE_MAX_TICKS`, choix produit, pas une limite matérielle) ; au-delà, clamp et log d'avertissement.
+- **Limite de vannes** (2026-12-30, 0.3.15) : `hal_valve_limit()`, 0 = sans limite (défaut), en NVS (`valves`/`max_open`), réglée par `SET_VALVE_LIMIT`. Règle dans `engine/include/tf_valve_limit.h`, appliquée par le HAL seul. Tout nouveau chemin qui met une broche de vanne à 1 doit passer par `valve_may_open()` sous `s_shot_lock`. Les vannes ouvertes sont lues dans les registres de sortie, jamais dans une copie. Pas de durée maximale d'ouverture (choix de l'utilisateur, 30/12/2026).
 - **PAUSE/RESUME** : le temps restant est préservé (décalage des `wait_until_tick`). Une entrée reçue pendant la pause est perdue, pas mise en file.
 - Une nouvelle sortie sans état sûr défini ne doit pas être ajoutée.
 
