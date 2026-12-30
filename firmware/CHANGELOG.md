@@ -17,7 +17,7 @@ Le numéro 0.3.15 est réservé à la limite d'électrovannes ouvertes ensemble 
 - **Trop de branches en parallèle.** La séquence est arrêtée par le moteur dès qu'une branche ne peut pas partir. Avant, l'arrêt n'avait lieu qu'au `GET_STATUS` suivant, donc jamais en mode tir sans USB.
 - `PAUSE` sur une séquence déjà finie ou arrêtée pour défaut répond `not running`, au lieu de passer la carte en pause.
 
-Suite hôte : `test_self_stop.c`. **Non compilé pour l'ESP32-S3, non testé sur carte.** La durée du blocage avant l'arrêt (environ 0,1 s) est une estimation, pas une mesure.
+Suite hôte : `test_self_stop.c`. Compilé pour l'ESP32-S3 en configuration V3 (ESP-IDF 6.0, TinyUSB pris sur GitHub). **Non testé sur carte.** La durée du blocage avant l'arrêt (environ 0,1 s) est une estimation, pas une mesure.
 
 ## 0.3.14 — 2026-12-04 (non publiée)
 
