@@ -13,6 +13,9 @@ Règle : la version éditeur évolue indépendamment de la version firmware (`fi
 - Journal et moniteur E/S : une vanne refusée par la limite de vannes de la carte (firmware 0.3.15) est annoncée en clair. La limite se règle sur la page du téléphone, pas dans l'éditeur.
 - Information quand un programme en mode tir contient une prise connectée : ses commandes pendant le tir partent à la fin, avec quelques secondes de retard.
 
+### Modifié
+- Réglages Wi-Fi : le message après « Enregistrer sur la carte » dit de redémarrer la carte pour que le réseau apparaisse, et comment le faire.
+
 ## 0.2.30 — 2026-11-18
 
 ### Ajouté
