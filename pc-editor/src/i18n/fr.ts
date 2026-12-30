@@ -214,7 +214,7 @@ export const fr: Record<string, string> = {
   "fw.wifi_ip":"L'adresse ou le masque de la carte n'est pas une adresse IPv4 valide.",
   "wifi.save": "Enregistrer sur la carte",
   "wifi.not_connected": "Connectez la carte pour enregistrer le Wi-Fi.",
-  "wifi.saved": "Wi-Fi enregistré sur la carte.",
+  "wifi.saved": "Wi-Fi enregistré sur la carte. Redémarrez-la pour que le réseau apparaisse : appuyez sur son bouton EN, ou débranchez l'USB et le 12 V, puis rebranchez.",
   "wifi.status_title": "État du réseau",
   "wifi.status_unknown": "Connectez la carte pour voir son état.",
   "wifi.status_active": "Réseau de la carte",

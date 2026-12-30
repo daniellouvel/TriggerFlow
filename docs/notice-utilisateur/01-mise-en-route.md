@@ -93,10 +93,10 @@ La carte crée son propre réseau Wi-Fi. Les prises connectées (Shelly Plug S) 
 
    Gardez les valeurs par défaut pour l'adresse et le masque, sauf raison précise. Les prises doivent avoir une adresse du même sous-réseau (par exemple `192.168.4.50`).
 
-5. Cliquez sur **Enregistrer sur la carte**. Le message « Wi-Fi enregistré sur la carte. » confirme l'écriture.
-6. **Redémarrez la carte.** Débranchez puis rebranchez l'USB, ou appuyez sur le bouton de réinitialisation **EN** (SW101 sur le circuit). **[À CONFIRMER : libellé du bouton sur la carte finale]**
+5. Cliquez sur **Enregistrer sur la carte**. Le message « Wi-Fi enregistré sur la carte. » confirme l'écriture et rappelle de redémarrer la carte.
+6. **Redémarrez la carte.** Débranchez l'USB et l'alimentation 12 V, puis rebranchez-les, ou appuyez sur le bouton de réinitialisation **EN** (SW101 sur le circuit). **[À CONFIRMER : libellé du bouton sur la carte finale]**
 
-> **Pourquoi redémarrer ?** La carte ne crée le réseau qu'au démarrage. Enregistrer les réglages ne suffit pas : sans redémarrage, le réseau n'apparaît pas et les prises ne se connectent pas. Le message de l'éditeur ne le signale pas encore.
+> **Pourquoi redémarrer ?** La carte ne crée le réseau qu'au démarrage. Enregistrer les réglages ne suffit pas : sans redémarrage, le réseau n'apparaît pas et les prises ne se connectent pas.
 
 ### Le mot de passe
 
@@ -228,4 +228,3 @@ Cochez chaque point avant de passer au chapitre 2 :
 - Captures de la page web avec la carte branchée (figure 4).
 - Libellé du bouton de réinitialisation sur la carte finale, et voyant de mise sous tension.
 - Version minimale de Node.js.
-- Le message « Wi-Fi enregistré sur la carte. » ne mentionne pas le redémarrage nécessaire. Le texte de la notice le dit, l'éditeur ne le dit pas encore.
