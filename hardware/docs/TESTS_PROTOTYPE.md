@@ -25,7 +25,7 @@ Liste du 30/10/2026. Les valeurs entre parenthèses sont les estimations ou les 
 - [ ] Comparer avec et sans les TVS SMF9.0A (D141 à D146) ; pont de soudure sur leurs pastilles = retour à la diode seule.
 - [ ] Surtension au drain de l'AO3400A à l'ouverture : doit rester sous 30 V (clamp attendu environ 24 V).
 - [ ] Courant réel contre le PTC de 1,1 A et contre le budget du bloc secteur (6 A minimum).
-- [ ] Durée d'ouverture maximale et nombre de vannes ouvertes en même temps (limite à prévoir dans le firmware).
+- [ ] Durée d'ouverture maximale et nombre de vannes ouvertes en même temps (limite en nombre : firmware 0.3.15, à tester ; durée : pas de limite, décision du 30/12/2026).
 
 ## 4. Entrées capteur (x6)
 

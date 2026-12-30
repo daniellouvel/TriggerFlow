@@ -51,6 +51,7 @@ Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapit
 |---|---|---|
 | L'interrupteur **Mode manuel** est grisé | Connectez la carte : le mode manuel n'est disponible que carte connectée. | Ch. 2, §2.10 |
 | Une sortie ou une prise ne répond pas à la commande manuelle | Arrêtez la séquence : les commandes manuelles sont refusées pendant une séquence. Pour les prises, il faut le firmware 0.3.1 ou plus. | Ch. 2, §2.10 |
+| Une vanne ne s'ouvre pas, et la page du téléphone parle d'ouvertures refusées | La limite de vannes ouvertes en même temps est atteinte. Décalez les ouvertures, ou changez la limite si votre bloc 12 V le permet. | Ch. 1, §1.2 |
 | Une vanne reste ouverte après **Arrêter** | Mettez l'état au STOP sur **Désactivé**, et coupez l'alimentation de la vanne. | Ch. 7, §7.2 et ch. 8, §8.1 |
 | Une impulsion dure moins longtemps que prévu | La durée est plafonnée à 10 s. | Ch. 7, §7.3 |
 | Le flash part trop tôt ou trop tard | Étalonnez le flash, et vérifiez la puissance réglée sur le flash. | Ch. 8, §8.2 et §8.6 |
