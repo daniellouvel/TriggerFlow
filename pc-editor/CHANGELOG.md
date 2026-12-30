@@ -10,10 +10,16 @@ Règle : la version éditeur évolue indépendamment de la version firmware (`fi
 - Bloc Départ, en mode tir : « Wi-Fi coupé au plus » (paramètre `shoot_max_min`, 5 minutes par défaut, 0 = sans limite). Passé ce délai, le Wi-Fi revient même si le programme tourne encore, pour que le téléphone puisse l'arrêter.
 - Pastille « plan » sur chaque bloc du programme chargé sur la carte : « fixe » (date calculée à l'avance, avec son décalage en µs), « front » (attend une entrée) ou « moteur » (décidé à l'exécution). Elle vient de la commande `GET_PLAN` (firmware 0.3.12 requis ; sans réponse de la carte, aucune pastille). Lue après chaque envoi, téléchargement ou connexion. Vérifié : compilation, `npm run lint` et `npm test` (57 tests) ; **non vérifié à l'écran ni avec une carte**.
 - Menu « Éditeur » : case « Afficher les pastilles « fixe / front / moteur » sur les blocs » (cochée par défaut, mémorisée dans le navigateur). Décochée, les pastilles ne s'affichent plus ; la carte est toujours interrogée (`GET_PLAN`).
+- Boucle : avertissement si le nombre d'itérations n'est pas un entier de 0 à 65534 (limite du firmware 0.3.16).
+- Message « une boucle tourne sans délai suffisant » quand la carte arrête une séquence pour cette raison (firmware 0.3.16).
 - Information quand un programme en mode tir contient une prise connectée : ses commandes pendant le tir partent à la fin, avec quelques secondes de retard.
 
 ### Modifié
 - Réglages Wi-Fi : le message après « Enregistrer sur la carte » dit de redémarrer la carte pour que le réseau apparaisse, et comment le faire.
+
+### Corrigé
+- Réponse en retard de la carte : après un délai dépassé, elle était donnée à la commande suivante. L'éditeur se recale maintenant avant d'envoyer la suite et jette la réponse en retard (tous firmwares).
+- Prises connectées : l'éditeur attend jusqu'à 10 s la réponse d'une prise (3 s avant, moins que ce que la carte peut mettre). À la connexion pendant une séquence, une prise non testée n'est plus annoncée comme muette (firmware 0.3.16).
 
 ## 0.2.30 — 2026-11-18
 

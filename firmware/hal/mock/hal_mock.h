@@ -39,6 +39,8 @@ const char *mock_hal_wifi_password(void);
 int mock_hal_plug_http_count(void);
 const char *mock_hal_plug_http_path(int i);
 void mock_hal_set_plug_http_ok(bool ok);
+/* Called at each request, NULL = none (2026-12-30): lets a test look at the locks. */
+void mock_hal_set_plug_http_hook(void (*hook)(void));
 /* Simulates a plug command that was not acknowledged (2026-11-13). */
 void mock_hal_plug_failure(const char *address);
 const char *mock_hal_wifi_ip(void);

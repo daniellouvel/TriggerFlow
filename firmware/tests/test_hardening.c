@@ -173,7 +173,9 @@ void test_hardening(TestResult *r) {
         tf_device_init(&dev);
         TF_CHECK(r, ok(upload(&dev, prog)));
         TF_CHECK(r, ok(send(&dev, "{\"cmd\":\"START\"}")));
-        TF_CHECK(r, dev.scheduler.context_overflow);
+        /* Stopped at once, without waiting for a GET_STATUS (2026-12-30). */
+        TF_CHECK(r, dev.scheduler.fault == TF_FAULT_BRANCHES);
+        TF_CHECK(r, scheduler_active_context_count(&dev.scheduler) == 0);
         resp = send(&dev, "{\"cmd\":\"GET_STATUS\"}");
         TF_CHECK(r, strstr(resp, "\"state\":\"ERROR\"") != NULL && strstr(resp, "\"fault\":\"branches\"") != NULL);
         TF_CHECK(r, scheduler_active_context_count(&dev.scheduler) == 0); /* stopped */

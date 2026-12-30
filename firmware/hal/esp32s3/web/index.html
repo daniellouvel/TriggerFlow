@@ -92,7 +92,7 @@
 
 <script>
   const STATE_LABELS = { IDLE: "Arrêté", RUNNING: "En cours", PAUSED: "En pause", ERROR: "Arrêté (erreur)" };
-  const FAULT_LABELS = { branches: "Trop de branches en parallèle : séquence arrêtée." };
+  const FAULT_LABELS = { branches: "Trop de branches en parallèle : séquence arrêtée.", loop: "Boucle sans délai suffisant : séquence arrêtée." };
   const TRIM_MAX = 1000000;
   /* Mêmes teintes que pc-editor/src/model/blockColors.ts. */
   const BLOCK_COLOR_HEX = {

@@ -40,6 +40,7 @@ static const char *status_name(tf_compile_status_t s) {
         case TF_COMPILE_MISSING_CHANNEL: return "MISSING_CHANNEL";
         case TF_COMPILE_BAD_PLUG: return "BAD_PLUG";
         case TF_COMPILE_BAD_SHOOT_MODE: return "BAD_SHOOT_MODE";
+        case TF_COMPILE_BAD_LOOP_COUNT: return "BAD_LOOP_COUNT";
         default: return "?";
     }
 }

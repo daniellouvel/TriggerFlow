@@ -65,7 +65,7 @@ import {
 import { BLOCK_BY_TYPE, CATEGORY_COLOR_VAR } from "./model/blocks";
 import { blockColorHex } from "./model/blockColors";
 import { NEW_PROGRAM_FILE } from "./model/exampleProgram";
-import { validateGraph, MAX_PROGRAM_BLOCKS, durationMicros } from "./model/validate";
+import { validateGraph, MAX_LOOP_COUNT, MAX_PROGRAM_BLOCKS, durationMicros } from "./model/validate";
 import type { DelayInfo, PlugInfo } from "./model/chronogram.ts";
 import { buildProgram } from "./model/buildProgram";
 import { deviceErrorKey, deviceFaultKey } from "./protocol/deviceErrors";
@@ -170,6 +170,10 @@ function refusal(error: unknown): string {
  * (TF_LOG_DRAIN_MAX, tf_commands.c) : une réponse pleine veut dire qu'il
  * en reste. */
 const LOG_DRAIN_MAX = 32;
+
+/** La carte attend une prise jusqu'à 2 s par requête, deux requêtes pour ses
+ * réglages : plus que les 3 s d'attente habituelles d'une réponse. */
+const PLUG_TIMEOUT_MS = 10000;
 
 const nodeTypes: NodeTypes = { block: BlockNode };
 const edgeTypes: EdgeTypes = { block: BlockEdge };
@@ -402,7 +406,7 @@ function Editor() {
   const applyPlug = useCallback(async (plug: PlugEntry): Promise<string | null> => {
     const transport = transportRef.current;
     if (!transport?.connected) return t("plug.needs_connection");
-    const reply = await transport.sendFrame(plugConfigFrame(plug.address, plug.type ?? "shelly_gen1", plugSettingsFor(plug)));
+    const reply = await transport.sendFrame(plugConfigFrame(plug.address, plug.type ?? "shelly_gen1", plugSettingsFor(plug)), PLUG_TIMEOUT_MS);
     if (reply.ok) return null;
     return refusal(reply.error);
   }, []);
@@ -1135,8 +1139,10 @@ function Editor() {
     for (const plug of plugsRef.current) {
       if (!plugAddressOk(plug.address)) continue;
       try {
-        const reply = await transport.sendFrame(pingPlugFrame(plug.address));
-        const answered = reply.ok && reply.answered === true;
+        const reply = await transport.sendFrame(pingPlugFrame(plug.address), PLUG_TIMEOUT_MS);
+        /* Refusée pendant une séquence (firmware 0.3.16) : la prise n'a pas été testée. */
+        if (!reply.ok) continue;
+        const answered = reply.answered === true;
         setLogEvents((ev) => [...ev, { tick: 0, kind: "plug_ping", channel: plug.name, value: answered ? 1 : 0 }]);
       } catch {
         setLogEvents((ev) => [...ev, { tick: 0, kind: "plug_ping", channel: plug.name, value: 0 }]);
@@ -1837,6 +1843,11 @@ function Editor() {
         {validation.durationOutOfRange.size > 0 && (
           <div className="warning-pill danger" title={t("validation.duration_out_of_range", { count: validation.durationOutOfRange.size })}>
             ⚠ {t("validation.duration_out_of_range", { count: validation.durationOutOfRange.size })}
+          </div>
+        )}
+        {validation.loopCountInvalid.size > 0 && (
+          <div className="warning-pill danger" title={t("validation.loop_count", { max: MAX_LOOP_COUNT })}>
+            ⚠ {t("validation.loop_count", { max: MAX_LOOP_COUNT })}
           </div>
         )}
         {validation.shootMaxInvalid.size > 0 && (

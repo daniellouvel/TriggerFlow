@@ -37,11 +37,18 @@ export interface ValidationResult {
   /** Départ en mode tir dont la durée maximale n'est pas un entier de 0 à 1440
    * minutes : le firmware refuse le programme (TF_COMPILE_BAD_SHOOT_MODE). */
   shootMaxInvalid: Set<string>;
+  /** Boucles dont le nombre d'itérations n'est pas un entier de 0 à
+   * MAX_LOOP_COUNT : le firmware refuse le programme (TF_COMPILE_BAD_LOOP_COUNT). */
+  loopCountInvalid: Set<string>;
 }
 
 /** Durée maximale d'un délai, d'une attente ou d'une impulsion : 30 minutes,
  * miroir de TF_MAX_WAIT_US (firmware/protocol/include/tf_program_compiler.h). */
 export const MAX_WAIT_US = 1_800_000_000;
+
+/** Itérations maximales d'une Boucle, miroir de TF_LOOP_MAX_COUNT
+ * (firmware/protocol/include/tf_program_compiler.h). */
+export const MAX_LOOP_COUNT = 65534;
 
 const UNIT_TO_US: Record<string, number> = { us: 1, ms: 1000, s: 1_000_000 };
 
@@ -174,5 +181,12 @@ export function validateGraph(nodes: BlockNode[], edges: Edge[]): ValidationResu
     if (!Number.isInteger(v) || v < 0 || v > 1440) shootMaxInvalid.add(n.id);
   }
 
-  return { unreachable, illegalCycle, valueSourceUnreachable, durationOutOfRange, shootModePlug, shootMaxInvalid };
+  const loopCountInvalid = new Set<string>();
+  for (const n of nodes) {
+    if (n.data.blockType !== "LOOP" || n.data.params.count === undefined) continue;
+    const v = Number(n.data.params.count);
+    if (!Number.isInteger(v) || v < 0 || v > MAX_LOOP_COUNT) loopCountInvalid.add(n.id);
+  }
+
+  return { unreachable, illegalCycle, valueSourceUnreachable, durationOutOfRange, shootModePlug, shootMaxInvalid, loopCountInvalid };
 }

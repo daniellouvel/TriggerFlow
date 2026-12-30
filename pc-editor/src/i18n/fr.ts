@@ -235,6 +235,7 @@ export const fr: Record<string, string> = {
   "sync.differs": "Le programme de la carte est différent de l'écran. Télécharger pour prendre celui de la carte, ou Envoyer pour mettre celui de l'écran.",
   "menu.wifi": "Wi-Fi de la carte…",
   "fw.bad_plug": "Prise connectée : adresse (moins de 40 caractères) ou action (allumer/éteindre) manquante.",
+  "fw.bad_loop_count": "Boucle : le nombre d'itérations doit être un entier de 0 à 65534.",
   "fw.bad_shoot_max": "Mode tir : la durée maximale doit être un nombre entier de minutes, de 0 à 1440.",
   "menu.new": "Nouveau programme",
   "menu.carnet": "Carnet de séance…",
@@ -350,6 +351,7 @@ export const fr: Record<string, string> = {
   "flash_trigger.slow_warning": "Retard de {s} s : le retard d'un flash est en microsecondes. Vérifiez la valeur saisie.",
   "valve.slow_warning": "Temps de réponse de {s} s : vérifiez l'unité (ms). La séquence attendra aussi longtemps.",
   "validation.shoot_mode_plug": "Mode tir : les prises sont commandées avant la coupure du Wi-Fi ; celles commandées pendant le tir le seront à la fin, avec quelques secondes de retard",
+  "validation.loop_count": "Boucle : nombre d'itérations à donner en entier, de 0 à {max}",
   "validation.shoot_max_min": "Mode tir : durée maximale à donner en minutes entières, de 0 à 1440",
   "validation.duration_out_of_range": "{count} bloc(s) avec une durée négative ou de plus de 30 minutes",
 
@@ -408,6 +410,7 @@ export const fr: Record<string, string> = {
   "fw.value_input_missing": "Programme refusé : ce bloc attend une valeur en entrée.",
   "fw.delay_calc_needs_chrono": "Programme refusé : un Délai calculé doit suivre un Chronomètre.",
   "fw.no_start": "Programme refusé : aucun bloc Départ.",
+  "fw.fault.loop": "Séquence arrêtée : une boucle tourne sans délai suffisant. Ajoutez un Délai dans la boucle.",
   "fw.fault.branches": "Séquence arrêtée : plus de 16 branches en parallèle.",
   "error.protocol_incompatible": "Version de protocole incompatible (contrôleur : {remote}, attendu : {expected}). Connexion refusée.",
 

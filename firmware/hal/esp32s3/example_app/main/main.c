@@ -316,7 +316,7 @@ static void after_command(void *ctx) {
 #endif
     sync_input_pins_locked();
     while (rearm_next_alarm_locked()) {
-        scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
+        scheduler_catch_up(&dev.scheduler, hal_now_ticks());
     }
     s_sequence_running = scheduler_active_context_count(&dev.scheduler) > 0;
     engine_unlock(NULL);
@@ -374,7 +374,7 @@ static void engine_task(void *arg) {
             scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
         }
         while (rearm_next_alarm_locked()) {
-            scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
+            scheduler_catch_up(&dev.scheduler, hal_now_ticks());
         }
         s_sequence_running = scheduler_active_context_count(&dev.scheduler) > 0;
         engine_unlock(NULL);

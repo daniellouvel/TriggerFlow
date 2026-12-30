@@ -6,6 +6,19 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.16 — 2026-12-30 (non publiée)
+
+Le numéro 0.3.15 est réservé à la limite d'électrovannes ouvertes ensemble (autre branche).
+
+### Corrigé
+- **Boucle qui bloquait la carte.** Une `LOOP` sans attente, ou avec un délai plus court que le temps d'exécution de son corps, gardait la tâche moteur et son verrou : un STOP ne pouvait plus passer (sans fin avec 65535 itérations ou des boucles imbriquées). Au-delà de 10 000 blocs exécutés d'affilée sans vraie attente (`TF_BURST_MAX_STEPS`), la séquence est arrêtée, sorties en état sûr, et `GET_STATUS` renvoie `"fault":"loop"`. Une boucle à délai trop court qui allait jusqu'au bout, en retard, peut donc maintenant être arrêtée.
+- **Nombre d'itérations.** `LOOP.count` doit être un entier de 0 à 65534 (`TF_COMPILE_BAD_LOOP_COUNT`). Avant, 100000 devenait 34464 sans message.
+- **Prise connectée qui figeait le moteur.** `PING_PLUG` et `PLUG_CONFIG` attendaient la réponse de la prise (jusqu'à 2 s par requête) en tenant le verrou du moteur. Ils l'attendent maintenant verrou relâché, et sont refusés pendant une séquence (un STOP aurait sinon attendu la prise).
+- **Trop de branches en parallèle.** La séquence est arrêtée par le moteur dès qu'une branche ne peut pas partir. Avant, l'arrêt n'avait lieu qu'au `GET_STATUS` suivant, donc jamais en mode tir sans USB.
+- `PAUSE` sur une séquence déjà finie ou arrêtée pour défaut répond `not running`, au lieu de passer la carte en pause.
+
+Suite hôte : `test_self_stop.c`. **Non compilé pour l'ESP32-S3, non testé sur carte.** La durée du blocage avant l'arrêt (environ 0,1 s) est une estimation, pas une mesure.
+
 ## 0.3.14 — 2026-12-04 (non publiée)
 
 Étape E5 du plan « moteur hybride » : jonctions repliées. Étape E4 (armer toute une chaîne de DELAY à l'avance) abandonnée : elle n'apporte un gain que si un DELAY est plus court que le délai du moteur (~25 à 40 µs), pour un risque de double sortie et une modification du HAL.

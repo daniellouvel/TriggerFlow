@@ -64,6 +64,7 @@ const KEY_BY_MESSAGE: Record<string, string> = {
   'CHRONO needs a "channel2" param': "fw.missing_channel",
   'START "shoot_mode" must be on or off': "fw.bad_program",
   'START "shoot_max_min" must be a whole number of minutes from 0 to 1440': "fw.bad_shoot_max",
+  'LOOP "count" must be a whole number from 0 to 65534': "fw.bad_loop_count",
   "unknown COMPARE operator": "fw.bad_program",
   'LOGIC requires a "formula" param': "fw.bad_formula",
   "malformed LOGIC formula": "fw.bad_formula",
@@ -94,6 +95,7 @@ export const KNOWN_DEVICE_ERRORS = Object.keys(KEY_BY_MESSAGE);
 /** Arrêts décidés par le contrôleur lui-même (GET_STATUS, champ "fault"). */
 const KEY_BY_FAULT: Record<string, string> = {
   branches: "fw.fault.branches",
+  loop: "fw.fault.loop",
 };
 
 export function deviceFaultKey(fault: unknown): string | null {
