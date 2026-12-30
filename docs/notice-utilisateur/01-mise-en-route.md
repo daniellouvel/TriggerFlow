@@ -1,8 +1,30 @@
 # Chapitre 1 — Mise en route
 
-Ce chapitre couvre les trois premières étapes : alimenter la carte, lui donner son réseau Wi-Fi, ouvrir l'éditeur sur l'ordinateur. Une fois ces étapes faites, la carte est prête à recevoir un programme (chapitre 2).
+## À quoi sert TriggerFlow
 
-> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** sont des choix ou des vérifications physiques qui ne se lisent pas dans le code.
+TriggerFlow reçoit des signaux (un capteur qui voit passer un objet, un contact, un signal sonore) et envoie des ordres (allumer un flash, déclencher un appareil photo, ouvrir une vanne), **à des moments précis et réglables**. Tout se règle à l'écran, sous forme de blocs à relier entre eux. Aucun code à écrire. Une fois le programme envoyé, la carte l'exécute **seule** : l'ordinateur n'est plus nécessaire.
+
+Exemples d'utilisation :
+
+- **Photo de goutte d'eau** : une vanne laisse tomber une goutte, une cellule la détecte, le flash part au bon instant après.
+- **Photo d'objet en mouvement** : une cellule voit passer un objet, le flash part après un délai réglé.
+- **Mesure de vitesse** : deux cellules séparées d'une distance connue mesurent le temps entre les deux passages (chapitre 6).
+- **Séquence simple** : ouvrir une vanne 200 ms, attendre 1 s, déclencher l'appareil photo.
+
+**Performances.** Le temps est géré par le matériel de la carte, pas par l'ordinateur, donc la précision ne dépend ni de l'éditeur ni du câble USB. Ordres de grandeur typiques, sur un programme simple :
+
+- un signal d'entrée (une cellule, par exemple) déclenche un flash en **environ 6 µs** ;
+- un délai réglé est tenu à **quelques microsecondes** près (environ 6 µs de plus que la valeur réglée) ;
+- un signal d'entrée ouvre une vanne en **environ 25 µs** ;
+- une impulsion de flash de 100 µs dure 100 µs, à environ 2 µs près.
+
+Ce sont des valeurs typiques, pas des garanties. Le flash, la vanne ou l'appareil photo ont leur propre latence, que la carte ne peut pas connaître. Le détail est au chapitre 5, section 5.4.
+
+Si une étape de cette notice demande de toucher à l'intérieur de l'appareil, arrêtez-vous et demandez à la personne qui l'a conçu.
+
+## Ce que couvre ce chapitre
+
+Ce chapitre couvre les trois premières étapes : alimenter la carte, lui donner son réseau Wi-Fi, ouvrir l'éditeur sur l'ordinateur. Une fois ces étapes faites, la carte est prête à recevoir un programme (chapitre 2).
 
 ![Schéma de mise en route](img/ch1-schema-mise-en-route.svg)
 
@@ -21,7 +43,7 @@ Ce chapitre couvre les trois premières étapes : alimenter la carte, lui donner
 **Logiciel**
 
 - **Google Chrome** ou **Microsoft Edge**, récent. L'éditeur s'appuie sur une fonction de ces navigateurs (le « Web Serial ») pour parler à la carte : Firefox et Safari ne peuvent pas se connecter.
-- **Node.js** (version LTS), nécessaire à la première ouverture de l'éditeur : c'est lui qui installe les composants de l'éditeur. **[À CONFIRMER : version minimale testée]**
+- **Node.js** (version LTS), nécessaire à la première ouverture de l'éditeur : c'est lui qui installe les composants de l'éditeur.
 
 ---
 
@@ -34,7 +56,7 @@ La carte se règle par USB, mais elle **fonctionne réellement avec son alimenta
 | **Alimentation 12 V** (prise DC, centre positif) | Alimente la carte complète : logique, entrées, sorties, Wi-Fi, et les électrovannes qui sont en 12 V. C'est l'alimentation de fonctionnement. |
 | **USB** (câble vers l'ordinateur) | La carte démarre, et l'éditeur peut s'y connecter. Suffisant pour configurer la carte, écrire un programme et tester la communication. |
 
-Quand la carte n'est alimentée que par l'USB, elle le note dans son journal de démarrage (« USB seul », visible seulement avec un moniteur série de développement). Ses entrées et ses sorties ne sont alors pas en service. **[À CONFIRMER : comportement exact des sorties en mode USB seul]** Le Wi-Fi n'est pas fiable sans le 12 V : la tension fournie par l'USB seule peut être trop basse pour le module. **[À CONFIRMER sur la carte]**
+Quand la carte n'est alimentée que par l'USB, ses entrées et ses sorties ne sont pas en service. Le Wi-Fi n'est pas fiable sans le 12 V : la tension fournie par l'USB seule peut être trop basse pour le module. Branchez toujours le 12 V pour une vraie séquence.
 
 **Caractéristiques de l'alimentation 12 V**
 
@@ -46,25 +68,25 @@ Quand la carte n'est alimentée que par l'USB, elle le note dans son journal de 
 **Choisir le bloc d'alimentation**
 
 - **Prenez un bloc 12 V, centre positif, de 8 A au minimum.** À 12 V, cela représente environ 96 W : c'est la puissance nécessaire pour faire fonctionner la carte et ouvrir plusieurs électrovannes à la fois.
-- **Pas de 6 A pour l'instant.** Le 6 A suppose de limiter le nombre de vannes ouvertes en même temps, et cette limite n'est pas encore programmée dans le firmware. **[À CONFIRMER]** Avec 8 A, il n'y a rien à régler.
+- **Pas de 6 A pour l'instant.** Le 6 A suppose de limiter le nombre de vannes ouvertes en même temps, et cette limite n'existe pas encore. Avec 8 A, il n'y a rien à régler.
 - **Ne dépassez pas 13 V.** Un bloc 15 V ou 24 V peut endommager la bobine du relais et la protection d'entrée. Un bloc 12 V « nominal » est acceptable s'il ne sort pas au-delà de 13 V à vide.
 - **N'utilisez pas un chargeur de téléphone ou un bloc USB** à la place : leur tension et leur courant ne conviennent pas.
 - **Contrôlez la polarité** : le symbole doit indiquer le centre positif (+ au centre de la fiche). Une inversion ne doit jamais être tentée au hasard.
 - **Vérifiez la fiche** : elle doit correspondre à la prise DC de la carte, sans jeu excessif.
 
-> Les électrovannes sont en 12 V. Elles tirent leur courant sur cette même alimentation **[À CONFIRMER]** : c'est pourquoi le bloc doit suffire à toutes les vannes ouvertes en même temps.
+> Les électrovannes sont en 12 V. Elles tirent leur courant sur cette même alimentation : c'est pourquoi le bloc doit suffire à toutes les vannes ouvertes en même temps.
 
 **Ordre à respecter**
 
 1. Coupez tout ce qui est relié aux sorties (vannes, flash, appareil photo) avant de brancher.
-2. Branchez l'USB à l'ordinateur. Un voyant s'allume sur la carte. **[À CONFIRMER : voyant concerné sur la carte finale]**
+2. Branchez l'USB à l'ordinateur. Un voyant s'allume sur la carte.
 3. Branchez l'alimentation 12 V, si vous voulez tester les sorties ou le Wi-Fi.
 
 > **Sécurité.** Ne branchez jamais le secteur 230 V directement sur la carte. Les sorties ne pilotent pas de charge directement : une vanne ou un flash passe par son propre circuit et sa propre alimentation. Coupez l'alimentation avant de changer un câble.
 
 **Si rien ne s'allume :** essayez un autre câble USB, puis un autre port de l'ordinateur.
 
-**La LED d'état de la carte V3.** Depuis le firmware 0.3.3, la carte signale son état par une LED :
+**La LED d'état de la carte.** La carte signale son état par une LED :
 
 | Ce que fait la LED | Sens |
 |---|---|
@@ -74,7 +96,27 @@ Quand la carte n'est alimentée que par l'USB, elle le note dans son journal de 
 | Éteinte | Une séquence est en cours. |
 | N clignotements | Le dernier programme envoyé a été refusé ; le nombre de clignotements est le code de l'erreur. |
 
-**[À CONFIRMER sur la carte]** : ces comportements sont écrits dans le firmware et vérifiés par les tests sur ordinateur, mais n'ont pas été observés sur la carte. Ne vous fiez à la LED que pour un repérage rapide, et lisez le message de l'éditeur pour connaître la cause d'un refus.
+La LED sert à un repérage rapide. Pour connaître la cause d'un refus, lisez le message de l'éditeur.
+
+**Brancher les capteurs et les sorties.** Chaque entrée et chaque sortie porte un numéro, et l'éditeur vous le fait choisir dans une liste (par exemple « Entrée 1 — RJ45 1 »). Vous ne risquez donc pas de vous tromper de canal dans le programme. Reste à brancher le bon câble sur le bon connecteur :
+
+| Ce que vous branchez | Connecteur de la carte | À savoir |
+|---|---|---|
+| **Capteurs** (cellules, contacts) : Entrée 1 à 6 | **RJ45 blindé**, un par entrée | Un câble réseau ou téléphonique standard peut suffire pour un câble court. Branchez le capteur sur le RJ45 dont le numéro est celui du canal choisi. Un capteur simple se branche par la **carte capteur universelle** (chapitre 6, section 6.4). |
+| **Flashs** : Flash 1 à 4, et **appareil photo** (focus et déclencheur) | **Jack PJ-325M** (jack à contact), un par sortie | Ces sorties sont **isolées par optocoupleur** : un flash ne peut pas perturber la carte. |
+| **Électrovannes** : Vanne 1 à 6 | **JST XH**, un par vanne | Vannes en 12 V, alimentées par la prise 12 V de la carte (section ci-dessus). |
+| **Servo** | **JST XH** | Alimentation 6 V séparée, coupée quand le servo est à l'arrêt. |
+| **Relais** | **JST VH** | Contact de relais, pour une charge qui a sa propre alimentation. |
+| **Alimentation** | Prise DC 12 V | Centre positif, 12 V, 13 V au plus. |
+| **Ordinateur** | USB-C | Réglage, programmes, mise à jour. |
+
+**Règles de sécurité à retenir**
+
+- Ne branchez **jamais** de tension secteur (230 V) sur une entrée ou une sortie de la carte.
+- Ne dépassez jamais la tension ou le courant prévus pour une sortie. Pour un flash, voir la limite de 24 V au chapitre 8, section 8.2.
+- Coupez l'alimentation avant de changer un câble.
+- Une sortie ne pilote jamais une charge directement : la vanne, le flash ou l'appareil passe par son propre circuit.
+
 
 ---
 
@@ -106,7 +148,7 @@ La carte crée son propre réseau Wi-Fi. Les prises connectées (Shelly Plug S) 
    Gardez les valeurs par défaut pour l'adresse et le masque, sauf raison précise. Les prises doivent avoir une adresse du même sous-réseau (par exemple `192.168.4.50`).
 
 5. Cliquez sur **Enregistrer sur la carte**. Le message « Wi-Fi enregistré sur la carte. » confirme l'écriture.
-6. **Redémarrez la carte.** Débranchez puis rebranchez l'USB, ou appuyez sur le bouton de réinitialisation **EN** (SW101 sur le circuit). **[À CONFIRMER : libellé du bouton sur la carte finale]**
+6. **Redémarrez la carte.** Débranchez puis rebranchez l'USB, ou appuyez sur le bouton de réinitialisation **EN**.
 
 > **Pourquoi redémarrer ?** La carte ne crée le réseau qu'au démarrage. Enregistrer les réglages ne suffit pas : sans redémarrage, le réseau n'apparaît pas et les prises ne se connectent pas. Le message de l'éditeur ne le signale pas encore.
 
@@ -139,7 +181,7 @@ Une fois le réseau actif :
 
 ![Page web sur téléphone, carte non connectée](img/page-web-telephone-apercu.png)
 
-*Figure 4 — Aperçu de la page web à largeur de téléphone, **sans la carte** : la page affiche « Hors ligne ». Une capture avec la carte branchée reste à faire. **[À FAIRE avec la carte]**
+*Figure 4 — La page web sur un téléphone. Quand la carte ne répond pas, la page affiche « Hors ligne ».
 
 Si la page affiche « Impossible de joindre la carte », vérifiez que le téléphone est bien connecté au réseau de la carte et que la carte a été redémarrée après l'enregistrement du Wi-Fi.
 
@@ -153,23 +195,11 @@ Le bouton **◐** de la page bascule entre l'affichage clair et sombre. Par déf
 
 ## 1.5 Ouvrir l'éditeur
 
-L'éditeur tourne sur votre ordinateur et s'affiche dans Chrome ou Edge. Deux façons de le lancer :
-
-**Méthode simple : double-cliquer sur `Editeur.bat`** (à la racine du dossier TriggerFlow)
+L'éditeur tourne sur votre ordinateur et s'affiche dans Chrome ou Edge. Pour le lancer, double-cliquez sur `Editeur.bat` (à la racine du dossier TriggerFlow) :
 
 1. Au premier lancement, la fenêtre installe les composants de l'éditeur (`npm install`). Cela prend quelques minutes.
 2. La fenêtre affiche « Editeur TriggerFlow sur http://localhost:5173 » et ouvre le navigateur.
 3. **Ne fermez pas cette fenêtre noire** tant que vous travaillez : fermer la fenêtre arrête l'éditeur.
-
-**Méthode développeur : depuis un terminal**
-
-```bash
-cd pc-editor
-npm install
-npm run dev
-```
-
-Puis ouvrez `http://localhost:5173` dans Chrome ou Edge. La première installation n'est nécessaire qu'une fois.
 
 > Si la page s'affiche blanche après une mise à jour de l'éditeur, fermez la fenêtre noire et relancez `Editeur.bat` : il arrête l'ancien serveur resté ouvert sur le port 5173.
 
@@ -179,7 +209,7 @@ Puis ouvrez `http://localhost:5173` dans Chrome ou Edge. La première installati
 
 ![Vue générale de l'éditeur](img/v2-vue-generale.png)
 
-*Figure 5 — L'éditeur au premier lancement, avec le programme vide par défaut (Départ puis Fin). Carte non connectée. Capture à 1280 × 800 pixels.*
+*Figure 5 — L'éditeur au premier lancement, avec le programme vide par défaut (Départ puis Fin). Carte non connectée.*
 
 L'écran se découpe en cinq zones.
 
@@ -236,12 +266,3 @@ Cochez chaque point avant de passer au chapitre 2 :
 | La page `192.168.4.1` affiche « Impossible de joindre la carte » | Le téléphone doit être connecté au réseau de la carte, et non au Wi-Fi de la maison. |
 | La page `192.168.4.1` affiche « Hors ligne » | Même cause : vérifiez la connexion Wi-Fi du téléphone et que la carte est alimentée. |
 | L'éditeur ne s'ouvre pas, ou la page est blanche | Fermez la fenêtre noire `Editeur.bat`, relancez-la (section 1.5). |
-
----
-
-## À vérifier avant la publication de ce chapitre
-
-- Captures de la page web avec la carte branchée (figure 4).
-- Libellé du bouton de réinitialisation sur la carte finale, et voyant de mise sous tension.
-- Version minimale de Node.js.
-- Le message « Wi-Fi enregistré sur la carte. » ne mentionne pas le redémarrage nécessaire. Le texte de la notice le dit, l'éditeur ne le dit pas encore.

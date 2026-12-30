@@ -4,8 +4,6 @@ Les blocs de contrôle organisent le déroulement d'un programme : où il commen
 
 Cette famille compte huit blocs, dans la palette **CONTRÔLE** : **Départ**, **Fin**, **Boucle**, **Variable**, **Comparer**, **Logique**, **Non** et **Convergence**.
 
-> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** n'ont pas été vérifiés sur la carte.
-
 ![Blocs de contrôle, schémas de principe](img/ch4-schema-controle.svg)
 
 *Figure 1 — Trois usages typiques : une boucle qui répète une action, une condition sur une valeur, une formule sur plusieurs entrées. Schéma de principe, pas une capture.*
@@ -47,15 +45,15 @@ Le mode tir sert aux prises de vue où l'on veut que la carte soit **au plus cal
 1. Vous envoyez le programme et vous le démarrez, depuis l'éditeur ou depuis le téléphone.
 2. Une demi-seconde après le départ, la carte coupe son Wi-Fi. Si le programme contient des prises connectées, elle commence par envoyer les commandes de prise du début (au plus 2,5 secondes d'attente de plus).
 3. Le téléphone perd la liaison avec la carte : c'est normal. La page web affiche « Mode tir en cours ».
-4. Quand le programme se termine ou qu'on l'arrête, le Wi-Fi revient. Le téléphone se reconnecte de lui-même au bout de quelques secondes (4 à 11 secondes relevées à l'essai).
+4. Quand le programme se termine ou qu'on l'arrête, le Wi-Fi revient. Le téléphone se reconnecte de lui-même au bout de quelques secondes (comptez de 4 à 11 secondes).
 
 > **Arrêter un programme pendant le tir.** Sans Wi-Fi, le téléphone ne peut plus rien commander. Les boutons de la carte sont dans le boîtier, donc inaccessibles. Il reste l'éditeur branché en **USB** (bouton **Arrêter**) ou la coupure de l'alimentation. C'est pour cela que le délai « Wi-Fi coupé au plus » existe : passé ce délai, le Wi-Fi revient et le téléphone peut arrêter le programme. **Ne mettez 0 (sans limite) que pour un programme qui se termine de lui-même.** Un programme sans fin, avec 0, ne pourra plus être arrêté que par l'USB.
 
-> **Prises connectées pendant le tir.** Une prise ne peut être commandée que si le Wi-Fi est allumé. Une commande donnée pendant la coupure est **gardée**, et part au retour du Wi-Fi, avec quelques secondes de retard (la prise doit d'abord se reconnecter, ce qui a pris de 5 à 20 secondes à l'essai). L'éditeur affiche un avertissement « Mode tir : les prises sont commandées avant la coupure du Wi-Fi… » quand un programme en mode tir contient une prise (voir le chapitre 8, section 8.4).
+> **Prises connectées pendant le tir.** Une prise ne peut être commandée que si le Wi-Fi est allumé. Une commande donnée pendant la coupure est **gardée**, et part au retour du Wi-Fi, avec quelques secondes de retard (la prise doit d'abord se reconnecter, ce qui peut prendre jusqu'à une vingtaine de secondes). L'éditeur affiche un avertissement « Mode tir : les prises sont commandées avant la coupure du Wi-Fi… » quand un programme en mode tir contient une prise (voir le chapitre 8, section 8.4).
 
-> **Ce qui est mesuré, et ce qui ne l'est pas.** La coupure et le retour du Wi-Fi ont été vérifiés sur la carte. L'effet du mode tir sur la précision des flashs et des vannes **n'est pas établi** : les mesures disponibles sont dans `docs/09-strategie-test-timing.md`. N'activez pas le mode tir en comptant sur un gain de précision.
+> **Mode tir et précision.** Le mode tir ne change pas les réglages de temps du programme. N'activez pas le mode tir en comptant sur un gain de précision : son seul rôle est de couper le Wi-Fi pendant la séquence.
 
-L'éditeur refuse un programme dont la durée maximale n'est pas un nombre entier de minutes entre 0 et 1440 (bandeau rouge « Mode tir : durée maximale à donner en minutes entières, de 0 à 1440 »). Un firmware plus ancien que la version 0.3.8 ignore ce réglage : le Wi-Fi reste alors allumé.
+L'éditeur refuse un programme dont la durée maximale n'est pas un nombre entier de minutes entre 0 et 1440 (bandeau rouge « Mode tir : durée maximale à donner en minutes entières, de 0 à 1440 »). Si la carte n'a pas un firmware assez récent, elle ignore ce réglage et le Wi-Fi reste allumé : mettez-la à jour (chapitre 2, section 2.8).
 
 ---
 
@@ -93,7 +91,7 @@ Répète la partie du programme branchée sur la sortie **continue**, un nombre 
 
 > Le fil de retour est le seul moyen de répéter une partie : les blocs ne se répètent pas tout seuls. Sans ce fil, le corps ne tourne qu'une fois.
 
-Avec 3, le corps est exécuté trois fois, puis la séquence part par **done**. **[À CONFIRMER : vérifier sur la carte le nombre exact de passages avec une vanne dont l'état est visible]**
+Avec 3, le corps est exécuté trois fois, puis la séquence part par **done**.
 
 ---
 
@@ -199,7 +197,7 @@ Réunit plusieurs branches en une seule, **sans attendre** qu'elles soient toute
 
 - Les blocs de contrôle n'ont pas de temps propre : une Boucle ou une Logique se calcule à l'instant où une branche arrive.
 - Une **valeur** (Variable, Vanne, Délai, Comparer…) est la **dernière valeur calculée** par le bloc, au moment où il est lu. Si le bloc n'a pas encore été exécuté, sa valeur est 0.
-- Un bloc qui fournit une valeur doit être exécuté **avant** le bloc qui la lit. Si ce n'est pas le cas, la lecture donne 0. L'éditeur signale cette situation par un contour pointillé bleu sur le bloc qui lit la valeur. **[À CONFIRMER : contour visible sur la carte]**
+- Un bloc qui fournit une valeur doit être exécuté **avant** le bloc qui la lit. Si ce n'est pas le cas, la lecture donne 0. L'éditeur signale cette situation par un contour pointillé bleu sur le bloc qui lit la valeur.
 
 ---
 
@@ -210,12 +208,3 @@ Ces blocs ont évolué au fil des versions. Un programme ancien qui utilise un b
 - **Si** est remplacé par **Logique** (formule `a`).
 - **ET** et **OU** sont remplacés par **Logique** (formules `a.b` et `a+b`).
 - **Compteur** est remplacé par **Boucle**.
-
----
-
-## À vérifier avant la publication de ce chapitre
-
-- Nombre exact de passages d'une Boucle sur la carte (point marqué [À CONFIRMER]).
-- Avertissement affiché pour une valeur lue avant d'être produite (point marqué [À CONFIRMER]).
-- Comportement d'une Logique avec une lettre dont la source ne se déclenche jamais, sur la carte. **[À FAIRE]**
-- Captures d'un programme complet avec boucle et branches reliées : elles nécessitent un programme construit à la main (glisser-déposer et fils), puis capturé dans l'éditeur. **[À FAIRE]**

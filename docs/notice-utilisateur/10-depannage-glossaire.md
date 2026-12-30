@@ -2,8 +2,6 @@
 
 Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapitre qui les explique, puis le sens des mots utilisés dans la notice.
 
-> **Brouillon à valider.**
-
 ---
 
 ## A. Dépannage
@@ -43,7 +41,7 @@ Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapit
 | Une pastille « ⚠ Événements perdus » apparaît | Un signal d'entrée n'a rien déclenché (arrivé pendant une pause, ou avant que la séquence n'attende cette entrée), ou le journal a un trou. Relancez la séquence sans pause et vérifiez le câblage de l'entrée. | Ch. 2, §2.5 |
 | Le téléphone perd la page pendant la séquence | C'est le **mode tir** : le Wi-Fi est coupé pendant l'exécution et revient à la fin. Attendez la fin du programme, ou arrêtez-le par l'éditeur en USB. | Ch. 4, §4.2 |
 | Un programme en mode tir ne peut plus être arrêté depuis le téléphone | Le Wi-Fi est coupé et la durée maximale est à 0 (sans limite). Arrêtez par l'éditeur branché en USB, ou coupez l'alimentation. Choisissez une durée maximale pour la prochaine fois. | Ch. 4, §4.2 |
-| Une pastille « fixe », « front » ou « moteur » est absente | Elle n'apparaît qu'avec la carte connectée, un programme envoyé et un firmware 0.3.12 ou plus. Vérifiez aussi la case dans **Configuration › Éditeur…**. | Ch. 2, §2.11 |
+| Une pastille « fixe », « front » ou « moteur » est absente | Elle n'apparaît qu'avec la carte connectée, un programme envoyé et un firmware récent. Vérifiez aussi la case dans **Configuration › Éditeur…**. | Ch. 2, §2.11 |
 
 ### Les sorties et les appareils
 
@@ -83,6 +81,8 @@ Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapit
 
 **Couleur de repérage** : couleur donnée à un bloc pour le retrouver sur le programme. Elle n'a aucun effet sur le fonctionnement (chapitre 2, section 2.9).
 
+**Carte capteur universelle** : petite carte qui relie un capteur (laser, photo, micro, piézo, contact, PIR, module) à une entrée RJ45 de la carte principale. Elle se règle avec des ponts et une résistance d'identification (chapitre 6, section 6.4).
+
 **Chronogramme** : vue sur une ligne du temps, qui montre quand chaque sortie a été allumée pendant la dernière séquence.
 
 **Chronomètre** : bloc qui mesure le temps entre deux signaux d'entrée.
@@ -118,6 +118,8 @@ Cette annexe rassemble les problèmes les plus fréquents, avec renvoi au chapit
 **Pastille de plan** : petite étiquette « fixe », « front » ou « moteur » sur un bloc du programme chargé sur la carte. Elle dit comment la carte a prévu de l'exécuter (chapitre 2, section 2.11).
 
 **Point d'accès (Wi-Fi)** : le réseau que la carte crée elle-même, auquel se connectent les prises et le téléphone.
+
+**Résistance d'identification (RID)** : résistance enfichée sur la carte capteur universelle, dont la valeur indique à la carte principale le type de capteur branché (chapitre 6, section 6.4).
 
 **Prise connectée** : prise Wi-Fi (Shelly Plug S) que la séquence peut allumer ou éteindre.
 

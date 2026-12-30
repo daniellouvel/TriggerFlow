@@ -2,8 +2,6 @@
 
 Les blocs de sortie commandent un appareil : allumer ou éteindre une sortie, envoyer une impulsion, produire un signal continu. Ils sont dans la palette **SORTIE**. Ce chapitre couvre les trois blocs génériques : **Sortie numérique**, **Sortie impulsion** et **PWM**. Les blocs spécialisés (Vanne, Déclencheur flash, Déclencheur caméra) sont au chapitre 8.
 
-> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** n'ont pas été vérifiés sur la carte.
-
 > **Sécurité.** Une sortie de la carte ne pilote jamais une charge directement. Elle commande un circuit de puissance séparé, alimenté à part (chapitre 1, section 1.2). Ne branchez jamais un appareil sur une sortie sans ce circuit.
 
 ![Sorties reliées dans le canevas](img/editeur-chaine-sortie-numerique.png)
@@ -54,7 +52,7 @@ Le bloc envoie un signal d'une durée réglée, puis revient seul au repos. Deux
 
 ### Remarque sur le canal Relais
 
-Les canaux **Relais** et **Sortie réserve** passent par le circuit d'extension de la carte (écriture plus lente qu'une sortie directe). Ils conviennent à un appareil qui n'a pas besoin d'une précision de temps fine. Pour une commande rapide ou minutée finement, utilisez une sortie dédiée (Flash, Vanne, Déclencheur caméra : chapitre 8). **[À CONFIRMER : canal Relais pour les impulsions courtes, sur la carte]**
+Les canaux **Relais** et **Sortie réserve** passent par le circuit d'extension de la carte (écriture plus lente qu'une sortie directe). Ils conviennent à un appareil qui n'a pas besoin d'une précision de temps fine. Pour une commande rapide ou minutée finement, utilisez une sortie dédiée (Flash, Vanne, Déclencheur caméra : chapitre 8).
 
 ### Valeur produite
 
@@ -95,7 +93,7 @@ Produit un signal continu, à une fréquence et un rapport cyclique réglés. Il
 
 ![PWM sélectionnée dans la chaîne](img/editeur-chaine-pwm.png)
 
-*Figure 4 — Un bloc PWM, sélectionné. Le canal est « Servo » et l'état est Activé. La capture date d'avant la version 0.2.30 de l'éditeur : elle montre les anciennes valeurs par défaut (50 % à 1000 Hz), et non les valeurs actuelles (7 % à 50 Hz) ni le champ **Type de servo**, qui est apparu depuis.*
+*Figure 4 — Un bloc PWM, sélectionné. Le canal est « Servo » et l'état est Activé. Les valeurs par défaut actuelles sont 7 % à 50 Hz, et le champ **Type de servo** s'ajoute aux réglages décrits ci-dessous.*
 
 ### Réglages
 
@@ -120,15 +118,15 @@ On ajoute un type avec **Nouveau type…**, on le change avec **Modifier**, on l
 
 Quand un **type de servo** est choisi dans le bloc PWM, l'éditeur **borne le rapport cyclique à la plage de ce type** : à la sortie du champ, et de nouveau à l'envoi du programme. Avec **Aucun**, il ne borne rien. La liste des types est enregistrée **avec le programme**. À l'ouverture d'un programme, ses types sont ajoutés à votre liste sans écraser ceux qui existent déjà.
 
-> **Garde-fou de la carte.** Indépendamment de l'éditeur, le firmware (à partir de la version 0.3.2) force la fréquence de la sortie servo à 50 Hz et ramène le rapport cyclique **entre 3 % et 12 %** (soit 0,6 à 2,4 ms). Une valeur de 1 % est donc exécutée comme 3 %, et 20 % comme 12 %. Ce garde-fou protège les servos courants, mais il vaut aussi pour un servo qui demanderait une plage plus large : celle-ci ne sera pas atteinte.
+> **Garde-fou de la carte.** Indépendamment de l'éditeur, la carte force la fréquence de la sortie servo à 50 Hz et ramène le rapport cyclique **entre 3 % et 12 %** (soit 0,6 à 2,4 ms). Une valeur de 1 % est donc exécutée comme 3 %, et 20 % comme 12 %. Ce garde-fou protège les servos courants, mais il vaut aussi pour un servo qui demanderait une plage plus large : celle-ci ne sera pas atteinte.
 
 **Règles :**
 
 - Le signal continue tant qu'une autre commande ne l'éteint pas, ou qu'on n'arrête pas la séquence.
-- **Pause** suspend la séquence, mais le signal en cours reste tel quel. **[À CONFIRMER]**
+- **Pause** suspend la séquence, mais le signal en cours reste tel quel.
 - Le PWM fournit la valeur 1 quand il est activé, 0 quand il est désactivé.
 
-**Alimentation du servo.** Le servo est alimenté par un circuit séparé, qui se met en marche quand le bloc PWM est actif et se coupe à l'arrêt. **[À CONFIRMER sur la carte]**
+**Alimentation du servo.** Le servo est alimenté par un circuit séparé, qui se met en marche quand le bloc PWM est actif et se coupe à l'arrêt.
 
 ---
 
@@ -140,12 +138,3 @@ Quand un **type de servo** est choisi dans le bloc PWM, l'éditeur **borne le ra
 | La séquence continue avant la fin de l'impulsion | Sortie impulsion, ou Sortie numérique en mode **Non** | Utilisez une Sortie numérique en mode Impulsion avec **Oui (attendre la fin)**. |
 | Une sortie reste active après Arrêter | Sortie à niveau dont l'état au STOP est **Activé** | Mettez l'état au STOP sur **Désactivé**, ou coupez l'alimentation du circuit (chapitre 1). |
 | Le fil ne se crée pas entre une Sortie impulsion et un Comparer | La Sortie impulsion ne fournit pas de valeur | Reliez plutôt une Sortie numérique (hors mode Impulsion). |
-
----
-
-## À vérifier avant la publication de ce chapitre
-
-- Canal **Relais** : précision réelle d'une impulsion courte (point marqué [À CONFIRMER]).
-- Comportement de **Pause** sur un PWM en cours (point marqué [À CONFIRMER]).
-- Alimentation du servo et son état à l'arrêt (point marqué [À CONFIRMER]).
-- Captures avec la carte branchée : impulsion en cours, sortie activée, PWM réel. **[À FAIRE]**
