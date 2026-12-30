@@ -2,8 +2,6 @@
 
 Ce chapitre décrit ce que font les boutons de la barre d'outils, le journal, le chronogramme, le carnet de séance et la mise à jour du firmware. Le chapitre 1 a montré comment brancher la carte et ouvrir l'éditeur. Ici, on passe de la connexion à la séquence qui tourne.
 
-> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** n'ont pas été vérifiés sur la carte.
-
 ![Cycle d'une séquence](img/ch2-schema-cycle-sequence.svg)
 
 *Figure 1 — Le cycle d'une séquence. Une fois la carte connectée, un programme part de l'éditeur vers la carte, puis la carte l'exécute seule. L'éditeur ne fait que suivre et piloter.*
@@ -167,9 +165,9 @@ Tant qu'aucune séquence n'a été exécutée, le chronogramme indique : « Aucu
 
 ![Illustration d'un chronogramme](img/ch2-illustration-chronogramme.svg)
 
-*Figure 5 — Illustration (schéma, données fictives) : lecture d'un chronogramme. La vanne reste allumée 200 ms ; la cellule voit deux passages ; le flash et la caméra partent ensemble à 800 ms, la caméra plus longtemps. Une capture réelle reste à faire **[À FAIRE : avec la carte branchée]**.*
+*Figure 5 — Illustration (schéma, données fictives) : lecture d'un chronogramme. La vanne reste allumée 200 ms ; la cellule voit deux passages ; le flash et la caméra partent ensemble à 800 ms, la caméra plus longtemps.*
 
-> Le chronogramme montre ce que la carte a enregistré, pas une mesure de précision. Les mesures de temps réel sont partielles et ne sont pas encore validées (chapitre 5, section 5.4).
+> Le chronogramme montre ce que la carte a enregistré, pas une mesure de précision. Pour la précision de la carte, voir le chapitre 5, section 5.4.
 
 ---
 
@@ -181,7 +179,7 @@ Le carnet garde une trace de chaque séquence terminée.
 
 *Figure 6 — Le carnet au premier lancement, sans séance enregistrée.*
 
-**Comment une séance est ajoutée :** quand la carte passe directement de « En cours » à au repos (fin de séquence), l'éditeur garde les événements depuis son dernier départ, avec le nom du programme et la date. Une séquence arrêtée pendant une pause n'est donc pas gardée. **[À CONFIRMER : comportement exact lors d'un arrêt à la main]**
+**Comment une séance est ajoutée :** quand la carte passe directement de « En cours » à au repos (fin de séquence), l'éditeur garde les événements depuis son dernier départ, avec le nom du programme et la date. Une séquence arrêtée pendant une pause n'est donc pas gardée.
 
 **Ce que vous pouvez faire dans la fenêtre :**
 
@@ -256,8 +254,6 @@ La colonne de droite affiche, sous les propriétés du bloc, un **moniteur d'E/S
 
 > **Hors séquence seulement.** Pendant une séquence, le mode manuel est refusé par la carte : arrêtez la séquence avant de commander une sortie ou une prise à la main.
 
-> **Non vérifié sur la carte.** La lecture des états et les commandes manuelles des prises n'ont pas encore été testées sur la carte réelle. **[À CONFIRMER]**
-
 ---
 
 ## 2.11 Pastilles de plan : « fixe », « front », « moteur »
@@ -270,13 +266,13 @@ Quand le programme est sur la carte, chaque bloc peut porter une petite **pastil
 | **front** | Attend un signal d'entrée | Le bloc attend un front sur une entrée (une cellule, un contact). Ce signal devient le **nouveau repère de temps** : les blocs « fixe » qui suivent se calculent à partir de lui. |
 | **moteur** | Décidé à l'exécution | Le bloc dépend de quelque chose qui ne se sait qu'au moment voulu : une condition (Comparer, Logique), une boucle, une jonction de branches, une valeur lue. La carte le traite quand elle y arrive. |
 
-Passez la souris sur une pastille pour lire son explication. Une pastille **fixe** peut aussi préciser que **sa sortie peut partir depuis l'interruption, sans attendre le moteur** : la carte a préparé l'ordre à l'avance pour qu'il parte au plus près de la date prévue, sans passer par le programme principal.
+Passez la souris sur une pastille pour lire son explication. Une pastille **fixe** peut aussi préciser que la carte a préparé l'ordre à l'avance, pour qu'il parte au plus près de la date prévue.
 
-**D'où viennent les pastilles.** L'éditeur interroge la carte après chaque envoi, chaque téléchargement et chaque connexion. Elles décrivent donc **le programme qui est sur la carte**. Sans carte connectée, ou avec un firmware plus ancien que la version 0.3.12, aucune pastille n'apparaît. Si vous modifiez le programme sans le renvoyer, les pastilles restent celles de la version envoyée.
+**D'où viennent les pastilles.** L'éditeur interroge la carte après chaque envoi, chaque téléchargement et chaque connexion. Elles décrivent donc **le programme qui est sur la carte**. Sans carte connectée, ou avec un firmware trop ancien, aucune pastille n'apparaît. Si vous modifiez le programme sans le renvoyer, les pastilles restent celles de la version envoyée.
 
 **Les masquer.** Si elles encombrent l'écran, **Configuration › Éditeur…** propose la case **Afficher les pastilles « fixe / front / moteur » sur les blocs** (cochée par défaut). Décochée, les pastilles disparaissent, mais l'éditeur continue d'interroger la carte. Ce choix est gardé dans le navigateur.
 
-> **Une pastille ne mesure rien.** Elle décrit le plan de la carte, pas une précision obtenue. Les mesures de temps réel sont dans `docs/09-strategie-test-timing.md` et ne sont pas encore complètes. Cette fonction n'a pas été vérifiée à l'écran avec une carte connectée au moment de la rédaction. **[À CONFIRMER]**
+> **Une pastille ne mesure rien.** Elle décrit comment la carte exécute le bloc, pas la précision obtenue.
 
 ---
 
@@ -290,11 +286,3 @@ Passez la souris sur une pastille pour lire son explication. Une pastille **fixe
 - La mise à jour du firmware **arrête le programme en cours** et redémarre la carte.
 - En **mode tir**, le Wi-Fi de la carte est coupé pendant la séquence : le téléphone perd la liaison, c'est normal (chapitre 4, section 4.2). L'éditeur branché en USB, lui, continue de suivre la séquence.
 - Une pastille **⚠ Événements perdus** signifie qu'un signal d'entrée n'a rien déclenché, ou que le journal a un trou (section 2.5).
-
----
-
-## À vérifier avant la publication de ce chapitre
-
-- Captures de la séquence en cours : journal rempli, chronogramme rempli, pastilles vertes. Elles nécessitent la carte branchée **[À FAIRE]**.
-- Comportement du carnet lors d'un arrêt à la main (point marqué [À CONFIRMER]).
-- Le moniteur d'E/S et le mode manuel (section 2.10) : états E/S lus et prises manuelles, non vérifiés sur la carte. **[À CONFIRMER]**

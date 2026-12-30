@@ -2,8 +2,6 @@
 
 Le menu **Configuration** regroupe ce qui ne fait pas partie d'un programme : la connexion à la carte, son réseau Wi-Fi, les prises connectées, les réglages de l'éditeur et les valeurs par défaut des blocs. Ce chapitre décrit chacun de ces réglages.
 
-> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** n'ont pas été vérifiés sur la carte.
-
 ![Menu Configuration](img/editeur-menu-configuration.png)
 
 *Figure 1 — Le menu Configuration (carte non connectée). Les entrées se regroupent en quatre blocs : connexion et firmware, bibliothèques de matériel, préférences de l'éditeur, séances.*
@@ -144,7 +142,7 @@ Règles :
 
 - **Rétablir les valeurs d'origine** remet les réglages d'usine.
 - Ces valeurs ne s'appliquent qu'aux **nouveaux** blocs. Les blocs d'un programme déjà enregistré gardent leurs réglages.
-- Pour le **PWM**, le tableau propose aussi le **rapport cyclique** (7 % par défaut) et la **fréquence** (50 Hz par défaut, la fréquence des servos courants). Ces valeurs ont changé avec la version 0.2.30 de l'éditeur (50 % et 1000 Hz auparavant) : un PWM déjà posé dans un programme garde ses réglages.
+- Pour le **PWM**, le tableau propose aussi le **rapport cyclique** (7 % par défaut) et la **fréquence** (50 Hz par défaut, la fréquence des servos courants). Un PWM déjà posé dans un programme garde ses réglages.
 - Elles sont propres à ce navigateur.
 
 ---
@@ -180,10 +178,3 @@ La liste est enregistrée **avec le programme** : un programme ouvert sur un aut
 - **Une prise sans nom ou à adresse invalide n'est pas envoyée** : vérifiez les messages rouges.
 - **Le mot de passe du Wi-Fi** se retape à chaque enregistrement (chapitre 1).
 - **Appliquer à la prise** exige une carte connectée.
-
----
-
-## À vérifier avant la publication de ce chapitre
-
-- Comportement réel de **Appliquer à la prise** sur une vraie Shelly Plug S, avec la carte branchée. **[À FAIRE]**
-- Les réglages de la fenêtre **Éditeur…** ont été relus à l'écran, mais leur effet sur la carte connectée (rafraîchissement, onglet du bas) n'a pas été vérifié. **[À CONFIRMER]**

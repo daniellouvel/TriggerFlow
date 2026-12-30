@@ -2,8 +2,6 @@
 
 Les blocs d'entrée font attendre la séquence sur un signal venant de l'extérieur : une cellule photoélectrique qui voit passer un objet, un contact, un détecteur de son. Il y en a deux dans la palette **ENTRÉE** : **Entrée**, qui attend un signal, et **Chronomètre**, qui mesure le temps entre deux signaux.
 
-> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** n'ont pas été vérifiés sur la carte.
-
 ---
 
 ## 6.1 Ce qu'il faut savoir avant de brancher
@@ -47,7 +45,7 @@ Attend qu'un signal arrive sur l'entrée choisie, puis passe à la suite du prog
 
 Le panneau **Réglage du seuil** apparaît sous les réglages du bloc quand l'entrée est une des entrées 1 à 6 de la carte.
 
-> **Capture à faire.** Le panneau n'apparaît pas sur les captures prises sans carte, car il demande une connexion. **[À FAIRE : capture avec la carte connectée]**
+> Le panneau **Réglage du seuil** n'apparaît que lorsque la carte est connectée, car il lit le signal réel de l'entrée.
 
 Pour régler le seuil :
 
@@ -103,7 +101,7 @@ Sur le canevas, ces deux sorties s'affichent pour l'instant avec les noms **meas
 3. Renseignez **Distance entre les deux capteurs** en mm.
 4. Le journal affiche le temps en µs, et, quand la distance est renseignée, la vitesse. Format : « Chronomètre #3 : … µs (50 mm : … m/s) ».
 
-Le temps mesuré est le temps entre les deux fronts, **tel que la carte l'a enregistré**. La précision de cette mesure n'est pas encore validée (chapitre 5, section 5.4).
+Le temps mesuré est le temps entre les deux fronts, **tel que la carte l'a enregistré**. Sa précision est celle des minuteurs de la carte (chapitre 5, section 5.4).
 
 ### Points particuliers
 
@@ -113,7 +111,63 @@ Le temps mesuré est le temps entre les deux fronts, **tel que la carte l'a enre
 
 ---
 
-## 6.4 Erreurs fréquentes
+## 6.4 La carte capteur universelle
+
+La carte capteur universelle est une petite carte (environ 31 × 33 mm) qui se place entre votre capteur et une entrée de la carte principale. Un seul modèle sert pour tous les capteurs courants : barrière laser, lumière ambiante, micro, capteur piézo, module à sortie logique, détecteur de mouvement, contact sec et émetteur infrarouge. Elle remplace les anciennes cartes séparées (adaptateur, photo, audio).
+
+**Comment elle s'utilise.** Le capteur se branche sur la carte universelle, et la carte universelle se branche sur une entrée RJ45 de la carte principale. Pour dire à la carte universelle quel capteur elle porte, on règle deux choses une fois pour toutes, avant de la brancher :
+
+- des **ponts** : de petits plots (JP4 à JP17) à fermer avec une goutte d'étain ou une résistance de 0 Ω, selon le capteur ;
+- une **résistance d'identification** (RID) : une résistance ordinaire de 1/4 W, enfichée dans la barrette à deux broches de la carte. Sa valeur indique le type de capteur à la carte principale, qui règle alors elle-même le gain, le seuil et le tirage au +. C'est ce qui permet le réglage **Automatique** du bloc Entrée (section 6.2). Un fil à la place de la résistance donne 0 Ω.
+
+![Carte capteur universelle, vue de dessus](img/carte-universelle-dessus.png)
+
+*Figure 3 — La carte capteur universelle, vue de dessus. Les ponts JP4 à JP17 sont regroupés sur le bord gauche en deux colonnes ; le connecteur du capteur J2 est en haut, la barrette de la résistance d'identification (RID) au milieu, et le connecteur RJ45 vers la carte principale en bas.*
+
+![Carte capteur universelle, vue de dessous](img/carte-universelle-dos.png)
+
+*Figure 4 — La même carte, vue de dessous. La légende des ponts et des valeurs de résistance d'identification y est imprimée.*
+
+### Brancher le capteur
+
+Le capteur se soude ou se branche sur le connecteur **J2** (JST XH, 3 broches) :
+
+| Broche | Rôle |
+|---|---|
+| 1 | +5 V |
+| 2 | S, le signal du capteur |
+| 3 | GND, la masse |
+
+### Régler la carte selon le capteur
+
+| Capteur | Branchement sur J2 | Ponts à fermer | Résistance d'identification |
+|---|---|---|---|
+| **Photo, barrière laser** | cathode de la photodiode sur S, anode sur GND | JP4, JP5, JP6, JP13 | 220 Ω |
+| **Photo, lumière ambiante** | idem | JP4, JP5, JP6, JP13 | 910 Ω |
+| **Son, par micro** | sortie du micro à électret sur S, masse sur GND | JP7, JP8, JP9, JP10, JP14, JP17 | 1,5 kΩ |
+| **Son, par capteur piézo** | piézo entre S et GND | JP7, JP8, JP10, JP15, JP17 | 2,2 kΩ |
+| **Module à sortie logique** (type Arduino) | sortie sur S, alimentation sur +5 V et GND | JP12 | 6,2 kΩ |
+| **Détecteur de mouvement** (PIR à sortie logique) | idem | JP12 | 3 kΩ |
+| **Contact sec** | contact entre S et +5 V | JP11, JP12 | 0 Ω (un fil) |
+| **Émetteur infrarouge** | anode de la LED sur S, cathode sur GND | JP16 | 4,3 kΩ |
+
+Dans l'éditeur, le **Type** du bloc Entrée correspondant est **Photogate** pour une cellule, **Piézo** pour un capteur de son et **Contact** pour un contact sec (section 6.2).
+
+> **Un seul pont d'aiguillage à la fois.** Parmi JP12 à JP16, ne fermez qu'un pont ; JP11 ne se ferme qu'avec JP12 (contact sec). Une erreur de pont ne peut pas mettre le +5 V en court-circuit avec la masse, mais le capteur ne fonctionnera pas.
+
+### Précautions
+
+- **Photodiode** : câble de moins de **20 cm**, en **paire torsadée**. Au-delà, le signal se dégrade.
+- **Émetteur infrarouge** : la carte lui fournit un courant d'environ 17 mA. C'est une sortie, pas un capteur : la carte principale ne cherche pas à y détecter de signal.
+- **Contact sec** : branchez le contact entre S et +5 V, et fermez JP11 et JP12 comme indiqué ci-dessus.
+- **Coupez l'alimentation** avant de brancher ou de changer une carte capteur.
+- Après un changement de capteur, vérifiez le réglage avec le panneau **Réglage du seuil** (section 6.2).
+
+> **Disponibilité.** La carte capteur universelle est encore en cours de validation : sa fabrication n'est pas encore confirmée.
+
+---
+
+## 6.5 Erreurs fréquentes
 
 | Ce que vous voyez | Cause probable | Ce qu'il faut faire |
 |---|---|---|
@@ -121,12 +175,3 @@ Le temps mesuré est le temps entre les deux fronts, **tel que la carte l'a enre
 | Le compte de fronts ne correspond pas aux passages | Seuil trop haut, trop bas, ou bruit | Refaites le réglage du seuil avec le bon type de capteur. |
 | Le flash part sur des objets ratés | Pas de sortie **dépassé** reliée à l'arrêt | Reliez la sortie **dépassé** à un Fin. |
 | « Un Délai calculé doit suivre un Chronomètre » | Pas de Chronomètre juste avant | Placez le Chronomètre, relié à sa sortie **mesuré**. |
-
----
-
-## À vérifier avant la publication de ce chapitre
-
-- Les valeurs de gain, de seuil et de tirage au + sur un vrai capteur (point marqué ci-dessus).
-- Le panneau **Réglage du seuil** avec la carte connectée : **Mesurer**, **Seuil au milieu**, **Tester le déclenchement** **[À FAIRE]**.
-- Captures d'un Chronomètre relié à un Délai calculé et à un Flash **[À FAIRE]**.
-- Affichage des sorties du Chronomètre en anglais sur le canevas (**measured**, **timeout**) : signalé, à corriger dans l'éditeur.

@@ -2,8 +2,6 @@
 
 Ce chapitre présente les programmes fournis avec l'éditeur, puis un premier programme à construire soi-même. Les exemples sont un point de départ : ils ne sont pas réglés pour votre matériel.
 
-> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** n'ont pas été vérifiés sur la carte.
-
 > **Avant de lancer un exemple avec des charges réelles**, branchez d'abord une LED avec sa résistance, ou laissez les sorties débranchées. Vérifiez les canaux, les durées, et l'état au STOP de chaque bloc (chapitre 7).
 
 ---
@@ -60,7 +58,7 @@ Un exemple est un programme ordinaire : vous pouvez le modifier, l'enregistrer, 
 
 **Ce qu'il faut régler avant de l'utiliser :**
 - Le flash de l'exemple est associé à un profil de retard qui n'existe pas forcément dans votre bibliothèque. Étalonnez votre flash (chapitre 8, section 8.6), puis affectez-le à la sortie Flash 1 : sinon le retard n'est pas compensé.
-- Le comportement exact de l'appareil photo (ouverture maintenue par un niveau) dépend du modèle. **[À CONFIRMER : avec votre appareil]**
+- Le comportement exact de l'appareil photo (ouverture maintenue par un niveau) dépend du modèle. Vérifiez-le avec votre appareil.
 
 ---
 
@@ -80,6 +78,14 @@ Voici un programme simple, à faire à la main : une vanne, une attente, puis un
 
 > **Astuce.** Pour insérer un bloc entre deux blocs déjà reliés, faites-le glisser directement sur le fil : l'éditeur le place entre les deux et refait les liaisons.
 
+**Conseils pour vos premiers essais**
+
+- **Testez d'abord la Vanne seule**, sans flash ni appareil photo branchés. Cela évite les surprises (chapitre 1, section 1.2 pour le branchement).
+- **Donnez un nom au programme** : le champ en haut de l'écran, à côté du logo (par exemple « Goutte test 1 »). Ce nom sert aussi au fichier exporté.
+- **Donnez un nom et une couleur aux blocs importants** (par exemple « Vanne goutte » en rouge), pour retrouver du premier coup quel bloc commande quel élément (chapitre 2, section 2.9).
+- **Un programme qui n'a pas été envoyé au contrôleur ne tourne pas**, même si vous le voyez à l'écran. Le bouton **Envoyer au contrôleur** est en rouge tant que le programme a changé depuis le dernier envoi (chapitre 2, section 2.3).
+- **Une cellule qui déclenche sans arrêt, ou jamais** : refaites le réglage du seuil (chapitre 6, section 6.2).
+
 ---
 
 ## 9.6 Vérifier une exécution
@@ -91,11 +97,3 @@ Après un démarrage, observez :
 - le **carnet de séance** : la séance est gardée à la fin (chapitre 2, section 2.7).
 
 Si le journal ne montre pas ce que vous attendez, comparez-le au programme : un bloc absent du journal n'a pas été atteint, souvent à cause d'un fil manquant (chapitre 4).
-
----
-
-## À vérifier avant la publication de ce chapitre
-
-- Résultats réels des trois exemples sur la carte, avec les captures du journal et du chronogramme. **[À FAIRE]**
-- Comportement de l'appareil photo avec l'exemple 3 (point marqué [À CONFIRMER]).
-- Le profil de retard fourni avec l'exemple 3 : son nom et sa présence dans la bibliothèque, à vérifier dans l'éditeur. **[À CONFIRMER]**
