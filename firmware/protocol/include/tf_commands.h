@@ -81,7 +81,7 @@ typedef struct {
      * engine lock. */
     bool (*chip_temp_c)(float *out);
 
-    /* Edges the GPIO/timer ISR could not queue for the engine task because the
+    /* Edges the GPIO ISR could not queue for the engine task because the
      * queue was full (2026-12-04): optional board hook, NULL on host tests.
      * Counted since boot. Must be a plain atomic read, no lock. */
     uint32_t (*lost_queue_full)(void);

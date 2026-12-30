@@ -141,9 +141,12 @@ def main():
             for count, accepted in ((100000, False), (65535, False), (65534, True)):
                 check(f"boucle de {count} acceptée", upload(ser, loop_program(count, 1, "ms"))["ok"], accepted)
 
+            lost_before = status()["lost"]["queue"]
             check_stopped("boucles sans attente", nested_program(), "loop")
             check_stopped("boucle avec un délai nul", loop_program(65534, 0, "us"), "loop")
             check_stopped("20 branches en parallèle", branches_program(), "branches")
+
+            check("fronts d'entrée annoncés perdus pendant ces arrêts", status()["lost"]["queue"] - lost_before, 0)
 
             load(loop_program(2000, 1, "ms"))
             t0 = time.time()
