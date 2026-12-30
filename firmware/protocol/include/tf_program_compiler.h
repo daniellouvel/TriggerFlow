@@ -64,7 +64,11 @@ typedef enum {
     TF_COMPILE_BAD_PLUG,  /* SMART_PLUG without a usable address, or action not on/off (2026-11-13) */
     /* 2026-12-03: START's "shoot_mode" other than "on" or "off", or a
      * "shoot_max_min" that is not a whole number from 0 to TF_SHOOT_MAX_MIN. */
-    TF_COMPILE_BAD_SHOOT_MODE
+    TF_COMPILE_BAD_SHOOT_MODE,
+    /* 2026-12-30: LOOP "count" that is not a whole number from 0 to
+     * TF_LOOP_MAX_COUNT. 100000 used to run 34464 times in silence, and 65535
+     * never ended (the 16-bit counter wrapped before passing it). */
+    TF_COMPILE_BAD_LOOP_COUNT
 } tf_compile_status_t;
 
 /* Longest duration a program may ask for (DELAY, CHRONO's maximum wait, a
@@ -73,6 +77,9 @@ typedef enum {
  * while a deadline is less than ~35.8 minutes ahead -- a longer DELAY was
  * taken as already due and ended at once. */
 #define TF_MAX_WAIT_US 1800000000u
+
+/* Largest LOOP count: the 16-bit counter must be able to go one past it. */
+#define TF_LOOP_MAX_COUNT 65534
 
 /* Shooting mode (2026-12-03): longest time the Wi-Fi may stay off, in minutes
  * (START "shoot_max_min"), and the value used when the param is absent. */

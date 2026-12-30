@@ -47,6 +47,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_chrono.c \
     test_loop_reentry.c \
     test_hardening.c \
+    test_self_stop.c \
     test_http_guard.c \
     test_peek_log.c \
     test_status_led.c \

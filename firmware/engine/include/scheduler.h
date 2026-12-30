@@ -297,6 +297,20 @@ static inline bool tf_tick_reached(uint32_t now, uint32_t deadline) {
     return (int32_t)(now - deadline) >= 0;
 }
 
+/* Blocks the engine may run in a row without a real wait (2026-12-30). A LOOP
+ * whose body never waits, or waits less than the engine needs to run it, keeps
+ * the engine task (highest priority) and its lock: STOP could not get through,
+ * for ever with nested loops. Past this count the sequence is stopped with
+ * TF_FAULT_LOOP. About 0.1 s of work, estimated from the ~7 us per block
+ * measured in 2026-09, not measured for this limit. */
+#define TF_BURST_MAX_STEPS 10000u
+
+typedef enum {
+    TF_FAULT_NONE = 0,
+    TF_FAULT_BRANCHES, /* a fan-out needed more than TF_MAX_CONTEXTS contexts */
+    TF_FAULT_LOOP,     /* TF_BURST_MAX_STEPS blocks run without a real wait */
+} tf_fault_t;
+
 typedef struct Scheduler {
     const Graph *graph;
     ExecContext contexts[TF_MAX_CONTEXTS];
@@ -323,12 +337,13 @@ typedef struct Scheduler {
      * ready from the previous pass. Zeroed by scheduler_init() and
      * scheduler_stop_all(). */
     uint8_t logic_seen[TF_MAX_NODES];
-    /* A fan-out needed more contexts than TF_MAX_CONTEXTS (2026-11-12):
-     * that branch was not started. Set by the scheduler, read and acted on
-     * by the command layer (GET_STATUS stops the sequence and reports a
-     * fault) -- the branch used to be dropped in silence, leaving a join
-     * downstream waiting forever. Cleared by scheduler_init(). */
-    bool context_overflow;
+    /* Why the scheduler stopped the sequence by itself, TF_FAULT_NONE if it
+     * did not (2026-12-30). The outputs are then already at their safe state:
+     * the board does this alone, with no PC or phone asking for its status.
+     * Read, reported and cleared by the command layer; cleared by
+     * scheduler_init(). */
+    tf_fault_t fault;
+    uint32_t burst_steps;    /* blocks run since the engine last really waited, see TF_BURST_MAX_STEPS */
     bool paused;             /* PAUSE/RESUME, decided 2026-09-16 */
     uint16_t shot_seq_last;  /* last arming number handed out (2026-12-03), never 0 once used */
     /* Folded joins (2026-12-04, E5): per join node, the arming number of the
@@ -365,6 +380,11 @@ void scheduler_start(Scheduler *s, uint16_t start_node_index);
 /* Call from the GPTimer alarm ISR (real firmware) or directly from a test
  * (mock HAL): wakes every context whose wait_until_tick <= now_ticks. */
 void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks);
+
+/* Same, when the next deadline was already past and no alarm could be armed:
+ * the blocks run count towards the same burst (TF_BURST_MAX_STEPS) instead of
+ * starting a new one. The integration's "already due" loop must call this one. */
+void scheduler_catch_up(Scheduler *s, uint32_t now_ticks);
 
 /* Call from the GPIO/capture ISR (real firmware) or directly from a test:
  * wakes every context waiting on this channel. Uses hal_now_ticks() as

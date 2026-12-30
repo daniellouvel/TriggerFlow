@@ -1,4 +1,5 @@
-import { decodeFrame } from "./framing";
+import { decodeFrame } from "./framing.ts";
+import { getInfoFrame } from "./commands.ts";
 
 /**
  * Real Web Serial transport for the protocol (docs/04-protocole-communication.md).
@@ -20,12 +21,21 @@ import { decodeFrame } from "./framing";
  */
 
 type PendingReply = {
+  /** La commande est GET_INFO : seule sa réponse contient `protocol_version`. */
+  wantsInfo: boolean;
+  /** Question posée par resync(), pas par l'application. */
+  resync: boolean;
   resolve: (data: { ok: boolean; [key: string]: unknown }) => void;
   reject: (err: Error) => void;
 };
 
 export function isWebSerialSupported(): boolean {
   return typeof navigator !== "undefined" && "serial" in navigator && navigator.serial !== undefined;
+}
+
+function isInfoRequest(frame: Uint8Array): boolean {
+  const info = getInfoFrame();
+  return frame.length === info.length && frame.every((byte, i) => byte === info[i]);
 }
 
 export class SerialTransport {
@@ -35,6 +45,9 @@ export class SerialTransport {
   private buffer = new Uint8Array(0);
   private pending: PendingReply[] = [];
   private readLoopPromise: Promise<void> | null = null;
+  /** Une commande est restée sans réponse : sa réponse peut encore arriver, et
+   * serait donnée à la commande suivante (2026-12-30). Voir resync(). */
+  private desynced = false;
   /** Serializes sendFrame() calls (2026-09-21 fix -- see its doc comment):
    * each call chains onto this instead of writing immediately. */
   private writeChain: Promise<unknown> = Promise.resolve();
@@ -64,6 +77,7 @@ export class SerialTransport {
     this.writer = port.writable!.getWriter();
     this.reader = port.readable!.getReader();
     this.buffer = new Uint8Array(0);
+    this.desynced = false;
     this.readLoopPromise = this.readLoop();
     return true;
   }
@@ -133,13 +147,37 @@ export class SerialTransport {
     return attempt;
   }
 
-  private sendFrameNow(frame: Uint8Array, timeoutMs: number): Promise<{ ok: boolean; [key: string]: unknown }> {
+  private async sendFrameNow(frame: Uint8Array, timeoutMs: number): Promise<{ ok: boolean; [key: string]: unknown }> {
+    if (this.desynced) {
+      await this.resync(timeoutMs);
+    }
+    return this.writeFrame(frame, timeoutMs, isInfoRequest(frame), false);
+  }
+
+  /** Après un délai dépassé : les réponses n'ont pas de numéro, mais arrivent
+   * toujours dans l'ordre. On pose GET_INFO, dont la réponse est la seule à
+   * contenir `protocol_version` ; tout ce qui arrive avant est la réponse en
+   * retard, jetée par handleFrame(). Fonctionne avec tous les firmwares. Si la
+   * carte ne répond toujours pas, la commande échoue et on réessaie à la suivante. */
+  private async resync(timeoutMs: number): Promise<void> {
+    await this.writeFrame(getInfoFrame(), timeoutMs, true, true);
+    this.desynced = false;
+  }
+
+  private writeFrame(
+    frame: Uint8Array,
+    timeoutMs: number,
+    wantsInfo: boolean,
+    resync: boolean,
+  ): Promise<{ ok: boolean; [key: string]: unknown }> {
     if (!this.writer) {
       return Promise.reject(new Error("Non connecté."));
     }
     return new Promise((resolve, reject) => {
       let settled = false;
       const entry: PendingReply = {
+        wantsInfo,
+        resync,
         resolve: (data) => {
           if (settled) return;
           settled = true;
@@ -156,6 +194,7 @@ export class SerialTransport {
       const timer = setTimeout(() => {
         const idx = this.pending.indexOf(entry);
         if (idx >= 0) this.pending.splice(idx, 1);
+        this.desynced = true;
         entry.reject(new Error("Le contrôleur n'a pas répondu (délai dépassé)."));
       }, timeoutMs);
 
@@ -209,12 +248,18 @@ export class SerialTransport {
   }
 
   private handleFrame(payload: Uint8Array): void {
-    const pending = this.pending.shift();
+    const pending = this.pending[0];
     if (!pending) return;
     try {
-      const text = new TextDecoder().decode(payload);
-      pending.resolve(JSON.parse(text));
+      const data = JSON.parse(new TextDecoder().decode(payload));
+      const isInfo = typeof data === "object" && data !== null && "protocol_version" in data;
+      /* Réponse en retard d'une commande déjà abandonnée : jetée. */
+      if (pending.resync ? !isInfo : isInfo && !pending.wantsInfo) return;
+      this.pending.shift();
+      pending.resolve(data);
     } catch (err) {
+      if (pending.resync) return;
+      this.pending.shift();
       pending.reject(err instanceof Error ? err : new Error(String(err)));
     }
   }

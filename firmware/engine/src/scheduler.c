@@ -258,6 +258,11 @@ int scheduler_cancel_siblings_at(Scheduler *s, uint16_t node_index, const ExecCo
  * per-branch software drift). */
 static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
     for (;;) {
+        /* The sequence is being stopped (settle()): nothing more may run. */
+        if (s->fault != TF_FAULT_NONE) {
+            free_context(ctx);
+            return;
+        }
         /* A wait block (DELAY, INPUT, a pulse with pulseWait) left with no
          * successor: its wait is over and there is nowhere to go. Without
          * this check, nodes[TF_NO_EDGE] was read -- a crash (2026-11-12). */
@@ -334,6 +339,11 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
         }
         ctx->pre_waited = false;
 
+        if (++s->burst_steps > TF_BURST_MAX_STEPS) {
+            s->fault = TF_FAULT_LOOP;
+            continue;
+        }
+
         ctx->state = CTX_RUNNING;
         tf_log_push(TF_LOG_NODE_EXEC, hal_now_ticks(), ctx->node_index, 0);
         exec_result_t r = node->descriptor->exec(s, ctx, node);
@@ -347,8 +357,8 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
             for (uint8_t i = 1; i < node->out_edge_count; i++) {
                 ExecContext *branch = alloc_context(s);
                 if (branch == NULL) {
-                    s->context_overflow = true; /* pool exhausted: reported by GET_STATUS */
-                    continue;
+                    s->fault = TF_FAULT_BRANCHES; /* pool exhausted: settle() stops the sequence */
+                    break;
                 }
                 branch->node_index = node->out_edges[i]; /* phase 0: fresh from alloc_context() */
                 branch->prev_node = ctx->node_index;
@@ -417,6 +427,17 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
     }
 }
 
+/* End of every call that moved the engine: on a fault, outputs to their safe
+ * state at once (2026-12-30; it used to wait for the next GET_STATUS, which may
+ * never come in shooting mode without USB). Otherwise arms the joins. */
+static void settle(Scheduler *s) {
+    if (s->fault != TF_FAULT_NONE) {
+        scheduler_stop_all(s);
+        return;
+    }
+    arm_joins(s);
+}
+
 void scheduler_init(Scheduler *s, const Graph *g) {
     hal_output_unschedule_all(); /* nothing armed for a previous program may fire */
     memset(s, 0, sizeof(*s));
@@ -431,7 +452,7 @@ void scheduler_start(Scheduler *s, uint16_t start_node_index) {
     s->start_tick = ctx->ref_tick;
     s->started = true;
     scheduler_advance(s, ctx);
-    arm_joins(s);
+    settle(s);
 }
 
 /* Au réveil d'une attente (EXEC_WAIT_TIMER / EXEC_WAIT_INPUT), le contexte
@@ -445,8 +466,8 @@ static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_t
     for (uint8_t i = 1; i < node->out_edge_count; i++) {
         ExecContext *branch = alloc_context(s);
         if (branch == NULL) {
-            s->context_overflow = true; /* pool exhausted: reported by GET_STATUS */
-            continue;
+            s->fault = TF_FAULT_BRANCHES; /* pool exhausted: settle() stops the sequence */
+            break;
         }
         branch->node_index = node->out_edges[i];
         branch->prev_node = wait_node;
@@ -458,6 +479,11 @@ static void spawn_wait_branches(Scheduler *s, uint16_t wait_node, uint32_t ref_t
 }
 
 void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
+    s->burst_steps = 0;
+    scheduler_catch_up(s, now_ticks);
+}
+
+void scheduler_catch_up(Scheduler *s, uint32_t now_ticks) {
     if (s->paused) {
         return; /* a real hardware event arriving while paused is missed, not queued */
     }
@@ -488,7 +514,7 @@ void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
             scheduler_advance(s, ctx);
         }
     }
-    arm_joins(s);
+    settle(s);
 }
 
 void scheduler_on_input_event(Scheduler *s, uint16_t channel) {
@@ -507,6 +533,7 @@ void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_
         s->lost_stale++;
         return;
     }
+    s->burst_steps = 0;
     bool logged = false;
     for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
         ExecContext *ctx = &s->contexts[i];
@@ -539,7 +566,7 @@ void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_
     if (!logged) {
         s->lost_no_waiter++;
     }
-    arm_joins(s);
+    settle(s);
 }
 
 int scheduler_waiting_input_count(const Scheduler *s) {

@@ -97,9 +97,8 @@ static StaticQueue_t s_engine_queue_struct;
 static uint8_t s_engine_queue_storage[ENGINE_QUEUE_LEN * sizeof(engine_event_t)];
 static QueueHandle_t s_engine_queue;
 
-/* Events an ISR could not queue because the engine queue was full
- * (2026-12-04). Written only from the two ISRs below (Core 1, level 3, they
- * don't nest), read as a plain word by GET_STATUS: a lost count by one at
+/* Input edges the GPIO ISR could not queue because the engine queue was full
+ * (2026-12-04). Written only from that ISR (Core 1, level 3), read as a plain word by GET_STATUS: a lost count by one at
  * worst, never a torn value. DRAM, not IRAM-const: the ISRs write it. */
 static volatile uint32_t DRAM_ATTR s_lost_queue_full;
 
@@ -316,7 +315,7 @@ static void after_command(void *ctx) {
 #endif
     sync_input_pins_locked();
     while (rearm_next_alarm_locked()) {
-        scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
+        scheduler_catch_up(&dev.scheduler, hal_now_ticks());
     }
     s_sequence_running = scheduler_active_context_count(&dev.scheduler) > 0;
     engine_unlock(NULL);
@@ -334,9 +333,10 @@ static bool IRAM_ATTR on_gptimer_alarm(gptimer_handle_t timer, const gptimer_ala
     (void)user_ctx;
     BaseType_t higher_woken = pdFALSE;
     engine_event_t ev = { .kind = ENGINE_EV_TIMER, .channel = 0, .tick = 0 };
-    if (xQueueSendFromISR(s_engine_queue, &ev, &higher_woken) != pdTRUE) {
-        s_lost_queue_full++;
-    }
+    /* Not counted when the queue is full (2026-12-30): the events already in it
+     * make the engine task catch up, so nothing is lost. Counting it showed
+     * thousands of lost input edges after a LOOP stopped by TF_BURST_MAX_STEPS. */
+    (void)xQueueSendFromISR(s_engine_queue, &ev, &higher_woken);
     return higher_woken == pdTRUE; /* let the driver yield straight to the engine task */
 }
 
@@ -374,7 +374,7 @@ static void engine_task(void *arg) {
             scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
         }
         while (rearm_next_alarm_locked()) {
-            scheduler_on_timer_tick(&dev.scheduler, hal_now_ticks());
+            scheduler_catch_up(&dev.scheduler, hal_now_ticks());
         }
         s_sequence_running = scheduler_active_context_count(&dev.scheduler) > 0;
         engine_unlock(NULL);

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BLOCKS, BLOCK_BY_TYPE } from "../src/model/blocks.ts";
 import { TWO_VALVE_EXAMPLE, NEW_PROGRAM_FILE } from "../src/model/exampleProgram.ts";
-import { MAX_PROGRAM_BLOCKS, MAX_WAIT_US } from "../src/model/validate.ts";
+import { MAX_LOOP_COUNT, MAX_PROGRAM_BLOCKS, MAX_WAIT_US } from "../src/model/validate.ts";
 import { TF_MAX_VALUE_INPUTS } from "../src/model/graphAdapter.ts";
 
 const FIRMWARE = fileURLToPath(new URL("../../firmware/", import.meta.url));
@@ -78,6 +78,7 @@ test("limites : mêmes valeurs que les constantes du firmware", () => {
   assert.equal(MAX_PROGRAM_BLOCKS, define("engine/include/scheduler.h", "TF_MAX_NODES"));
   assert.equal(TF_MAX_VALUE_INPUTS, define("engine/include/scheduler.h", "TF_MAX_VALUE_INPUTS"));
   assert.equal(MAX_WAIT_US, define("protocol/include/tf_program_compiler.h", "TF_MAX_WAIT_US"));
+  assert.equal(MAX_LOOP_COUNT, define("protocol/include/tf_program_compiler.h", "TF_LOOP_MAX_COUNT"));
 });
 
 /** Construit tf_validate une fois ; null si gcc manque. */

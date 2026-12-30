@@ -50,7 +50,7 @@ Chaque trame est délimitée ainsi, pour permettre la resynchronisation après u
 |---|---|---|---|
 | `CONNECT` | PC→MCU | — | ACK + identifiant de session |
 | `GET_INFO` | PC→MCU | — | Version firmware, version protocole, capacités matérielles (nb E/S déclarées, voir [03](03-architecture-materielle.md)) |
-| `GET_STATUS` | PC→MCU | — | `state` (IDLE / RUNNING / PAUSED / ERROR), `program_loaded`, `waiting_input`, et selon le cas : `fault` (cause d'une erreur, par exemple `"branches"`), `shoot_mode` et `shoot_max_min` (mode tir du programme chargé, 2026-12-03), `chip_temp_c` (température de la puce, 2026-12-03, absente sans sonde, ce n'est pas la température du boîtier) et `lost` (2026-12-04, voir ci-dessous) |
+| `GET_STATUS` | PC→MCU | — | `state` (IDLE / RUNNING / PAUSED / ERROR), `program_loaded`, `waiting_input`, et selon le cas : `fault` (cause d'une erreur, `"branches"` : plus de 16 branches, `"loop"` : boucle sans délai suffisant, 2026-12-30), `shoot_mode` et `shoot_max_min` (mode tir du programme chargé, 2026-12-03), `chip_temp_c` (température de la puce, 2026-12-03, absente sans sonde, ce n'est pas la température du boîtier) et `lost` (2026-12-04, voir ci-dessous) |
 | `GET_INPUTS` | PC→MCU | — | État instantané de chaque canal marqué "entrée" par le programme chargé, par nom (snapshot, best-effort, non temps-réel garanti) |
 | `SET_OUTPUT` | PC→MCU | canal, état | ACK — **mode manuel uniquement**, refusé si une séquence est `RUNNING` **ou** `PAUSED` |
 | `UPLOAD_PROGRAM` | PC→MCU | JSON programme (potentiellement multi-trames si > MTU) | ACK + résultat de validation/compilation, ou NACK + erreur (nœud/connexion invalide) |
@@ -70,7 +70,9 @@ Chaque trame est délimitée ainsi, pour permettre la resynchronisation après u
 | `SET_PLUG` | PC→MCU | adresse de prise, action `on` ou `off` | ACK — commande manuelle d'une prise **du programme**, hors séquence uniquement. Refusée sinon. Ajoutée le 2026-11-15 (firmware 0.3.1) |
 | `SET_VALVE_LIMIT` | PC→MCU | `max` : entier de 0 à 6 | ACK — nombre de vannes ouvertes en même temps, au plus ; 0 = sans limite (défaut). Gardé en mémoire non volatile de la carte, pas dans le programme. Refusée pendant une séquence. Autorisée depuis la page web. Ajoutée le 2026-12-30 (firmware 0.3.15) |
 | `GET_WIFI` / `SET_WIFI` | PC→MCU | identifiants du réseau de la carte | Lecture sans mot de passe / écriture en mémoire non volatile. Ajoutées le 2026-11-13 |
-| `PING_PLUG` / `PLUG_CONFIG` | PC→MCU | adresse de prise (et réglages) | Lecture de réponse / réglage des voyants et de l'état au démarrage. Ajoutées le 2026-11-13 |
+| `PING_PLUG` / `PLUG_CONFIG` | PC→MCU | adresse de prise (et réglages) | Lecture de réponse / réglage des voyants et de l'état au démarrage. Ajoutées le 2026-11-13. Refusées pendant une séquence (`RUNNING` ou `PAUSED`) depuis le firmware 0.3.16 : la carte peut attendre la prise 2 s par requête |
+
+**Réponse en retard (2026-12-30, éditeur).** Les réponses n'ont pas de numéro mais arrivent dans l'ordre des commandes. Après un délai dépassé, l'éditeur envoie `GET_INFO` avant la commande suivante et jette tout ce qui arrive avant sa réponse, seule à contenir `protocol_version`. Aucune autre réponse ne doit donc utiliser ce champ.
 
 **Champ `lost` de `GET_STATUS` (2026-12-04, firmware 0.3.12).** `"lost":{"paused":N,"no_waiter":N,"stale":N,"queue":N}` compte les fronts d'entrée qui n'ont rien déclenché : reçus pendant une PAUSE, sans contexte en attente, périmés, ou perdus par débordement de la file ISR. Les trois premiers sont comptés par exécution, `queue` depuis le démarrage de la carte. Un front n'est jamais perdu sans trace.
 

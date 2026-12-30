@@ -647,7 +647,11 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
             /* LOOP's target iteration count. */
             int count_idx = tf_json_object_get(js, toks, params_idx, "count");
             if (count_idx >= 0) {
-                node.repeat_count = (uint16_t)param_number(js, &toks[count_idx]);
+                double count = param_number(js, &toks[count_idx]);
+                if (!(count >= 0.0 && count <= TF_LOOP_MAX_COUNT) || count != (double)(int)count) {
+                    return error_result(TF_COMPILE_BAD_LOOP_COUNT, i, "LOOP \"count\" must be a whole number from 0 to 65534");
+                }
+                node.repeat_count = (uint16_t)count;
             }
         }
 

@@ -42,6 +42,7 @@ void test_input_test(TestResult *r);
 void test_chrono(TestResult *r);
 void test_loop_reentry(TestResult *r);
 void test_hardening(TestResult *r);
+void test_self_stop(TestResult *r);
 void test_http_guard(TestResult *r);
 void test_peek_log(TestResult *r);
 void test_status_led(TestResult *r);
@@ -93,6 +94,7 @@ int main(void) {
     test_chrono(&r);
     test_loop_reentry(&r);
     test_hardening(&r);
+    test_self_stop(&r);
     test_http_guard(&r);
     test_peek_log(&r);
     test_status_led(&r);

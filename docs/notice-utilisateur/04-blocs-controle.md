@@ -93,6 +93,9 @@ Répète la partie du programme branchée sur la sortie **continue**, un nombre 
 
 Avec 3, le corps est exécuté trois fois, puis la séquence part par **done**.
 
+- Le nombre d'itérations est un **entier de 0 à 65534**. Au-delà, l'éditeur le signale et la carte refuse le programme.
+- **Mettez toujours un Délai ou une attente d'entrée dans une longue boucle.** Une boucle qui tourne trop longtemps sans vraie attente (10 000 blocs exécutés d'affilée) est arrêtée par la carte : les sorties reviennent à leur état d'arrêt et l'éditeur affiche « Séquence arrêtée : une boucle tourne sans délai suffisant » (firmware 0.3.16).
+
 ---
 
 ## 4.5 Variable

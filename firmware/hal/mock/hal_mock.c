@@ -264,8 +264,15 @@ const char *mock_hal_wifi_mask(void) {
     return g_wifi_mask;
 }
 
+static void (*g_http_hook)(void);
+
+void mock_hal_set_plug_http_hook(void (*hook)(void)) {
+    g_http_hook = hook;
+}
+
 bool hal_plug_http(const char *address, const char *path) {
     (void)address;
+    if (g_http_hook != NULL) g_http_hook();
     if (g_http_count < TF_MOCK_MAX_HTTP) {
         strncpy(g_http_paths[g_http_count], path, sizeof(g_http_paths[0]) - 1);
     }

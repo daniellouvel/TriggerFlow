@@ -6,6 +6,18 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.16 — 2026-12-30 (non publiée)
+
+### Corrigé
+- **Boucle qui bloquait la carte.** Une `LOOP` sans attente, ou avec un délai plus court que le temps d'exécution de son corps, gardait la tâche moteur et son verrou : un STOP ne pouvait plus passer (sans fin avec 65535 itérations ou des boucles imbriquées). Au-delà de 10 000 blocs exécutés d'affilée sans vraie attente (`TF_BURST_MAX_STEPS`), la séquence est arrêtée, sorties en état sûr, et `GET_STATUS` renvoie `"fault":"loop"`. Une boucle à délai trop court qui allait jusqu'au bout, en retard, peut donc maintenant être arrêtée.
+- **Nombre d'itérations.** `LOOP.count` doit être un entier de 0 à 65534 (`TF_COMPILE_BAD_LOOP_COUNT`). Avant, 100000 devenait 34464 sans message.
+- **Prise connectée qui figeait le moteur.** `PING_PLUG` et `PLUG_CONFIG` attendaient la réponse de la prise (jusqu'à 2 s par requête) en tenant le verrou du moteur. Ils l'attendent maintenant verrou relâché, et sont refusés pendant une séquence (un STOP aurait sinon attendu la prise).
+- **Trop de branches en parallèle.** La séquence est arrêtée par le moteur dès qu'une branche ne peut pas partir. Avant, l'arrêt n'avait lieu qu'au `GET_STATUS` suivant, donc jamais en mode tir sans USB.
+- `lost.queue` de `GET_STATUS` ne compte plus que des fronts d'entrée. Les réveils du minuteur refusés par une file pleine y étaient ajoutés, sans rien perdre en réalité : 4982 après l'arrêt d'une boucle folle sur la carte, que l'éditeur annonçait comme des fronts perdus.
+- `PAUSE` sur une séquence déjà finie ou arrêtée pour défaut répond `not running`, au lieu de passer la carte en pause.
+
+Suite hôte : `test_self_stop.c`. Script d'essai pour la carte : `tools/self_stop_test.py` (23 vérifications), passé contre le moteur et le HAL simulé, puis sur la carte. Compilé pour l'ESP32-S3 en configuration V3 (ESP-IDF 6.0, TinyUSB pris sur GitHub). **Flashée et testée sur la carte V3 le 30/12/2026, sorties débranchées** : `hardware_smoke_test.py` 15/15 (`test_lost_edges` ignoré, sans générateur), `valve_limit_test.py` 30/30, `self_stop_test.py` 23/23. Réponses à START puis GET_STATUS reçues en 32 ms (boucles sans attente) et 99 ms (délai nul), arrêt de la séquence compris. **Non mesuré** : latence du flash avec ce code. Non essayé : vraie prise connectée, vannes branchées.
+
 ## 0.3.15 — 2026-12-30 (non publiée)
 
 ### Ajouté

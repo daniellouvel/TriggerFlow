@@ -43,6 +43,13 @@ static bool tf_plug_address_ok(const char *text) {
  * the state refreshes it first (2026-11-13): before this, an upload right after
  * such a sequence was refused as "sequence active" until someone polled GET_STATUS. */
 static void refresh_engine_state(tf_device_t *dev) {
+    if (dev->scheduler.fault != TF_FAULT_NONE) {
+        /* The scheduler stopped the sequence itself, outputs already at their
+         * safe state (2026-12-30): keep the reason until the next START. */
+        dev->state = TF_ENGINE_ERROR;
+        dev->fault = dev->scheduler.fault == TF_FAULT_LOOP ? "loop" : "branches";
+        dev->scheduler.fault = TF_FAULT_NONE;
+    }
     if (dev->state == TF_ENGINE_RUNNING && scheduler_active_context_count(&dev->scheduler) == 0) {
         dev->state = TF_ENGINE_IDLE;
     }
@@ -204,7 +211,7 @@ static const char *log_kind_name(tf_log_kind_t k) {
 static bool is_read_only_cmd(const char *cmd) {
     static const char *const READ_ONLY[] = {
         "CONNECT", "GET_INFO", "GET_STATUS", "DOWNLOAD_PROGRAM",
-        "GET_INPUTS", "GET_OUTPUTS", "GET_LOG", "GET_SENSORS", "WATCH_STATUS", "GET_WIFI", "PING_PLUG",
+        "GET_INPUTS", "GET_OUTPUTS", "GET_LOG", "GET_SENSORS", "WATCH_STATUS", "GET_WIFI",
         "PEEK_LOG", "GET_TRIMS", "GET_PLAN",
     };
     for (size_t i = 0; i < sizeof(READ_ONLY) / sizeof(READ_ONLY[0]); i++) {
@@ -335,30 +342,16 @@ static size_t dispatch_locked(tf_device_t *dev, const char *js, const tf_json_to
         return respond(out_json, out_cap, "{\"ok\":true}");
     }
 
-    if (strcmp(cmd, "PING_PLUG") == 0) {
-        /* Is a plug answering on the board's network? (2026-11-13) GET /relay/0 only
-         * reads the status: the plug's state is not changed. */
-        int addr_idx = tf_json_object_get(js, toks, 0, "address");
-        if (addr_idx < 0) {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing address\"}");
-        }
-        char address[40];
-        tf_json_string(js, &toks[addr_idx], address, sizeof(address));
-        if (!tf_plug_address_ok(address)) {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"plug address refused\"}");
-        }
-        bool answered = hal_plug_http(address, "/relay/0");
-        return respond(out_json, out_cap, answered ? "{\"ok\":true,\"answered\":true}" : "{\"ok\":true,\"answered\":false}");
-    }
-
     if (strcmp(cmd, "STOP") == 0 || strcmp(cmd, "RESET") == 0) {
         scheduler_stop_all(&dev->scheduler); /* also writes each channel's safe state, see scheduler.c */
         put_plugs_to_stop_state(dev);
+        dev->scheduler.fault = TF_FAULT_NONE;
         dev->state = TF_ENGINE_IDLE;
         return respond(out_json, out_cap, "{\"ok\":true}");
     }
 
     if (strcmp(cmd, "PAUSE") == 0) {
+        refresh_engine_state(dev); /* a sequence that ended or was stopped by a fault can't be paused */
         if (dev->state != TF_ENGINE_RUNNING) {
             return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"not running\"}");
         }
@@ -538,73 +531,6 @@ static size_t dispatch_locked(tf_device_t *dev, const char *js, const tf_json_to
         }
         if (!hal_wifi_store(ssid_buf, pass_buf, ip_buf, mask_buf)) {
             return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"could not store the Wi-Fi settings\"}");
-        }
-        return respond(out_json, out_cap, "{\"ok\":true}");
-    }
-
-    if (strcmp(cmd, "PLUG_CONFIG") == 0) {
-        /* Device settings of one smart plug (2026-11-13), sent by the board over its
-         * own network. Only the Shelly Gen1 driver exists; another plug type gets its
-         * own driver here, never a free-form URL from the PC. Every value is checked
-         * before a path is built from it. */
-        int addr_idx = tf_json_object_get(js, toks, 0, "address");
-        int drv_idx = tf_json_object_get(js, toks, 0, "driver");
-        int set_idx = tf_json_object_get(js, toks, 0, "settings");
-        if (addr_idx < 0 || drv_idx < 0 || set_idx < 0 || toks[set_idx].type != TF_JSON_OBJECT) {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing address/driver/settings\"}");
-        }
-        char address[40];
-        char driver[24];
-        tf_json_string(js, &toks[addr_idx], address, sizeof(address));
-        tf_json_string(js, &toks[drv_idx], driver, sizeof(driver));
-        if (strcmp(driver, "shelly_gen1") != 0) {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"unknown plug driver\"}");
-        }
-        if (!tf_plug_address_ok(address)) {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"plug address refused\"}");
-        }
-
-        /* Lights: /settings?led_status_disable=...&led_power_disable=... */
-        char query[96] = "";
-        int led_st = tf_json_object_get(js, toks, set_idx, "led_status_disable");
-        int led_pw = tf_json_object_get(js, toks, set_idx, "led_power_disable");
-        if (led_st >= 0) {
-            int v = tf_json_bool(js, &toks[led_st]);
-            if (v < 0) return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"led setting must be true or false\"}");
-            snprintf(query, sizeof(query), "led_status_disable=%s", v ? "true" : "false");
-        }
-        if (led_pw >= 0) {
-            int v = tf_json_bool(js, &toks[led_pw]);
-            if (v < 0) return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"led setting must be true or false\"}");
-            size_t used = strlen(query);
-            snprintf(query + used, sizeof(query) - used, "%sled_power_disable=%s", used ? "&" : "", v ? "true" : "false");
-        }
-
-        /* Power-up state: /settings/relay/0?default_state=on|off|last */
-        char state[8] = "";
-        int def_idx = tf_json_object_get(js, toks, set_idx, "default_state");
-        if (def_idx >= 0) {
-            tf_json_string(js, &toks[def_idx], state, sizeof(state));
-            if (strcmp(state, "on") != 0 && strcmp(state, "off") != 0 && strcmp(state, "last") != 0) {
-                return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"default_state must be on, off or last\"}");
-            }
-        }
-        if (query[0] == '\0' && state[0] == '\0') {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no plug setting to send\"}");
-        }
-
-        bool sent = true;
-        char path[160];
-        if (query[0] != '\0') {
-            snprintf(path, sizeof(path), "/settings?%s", query);
-            sent = sent && hal_plug_http(address, path);
-        }
-        if (state[0] != '\0') {
-            snprintf(path, sizeof(path), "/settings/relay/0?default_state=%s", state);
-            sent = sent && hal_plug_http(address, path);
-        }
-        if (!sent) {
-            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"the plug did not answer\"}");
         }
         return respond(out_json, out_cap, "{\"ok\":true}");
     }
@@ -816,6 +742,107 @@ static void engine_give(tf_device_t *dev) {
     if (dev->engine_unlock != NULL) dev->engine_unlock(dev->engine_lock_ctx);
 }
 
+/* PING_PLUG and PLUG_CONFIG wait for the plug's HTTP answer, up to 2 s per
+ * request when it is unreachable (2026-12-30). They ran under the engine lock:
+ * a sequence froze that long. The request is now sent with the lock released,
+ * and refused during a sequence, because the command lock the caller holds
+ * would still delay a STOP. */
+static size_t dispatch_plug_http(tf_device_t *dev, const char *js, const tf_json_token_t *toks, const char *cmd,
+                                 char *out_json, size_t out_cap) {
+    engine_take(dev);
+    refresh_engine_state(dev);
+    bool active = dev->state == TF_ENGINE_RUNNING || dev->state == TF_ENGINE_PAUSED;
+    engine_give(dev);
+    if (active) {
+        return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"sequence active, stop it first\"}");
+    }
+
+    if (strcmp(cmd, "PING_PLUG") == 0) {
+        /* Is a plug answering on the board's network? (2026-11-13) GET /relay/0 only
+         * reads the status: the plug's state is not changed. */
+        int addr_idx = tf_json_object_get(js, toks, 0, "address");
+        if (addr_idx < 0) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing address\"}");
+        }
+        char address[40];
+        tf_json_string(js, &toks[addr_idx], address, sizeof(address));
+        if (!tf_plug_address_ok(address)) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"plug address refused\"}");
+        }
+        bool answered = hal_plug_http(address, "/relay/0");
+        return respond(out_json, out_cap, answered ? "{\"ok\":true,\"answered\":true}" : "{\"ok\":true,\"answered\":false}");
+    }
+
+    if (strcmp(cmd, "PLUG_CONFIG") == 0) {
+        /* Device settings of one smart plug (2026-11-13), sent by the board over its
+         * own network. Only the Shelly Gen1 driver exists; another plug type gets its
+         * own driver here, never a free-form URL from the PC. Every value is checked
+         * before a path is built from it. */
+        int addr_idx = tf_json_object_get(js, toks, 0, "address");
+        int drv_idx = tf_json_object_get(js, toks, 0, "driver");
+        int set_idx = tf_json_object_get(js, toks, 0, "settings");
+        if (addr_idx < 0 || drv_idx < 0 || set_idx < 0 || toks[set_idx].type != TF_JSON_OBJECT) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"missing address/driver/settings\"}");
+        }
+        char address[40];
+        char driver[24];
+        tf_json_string(js, &toks[addr_idx], address, sizeof(address));
+        tf_json_string(js, &toks[drv_idx], driver, sizeof(driver));
+        if (strcmp(driver, "shelly_gen1") != 0) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"unknown plug driver\"}");
+        }
+        if (!tf_plug_address_ok(address)) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"plug address refused\"}");
+        }
+
+        /* Lights: /settings?led_status_disable=...&led_power_disable=... */
+        char query[96] = "";
+        int led_st = tf_json_object_get(js, toks, set_idx, "led_status_disable");
+        int led_pw = tf_json_object_get(js, toks, set_idx, "led_power_disable");
+        if (led_st >= 0) {
+            int v = tf_json_bool(js, &toks[led_st]);
+            if (v < 0) return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"led setting must be true or false\"}");
+            snprintf(query, sizeof(query), "led_status_disable=%s", v ? "true" : "false");
+        }
+        if (led_pw >= 0) {
+            int v = tf_json_bool(js, &toks[led_pw]);
+            if (v < 0) return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"led setting must be true or false\"}");
+            size_t used = strlen(query);
+            snprintf(query + used, sizeof(query) - used, "%sled_power_disable=%s", used ? "&" : "", v ? "true" : "false");
+        }
+
+        /* Power-up state: /settings/relay/0?default_state=on|off|last */
+        char state[8] = "";
+        int def_idx = tf_json_object_get(js, toks, set_idx, "default_state");
+        if (def_idx >= 0) {
+            tf_json_string(js, &toks[def_idx], state, sizeof(state));
+            if (strcmp(state, "on") != 0 && strcmp(state, "off") != 0 && strcmp(state, "last") != 0) {
+                return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"default_state must be on, off or last\"}");
+            }
+        }
+        if (query[0] == '\0' && state[0] == '\0') {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"no plug setting to send\"}");
+        }
+
+        bool sent = true;
+        char path[160];
+        if (query[0] != '\0') {
+            snprintf(path, sizeof(path), "/settings?%s", query);
+            sent = sent && hal_plug_http(address, path);
+        }
+        if (state[0] != '\0') {
+            snprintf(path, sizeof(path), "/settings/relay/0?default_state=%s", state);
+            sent = sent && hal_plug_http(address, path);
+        }
+        if (!sent) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"the plug did not answer\"}");
+        }
+        return respond(out_json, out_cap, "{\"ok\":true}");
+    }
+
+    return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"unknown or unsupported command\"}");
+}
+
 /* Commands the web page and the editor send all the time (2026-12-02). Each one
  * holds the engine lock only to copy what it reads, then builds its answer with
  * the lock released. Measured on the V3 board, page reloaded without pause:
@@ -874,18 +901,6 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
          * nothing streams, the client polls). The editor already polls
          * GET_STATUS every second, so this surfaces within that window. */
         engine_take(dev);
-        if (dev->scheduler.context_overflow) {
-            /* A branch could not start (more than TF_MAX_CONTEXTS at once):
-             * the sequence is not doing what the program says. Stop it,
-             * outputs to their safe state, and say why (2026-11-12). */
-            scheduler_stop_all(&dev->scheduler);
-            dev->scheduler.context_overflow = false;
-            dev->state = TF_ENGINE_ERROR;
-            dev->fault = "branches";
-            /* The sequence was stopped here: the board layer must follow
-             * (alarm, status LED), as after a STOP. */
-            dev->needs_sync = true;
-        }
         refresh_engine_state(dev);
         tf_engine_state_t state = dev->state;
         bool loaded = dev->program_loaded;
@@ -1081,6 +1096,10 @@ size_t tf_dispatch_command(tf_device_t *dev, const char *js, size_t len, char *o
     size_t out_len = 0;
     if (dispatch_short_lock(dev, cmd, out_json, out_cap, &out_len)) {
         return out_len;
+    }
+
+    if (strcmp(cmd, "PING_PLUG") == 0 || strcmp(cmd, "PLUG_CONFIG") == 0) {
+        return dispatch_plug_http(dev, js, toks, cmd, out_json, out_cap);
     }
 
     engine_take(dev);
