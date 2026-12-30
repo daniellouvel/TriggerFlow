@@ -1,0 +1,9 @@
+{
+  "name": "triggerflow-notice-pdf",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fabrication du PDF de la notice utilisateur",
+  "dependencies": {
+    "marked": "12.0.2"
+  }
+}

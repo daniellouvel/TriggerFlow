@@ -4,6 +4,8 @@ Cette notice explique comment alimenter et configurer la carte TriggerFlow, util
 
 La version à lire d'une traite est le fichier **[TriggerFlow-notice-utilisateur.pdf](TriggerFlow-notice-utilisateur.pdf)**. Les chapitres ci-dessous en sont le texte source.
 
+Pour refabriquer ce PDF après une modification : [outils-pdf/README.md](outils-pdf/README.md).
+
 ## Sommaire
 
 | N° | Chapitre |
