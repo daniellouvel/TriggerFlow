@@ -51,6 +51,10 @@
     font: inherit; padding: 8px; border-radius: 8px; border: 2px solid var(--line); color: var(--text);
     background: var(--bg); color: var(--text); width: 100%; box-sizing: border-box;
   }
+  select {
+    font: inherit; padding: 8px; border-radius: 8px; border: 2px solid var(--line);
+    background: var(--bg); color: var(--text); width: 100%; box-sizing: border-box;
+  }
   .small { min-width: 96px; }
   .hidden { display: none; }
 </style>
@@ -80,6 +84,24 @@
     <h2>Délais et impulsions</h2>
     <div id="delays"></div>
     <p class="note" id="delays-empty">Aucun programme chargé : envoyez-le depuis l'éditeur.</p>
+  </section>
+
+  <section class="card hidden" id="valves-card">
+    <h2>Alimentation 12 V</h2>
+    <label for="valve-limit">Électrovannes ouvertes en même temps, au plus</label>
+    <div class="delay-row">
+      <select id="valve-limit">
+        <option value="0">Sans limite (bloc 8 A)</option>
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4 (bloc 6 A)</option>
+        <option value="5">5</option>
+      </select>
+      <button class="small" id="btn-valve-limit">Appliquer</button>
+    </div>
+    <div class="muted" id="valve-msg" aria-live="polite"></div>
+    <p class="note">Au-delà, la vanne en trop reste fermée et la séquence continue. Réglage gardé par la carte, même sans courant.</p>
   </section>
 
   <section class="card">
@@ -140,8 +162,11 @@
       if (shootMode) notes.push("Mode tir : le Wi-Fi de la carte se coupe une demi-seconde après le démarrage et revient à la fin du programme" +
         (shootMax > 0 ? ", ou au plus tard après " + shootMax + " min si le programme tourne encore (vous pourrez alors l'arrêter d'ici)." : " (sans limite de durée : un programme sans fin ne pourra s'arrêter que par l'éditeur en USB ou en coupant l'alimentation).") +
         " Cette page perdra la liaison pendant l'exécution. Les prises commandées pendant le tir le seront à la fin.");
+      if (s.valves_refused > 0) notes.push("Limite de " + s.valve_limit + " vanne(s) atteinte : " + s.valves_refused +
+        " ouverture(s) refusée(s) depuis le dernier démarrage.");
+      showValveLimit(s);
       $("detail").textContent = notes.join(" ");
-      $("detail").className = "muted " + (s.fault ? "bad" : "");
+      $("detail").className = "muted " + (s.fault ? "bad" : s.valves_refused > 0 ? "warn" : "");
       const wasLoaded = programLoaded;
       programLoaded = !!s.program_loaded;
       setButtons(state);
@@ -156,6 +181,34 @@
       setButtons(null);
     }
   }
+
+  /* Limite de vannes ouvertes ensemble (2026-12-30) : la valeur de la carte est
+   * affichée tant que l'utilisateur n'a pas choisi autre chose dans la liste. */
+  let valveLimitEdited = false;
+  function showValveLimit(s) {
+    if (typeof s.valve_limit !== "number") return;
+    $("valves-card").classList.remove("hidden");
+    $("btn-valve-limit").disabled = s.state === "RUNNING" || s.state === "PAUSED";
+    /* 6 vannes sur 6 : la même chose que sans limite. */
+    if (!valveLimitEdited) $("valve-limit").value = String(s.valve_limit >= 6 ? 0 : s.valve_limit);
+  }
+  $("valve-limit").onchange = () => {
+    valveLimitEdited = true;
+    $("valve-msg").textContent = "Pas encore appliqué.";
+    $("valve-msg").className = "muted warn";
+  };
+  $("btn-valve-limit").onclick = async () => {
+    const max = Number($("valve-limit").value);
+    try {
+      await api({ cmd: "SET_VALVE_LIMIT", max });
+      valveLimitEdited = false;
+      $("valve-msg").textContent = max === 0 ? "Enregistré : sans limite." : "Enregistré : " + max + " au plus.";
+      $("valve-msg").className = "muted ok";
+    } catch (e) {
+      $("valve-msg").textContent = "Non enregistré : " + e.message;
+      $("valve-msg").className = "muted bad";
+    }
+  };
 
   async function loadProgram() {
     const box = $("delays");
@@ -285,6 +338,7 @@
       case "output": return "Sortie " + e.channel + " : " + (e.value ? "on" : "off");
       case "pulse": return "Impulsion " + e.channel + " : " + e.value + " µs";
       case "input": return "Entrée " + e.channel;
+      case "valve_refused": return "Refusée : " + e.channel + " (déjà " + e.value + " vanne(s) ouverte(s))";
       case "plug": return "Prise : " + (e.value ? "allumer" : "éteindre") + " (bloc n° " + e.node_index + ")";
       case "plug_fail": return "Prise injoignable : " + e.address;
       default: return e.kind;

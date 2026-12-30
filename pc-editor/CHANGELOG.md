@@ -10,6 +10,7 @@ Règle : la version éditeur évolue indépendamment de la version firmware (`fi
 - Bloc Départ, en mode tir : « Wi-Fi coupé au plus » (paramètre `shoot_max_min`, 5 minutes par défaut, 0 = sans limite). Passé ce délai, le Wi-Fi revient même si le programme tourne encore, pour que le téléphone puisse l'arrêter.
 - Pastille « plan » sur chaque bloc du programme chargé sur la carte : « fixe » (date calculée à l'avance, avec son décalage en µs), « front » (attend une entrée) ou « moteur » (décidé à l'exécution). Elle vient de la commande `GET_PLAN` (firmware 0.3.12 requis ; sans réponse de la carte, aucune pastille). Lue après chaque envoi, téléchargement ou connexion. Vérifié : compilation, `npm run lint` et `npm test` (57 tests) ; **non vérifié à l'écran ni avec une carte**.
 - Menu « Éditeur » : case « Afficher les pastilles « fixe / front / moteur » sur les blocs » (cochée par défaut, mémorisée dans le navigateur). Décochée, les pastilles ne s'affichent plus ; la carte est toujours interrogée (`GET_PLAN`).
+- Journal et moniteur E/S : une vanne refusée par la limite de vannes de la carte (firmware 0.3.15) est annoncée en clair. La limite se règle sur la page du téléphone, pas dans l'éditeur.
 - Information quand un programme en mode tir contient une prise connectée : ses commandes pendant le tir partent à la fin, avec quelques secondes de retard.
 
 ### Modifié

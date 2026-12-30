@@ -68,10 +68,13 @@ Chaque trame est délimitée ainsi, pour permettre la resynchronisation après u
 | `GET_SENSORS` | PC→MCU | — | Lecture des entrées capteur de la carte, quand elle en a (réponse fournie par le HAL). Sinon `{"ok":false,"error":"no sensor inputs on this board"}` |
 | `GET_OUTPUTS` | PC→MCU | — | Lecture seule du niveau réel des sorties numériques du programme. Ne modifie aucune sortie. Ajoutée le 2026-11-15 (firmware 0.3.1) |
 | `SET_PLUG` | PC→MCU | adresse de prise, action `on` ou `off` | ACK — commande manuelle d'une prise **du programme**, hors séquence uniquement. Refusée sinon. Ajoutée le 2026-11-15 (firmware 0.3.1) |
+| `SET_VALVE_LIMIT` | PC→MCU | `max` : entier de 0 à 6 | ACK — nombre de vannes ouvertes en même temps, au plus ; 0 = sans limite (défaut). Gardé en mémoire non volatile de la carte, pas dans le programme. Refusée pendant une séquence. Autorisée depuis la page web. Ajoutée le 2026-12-30 (firmware 0.3.15) |
 | `GET_WIFI` / `SET_WIFI` | PC→MCU | identifiants du réseau de la carte | Lecture sans mot de passe / écriture en mémoire non volatile. Ajoutées le 2026-11-13 |
 | `PING_PLUG` / `PLUG_CONFIG` | PC→MCU | adresse de prise (et réglages) | Lecture de réponse / réglage des voyants et de l'état au démarrage. Ajoutées le 2026-11-13 |
 
 **Champ `lost` de `GET_STATUS` (2026-12-04, firmware 0.3.12).** `"lost":{"paused":N,"no_waiter":N,"stale":N,"queue":N}` compte les fronts d'entrée qui n'ont rien déclenché : reçus pendant une PAUSE, sans contexte en attente, périmés, ou perdus par débordement de la file ISR. Les trois premiers sont comptés par exécution, `queue` depuis le démarrage de la carte. Un front n'est jamais perdu sans trace.
+
+**Limite de vannes (2026-12-30, firmware 0.3.15).** `GET_STATUS` renvoie toujours `"valve_limit":N` (0 = sans limite) et `"valves_refused":N`, ouvertures refusées depuis le dernier START. Chaque refus ajoute au journal `{"kind":"valve_refused","channel":"Vanne 5","value":4}` (`value` = la limite). `SET_OUTPUT` sur une vanne en trop répond `too many valves open`.
 
 Chaque commande de contrôle reçoit un ACK/NACK explicite avec code d'erreur — jamais de timeout silencieux côté GUI.
 

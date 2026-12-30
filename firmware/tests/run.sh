@@ -52,6 +52,7 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_status_led.c \
     test_test_generator.c \
     test_isr_shots.c \
+    test_valve_limit.c \
     main.c \
     -o "$OUT" -lm
 

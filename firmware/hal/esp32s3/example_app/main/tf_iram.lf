@@ -46,6 +46,10 @@ entries:
     hal_esp32s3:ensure_soft_pulse_timer (noflash)
     hal_esp32s3:ensure_digital_configured (noflash)
     hal_esp32s3:board_pin_is_input (noflash)
+    # Valve limit (2026-12-30): valve_may_open() is IRAM_ATTR already.
+    hal_esp32s3:valve_index_of (noflash)
+    hal_esp32s3:valve_open (noflash)
+    hal_esp32s3:hal_valve_limit (noflash)
 
 [mapping:tf_rmt_iram]
 archive: libesp_driver_rmt.a
