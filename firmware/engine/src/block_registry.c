@@ -160,6 +160,14 @@ static bool shot_done(const ExecContext *ctx, uint32_t *fired_tick) {
     return ctx->carry_seq != 0 && hal_output_claim(ctx->carry_seq, ctx->node_index, fired_tick);
 }
 
+/* The HAL refused to open a valve: too many open already (2026-12-30). The
+ * valve stays closed, the graph goes on at the programmed times, and the
+ * refusal is journalled and counted. */
+static void valve_refused(Scheduler *s, uint16_t channel) {
+    s->valves_refused++;
+    tf_log_push(TF_LOG_VALVE_REFUSED, hal_now_ticks(), channel, hal_valve_limit());
+}
+
 static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     /* Impulsion mode (2026-09-18, state=="pulse"): fires once via the
      * exact same autonomous-peripheral mechanism as exec_pulse_output
@@ -189,12 +197,17 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
         uint32_t command = ticks + node->latency_ticks;
         uint32_t started = hal_now_ticks();
         uint32_t fired = 0;
+        bool done = true;
         if (shot_done(ctx, &fired)) {
             started = fired;
         } else {
-            hal_pulse_output(node->channel, command);
+            done = hal_pulse_output(node->channel, command);
         }
-        tf_log_push(TF_LOG_PULSE, started, node->channel, command);
+        if (done) {
+            tf_log_push(TF_LOG_PULSE, started, node->channel, command);
+        } else {
+            valve_refused(s, node->channel);
+        }
         /* The graph holds for the response time, plus the impulsion under
          * pulseWait "on" (the valve has then closed) -- same ref_tick rule as
          * exec_delay. */
@@ -206,12 +219,18 @@ static exec_result_t exec_digital_output(Scheduler *s, ExecContext *ctx, const N
         return EXEC_CONTINUE;
     }
     uint32_t written = 0;
+    bool done = true;
     if (!shot_done(ctx, &written)) {
-        hal_digital_write(node->channel, node->out_state != 0);
+        done = hal_digital_write(node->channel, node->out_state != 0);
         written = hal_now_ticks();
     }
-    tf_log_push(TF_LOG_OUTPUT_WRITE, written, node->channel, node->out_state != 0);
-    scheduler_set_node_value(s, ctx->node_index, node->out_state != 0 ? 1 : 0);
+    if (done) {
+        tf_log_push(TF_LOG_OUTPUT_WRITE, written, node->channel, node->out_state != 0);
+    } else {
+        valve_refused(s, node->channel);
+    }
+    /* A refused valve is closed: a LOGIC reading this block must see 0. */
+    scheduler_set_node_value(s, ctx->node_index, done && node->out_state != 0 ? 1 : 0);
     if (node->latency_ticks > 0) {
         /* Response time (2026-11-12): hold so the graph resumes when the
          * valve has actually opened, as the program was written. */
@@ -243,8 +262,12 @@ static exec_result_t exec_smart_plug(Scheduler *s, ExecContext *ctx, const NodeI
 static exec_result_t exec_pwm(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
     (void)ctx;
     bool on = node->out_state != 0;
-    hal_pwm_write(node->channel, on, node->pwm_duty_pct, node->pwm_freq_hz);
-    tf_log_push(TF_LOG_OUTPUT_WRITE, hal_now_ticks(), node->channel, on);
+    if (hal_pwm_write(node->channel, on, node->pwm_duty_pct, node->pwm_freq_hz)) {
+        tf_log_push(TF_LOG_OUTPUT_WRITE, hal_now_ticks(), node->channel, on);
+    } else {
+        valve_refused(s, node->channel);
+        on = false;
+    }
     scheduler_set_node_value(s, ctx->node_index, on ? 1 : 0);
     return EXEC_CONTINUE;
 }
@@ -302,13 +325,15 @@ static exec_result_t exec_chrono(Scheduler *s, ExecContext *ctx, const NodeIR *n
  * pulse to an autonomous peripheral and returns immediately -- the "arm
  * and forget" pattern from hal.h and docs/06-moteur-de-blocs.md §6.2. */
 static exec_result_t exec_pulse_output(Scheduler *s, ExecContext *ctx, const NodeIR *node) {
-    (void)s;
     uint32_t started = hal_now_ticks(); /* before the call: see exec_digital_output */
     uint32_t fired = 0;
     if (shot_done(ctx, &fired)) {
         started = fired;
     } else {
-        hal_pulse_output(node->channel, node->duration_ticks);
+        if (!hal_pulse_output(node->channel, node->duration_ticks)) {
+            valve_refused(s, node->channel);
+            return EXEC_CONTINUE;
+        }
     }
     tf_log_push(TF_LOG_PULSE, started, node->channel, node->duration_ticks);
     return EXEC_CONTINUE;

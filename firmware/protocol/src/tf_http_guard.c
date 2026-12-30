@@ -4,7 +4,7 @@
 
 static const char *const ALLOWED[] = {
     "GET_STATUS", "DOWNLOAD_PROGRAM", "START", "PAUSE", "RESUME", "STOP", "SET_TRIM",
-    "GET_TRIMS", "PEEK_LOG",
+    "GET_TRIMS", "PEEK_LOG", "SET_VALVE_LIMIT",
 };
 
 bool tf_http_command_allowed(const char *body, size_t len) {

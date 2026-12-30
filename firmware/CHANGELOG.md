@@ -6,6 +6,27 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.15 — 2026-12-30 (non publiée)
+
+### Ajouté
+- Limite du nombre d'électrovannes ouvertes en même temps, pour un bloc 12 V de 6 A (décision du 29/10/2026, point F1 de l'audit du 2/11/2026). **Désactivée par défaut** : sans réglage, le comportement est celui de la 0.3.14.
+- Réglage `SET_VALVE_LIMIT` (`max`, 0 à 6, 0 = sans limite), gardé par la carte, accessible sur la page du téléphone (« Alimentation 12 V »). C'est un réglage de la carte, pas du programme : il dépend du bloc branché.
+- Quand la limite est atteinte (choix de l'utilisateur, 30/12/2026), la vanne en trop reste fermée et la séquence continue aux heures prévues. Le refus est compté dans `GET_STATUS` (`valves_refused`), écrit dans le journal (`valve_refused`) et vaut 0 pour un bloc `Logique`.
+- Chemins couverts, tous dans le HAL sous le verrou des tirs : tâche moteur (marche et impulsion), tirs d'interruption (entrée, délai, jonction repliée, reprise après PAUSE), `SET_OUTPUT`, état de sécurité au STOP, PWM sur une vanne.
+- Une impulsion à qui il reste 200 µs ou moins ne compte plus, pour que des vannes qui se suivent sans pause ne soient pas refusées. Deux vannes peuvent donc se chevaucher 200 µs au plus en plus de la limite.
+
+### Modifié
+- Avec une limite réglée, l'interruption lance d'abord les flashs et les fermetures, puis les ouvertures de vanne.
+- STOP éteint d'abord les sorties, puis allume celles dont l'état de sécurité est « Activé ».
+
+### État
+- Suite hôte verte (1409 vérifications, `test_valve_limit.c`, interruptions simulées).
+- Compile en configuration V3 (ESP-IDF v6.0), compilé hors du PC de développement avec TinyUSB pris sur GitHub : à recompiler sur le PC avant de flasher. Configuration DevKit et `esp32c3_poc` non compilées.
+- Script d'essai pour la carte : `tools/valve_limit_test.py` (30 vérifications), passé seulement contre le moteur et le HAL simulé.
+- **Non testé sur la carte** : rien de cette version n'a été flashé. Latence du flash **non mesurée** avec ce code.
+- Pas de durée maximale d'ouverture (choix de l'utilisateur, 30/12/2026).
+- Limite connue : deux branches exécutées par la tâche moteur au même instant (sans tir d'interruption) sont traitées dans l'ordre des fils ; si l'ouverture passe avant la fermeture, elle est refusée.
+
 ## 0.3.14 — 2026-12-04 (non publiée)
 
 Étape E5 du plan « moteur hybride » : jonctions repliées. Étape E4 (armer toute une chaîne de DELAY à l'avance) abandonnée : elle n'apporte un gain que si un DELAY est plus court que le délai du moteur (~25 à 40 µs), pour un risque de double sortie et une modification du HAL.

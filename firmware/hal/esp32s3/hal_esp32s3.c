@@ -7,6 +7,8 @@
 #include "esp_private/rmt.h" /* rmt_get_channel_id(), for the preloaded pulse */
 #include "hal/rmt_ll.h"
 #include "hal/gpio_ll.h" /* gpio_ll_set_level(), from the output-firing ISRs */
+#include "soc/gpio_reg.h" /* GPIO_OUT_REG, GPIO_OUT1_REG: what the valve pins are driven to */
+#include "tf_valve_limit.h"
 #include "driver/mcpwm_prelude.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_timer.h"
@@ -163,6 +165,112 @@ int hal_esp32s3_channel_input_index(uint16_t channel) {
     return s_channel_pin[channel]->input_index;
 }
 
+/* --- Valve limit (2026-12-30, tf_valve_limit.h) -----------------------
+ *
+ * What is open is read from the GPIO output registers, never from a copy
+ * kept here: whoever closes a valve (esp_timer, STOP, manual command) needs
+ * no bookkeeping, and nothing can drift. Only the date a pulse is due to end
+ * is kept, to let one valve take over from another. "Count, then open" is
+ * done under s_shot_lock, the lock of the interrupt shots: an interrupt can
+ * never open a valve between the engine's count and its write. */
+static portMUX_TYPE s_shot_lock = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint8_t s_valve_limit; /* 0 = no limit */
+static uint8_t s_valve_gpio[TF_VALVE_COUNT];
+static int s_valve_count; /* 0 on the DevKit build: no named valve, no limit */
+static tf_valve_pulse_t s_valve_pulse[TF_VALVE_COUNT];
+static volatile uint32_t s_valve_pwm_mask; /* valves driven by the MCPWM, which the output register does not show */
+
+static int valve_index_of(gpio_num_t gpio) {
+    for (int i = 0; i < s_valve_count; i++) {
+        if (s_valve_gpio[i] == (uint8_t)gpio) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* s_shot_lock held. Register reads only: also called from the ISRs. */
+static bool IRAM_ATTR valve_may_open(int valve, uint32_t now) {
+    if (s_valve_limit == 0) {
+        return true;
+    }
+    uint32_t out0 = REG_READ(GPIO_OUT_REG);
+    uint32_t out1 = REG_READ(GPIO_OUT1_REG);
+    uint32_t open = s_valve_pwm_mask;
+    for (int i = 0; i < s_valve_count; i++) {
+        uint8_t gpio = s_valve_gpio[i];
+        if (((gpio < 32 ? out0 >> gpio : out1 >> (gpio - 32)) & 1u) != 0) {
+            open |= 1u << i;
+        }
+    }
+    return tf_valve_may_open(s_valve_limit, open, s_valve_pulse, valve, now);
+}
+
+/* Drives a valve pin high if the limit allows it. width 0 = held open. */
+static bool valve_open(int valve, gpio_num_t gpio, uint32_t width) {
+    portENTER_CRITICAL(&s_shot_lock);
+    uint32_t now = hal_now_ticks();
+    bool ok = valve_may_open(valve, now);
+    if (ok) {
+        gpio_ll_set_level(&GPIO, gpio, 1);
+        s_valve_pulse[valve] = (tf_valve_pulse_t){ .timed = width > 0, .start = now, .width = width };
+    }
+    portEXIT_CRITICAL(&s_shot_lock);
+    return ok;
+}
+
+static void valve_limit_init(void) {
+    size_t count = 0;
+    const tf_board_pin_t *pins = tf_board_pins(&count);
+    s_valve_count = 0;
+    for (size_t i = 0; i < count && s_valve_count < TF_VALVE_COUNT; i++) {
+        if (pins[i].is_valve) {
+            s_valve_gpio[s_valve_count++] = (uint8_t)pins[i].gpio;
+        }
+    }
+    memset(s_valve_pulse, 0, sizeof(s_valve_pulse));
+    s_valve_pwm_mask = 0;
+    s_valve_limit = 0;
+
+    /* The stored limit is read here, before anything can open a valve. Same
+     * recovery as wifi_start_from_nvs(), which runs later. */
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        if (nvs_flash_erase() == ESP_OK) err = nvs_flash_init();
+    }
+    nvs_handle_t handle;
+    uint8_t stored = 0;
+    if (err == ESP_OK) {
+        err = nvs_open("valves", NVS_READONLY, &handle);
+        if (err == ESP_OK) {
+            err = nvs_get_u8(handle, "max_open", &stored);
+            nvs_close(handle);
+        }
+    }
+    if (err == ESP_OK && stored <= TF_VALVE_LIMIT_MAX) {
+        s_valve_limit = stored;
+    } else if (err != ESP_ERR_NVS_NOT_FOUND) { /* not found: never set, no limit */
+        ESP_LOGW(TAG, "valve limit unreadable (%s): no limit in force", esp_err_to_name(err));
+    }
+}
+
+uint8_t hal_valve_limit(void) {
+    return s_valve_limit;
+}
+
+bool hal_valve_limit_store(uint8_t max_open) {
+    nvs_handle_t handle;
+    if (nvs_open("valves", NVS_READWRITE, &handle) != ESP_OK) {
+        return false;
+    }
+    bool ok = nvs_set_u8(handle, "max_open", max_open) == ESP_OK && nvs_commit(handle) == ESP_OK;
+    nvs_close(handle);
+    if (ok) {
+        s_valve_limit = max_open;
+    }
+    return ok;
+}
+
 static bool channel_is_servo(uint16_t channel) {
     return channel < TF_ESP32S3_MAX_CHANNELS && s_channel_pin[channel] != NULL &&
            strcmp(s_channel_pin[channel]->name, "Servo") == 0;
@@ -299,6 +407,7 @@ void hal_esp32s3_init(void) {
     s_gpio_isr_service_installed = true;
 
     init_board_pins();
+    valve_limit_init();
 }
 
 static void detach_input_isr(gpio_num_t gpio) {
@@ -401,18 +510,23 @@ static void ensure_digital_configured(gpio_num_t gpio) {
     s_digital_configured[gpio] = true;
 }
 
-void hal_digital_write(uint16_t channel, bool level) {
+bool hal_digital_write(uint16_t channel, bool level) {
     int bit = channel_expander_bit(channel);
     if (bit >= 0) {
         tf_v3_expander_write(bit, level);
-        return;
+        return true;
     }
     gpio_num_t gpio = channel_gpio(channel);
     if (gpio == GPIO_NUM_NC) {
-        return;
+        return true;
     }
     ensure_digital_configured(gpio);
+    int valve = level ? valve_index_of(gpio) : -1;
+    if (valve >= 0) {
+        return valve_open(valve, gpio, 0);
+    }
     gpio_set_level(gpio, level ? 1 : 0);
+    return true;
 }
 
 bool hal_digital_read(uint16_t channel) {
@@ -738,20 +852,30 @@ static bool ensure_soft_pulse_timer(gpio_num_t gpio) {
     return true;
 }
 
-static void soft_pulse(gpio_num_t gpio, uint32_t width_ticks) {
+/* false: a valve the limit does not let open; it is closed. */
+static bool soft_pulse(gpio_num_t gpio, uint32_t width_ticks) {
     if (!ensure_soft_pulse_timer(gpio)) {
-        return;
+        return true;
     }
     ensure_digital_configured(gpio);
     /* A pulse still running is restarted from now with the new width,
      * not queued behind the first as RMT would. */
     esp_timer_stop(s_soft_pulse_timer[gpio]);
-    gpio_set_level(gpio, 1);
+    int valve = valve_index_of(gpio);
+    if (valve < 0) {
+        gpio_set_level(gpio, 1);
+    } else if (!valve_open(valve, gpio, width_ticks)) {
+        /* An open valve is only refused in the last TF_VALVE_HANDOVER_US of
+         * its pulse, whose end was just cancelled: close it now. */
+        gpio_set_level(gpio, 0);
+        return false;
+    }
     esp_err_t err = esp_timer_start_once(s_soft_pulse_timer[gpio], width_ticks);
     if (err != ESP_OK) {
         gpio_set_level(gpio, 0); /* never leave a load on without its end */
         ESP_LOGW(TAG, "esp_timer_start_once failed on GPIO%d: %s", (int)gpio, esp_err_to_name(err));
     }
+    return true;
 }
 
 /* Fire-and-forget calibrated pulse (docs/06-moteur-de-blocs.md §6.2):
@@ -799,9 +923,9 @@ static void expander_pulse(int bit, uint32_t width_ticks) {
     }
 }
 
-void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
+bool hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
     if (width_ticks == 0) {
-        return;
+        return true;
     }
     if (width_ticks > TF_ESP32S3_PULSE_MAX_TICKS) {
         ESP_LOGW(TAG, "pulse width %" PRIu32 "us on channel %u clamped to %uus",
@@ -811,11 +935,11 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
     int bit = channel_expander_bit(channel);
     if (bit >= 0) {
         expander_pulse(bit, width_ticks);
-        return;
+        return true;
     }
     gpio_num_t gpio = channel_gpio(channel);
     if (gpio == GPIO_NUM_NC) {
-        return;
+        return true;
     }
     /* Never creates the RMT channel here (2026-12-02): this runs in the
      * engine task on Core 1, where creating one failed on the V3 board, and
@@ -829,8 +953,9 @@ void hal_pulse_output(uint16_t channel, uint32_t width_ticks) {
             rmt_pulse(slot, width_ticks);
         }
     } else {
-        soft_pulse(gpio, width_ticks);
+        return soft_pulse(gpio, width_ticks);
     }
+    return true;
 }
 
 /* Creates the RMT channel for `channel` before any pulse, out of the engine
@@ -936,6 +1061,7 @@ typedef struct {
     bool     on_input;
     bool     level;
     int8_t   rmt_hw;
+    int8_t   valve;      /* valve this shot opens (tf_valve_limit.h), -1 = none */
     uint8_t  gpio;
     uint16_t seq;
     uint16_t node;
@@ -947,8 +1073,6 @@ typedef struct {
 } tf_shot_t;
 static DRAM_ATTR tf_shot_t s_shots[TF_SHOT_MAX];
 static DRAM_ATTR volatile int s_shots_armed; /* ARMED entries: lets the ISRs skip the scan */
-static portMUX_TYPE s_shot_lock = portMUX_INITIALIZER_UNLOCKED;
-
 static void IRAM_ATTR shot_fire(tf_shot_t *e, uint32_t now) {
     switch (e->kind) {
     case SHOT_RMT:
@@ -962,9 +1086,56 @@ static void IRAM_ATTR shot_fire(tf_shot_t *e, uint32_t now) {
         gpio_ll_set_level(&GPIO, e->gpio, 1);
         break;
     }
+    if (e->valve >= 0) {
+        s_valve_pulse[e->valve] = (tf_valve_pulse_t){
+            .timed = e->kind == SHOT_SOFT_PULSE, .start = now, .width = e->width };
+    }
     e->state = SHOT_FIRED;
     e->fired_tick = now + e->lead;
     s_shots_armed--;
+}
+
+/* Inlined: 32 calls per interrupt would show in the flash latency. */
+FORCE_INLINE_ATTR bool shot_due(const tf_shot_t *e, bool on_input, uint16_t channel, uint32_t now) {
+    if (e->state != SHOT_ARMED || e->on_input != on_input) {
+        return false;
+    }
+    return on_input ? e->input_channel == channel : (int32_t)(now - e->tick) >= 0;
+}
+
+/* Fires every shot due, s_shot_lock held. With a valve limit, the shots that
+ * open a valve go last: the flashes are not held up by the count, and a valve
+ * closed by this same interrupt has already made room. One that finds no room
+ * is withdrawn, not fired; the engine then tries it itself (hal.h). */
+FORCE_INLINE_ATTR void shots_fire_due(bool on_input, uint16_t channel, uint32_t now) {
+    bool limited = s_valve_limit != 0;
+    bool valves_left = false;
+    for (int i = 0; i < TF_SHOT_MAX; i++) {
+        tf_shot_t *e = &s_shots[i];
+        if (!shot_due(e, on_input, channel, now)) {
+            continue;
+        }
+        if (limited && e->valve >= 0) {
+            valves_left = true;
+            continue;
+        }
+        shot_fire(e, now);
+    }
+    if (!valves_left) {
+        return;
+    }
+    for (int i = 0; i < TF_SHOT_MAX; i++) {
+        tf_shot_t *e = &s_shots[i];
+        if (!shot_due(e, on_input, channel, now)) {
+            continue;
+        }
+        if (valve_may_open(e->valve, now)) {
+            shot_fire(e, now);
+        } else {
+            e->state = SHOT_FREE;
+            s_shots_armed--;
+        }
+    }
 }
 
 static void IRAM_ATTR shots_fire_timer(void) {
@@ -973,12 +1144,7 @@ static void IRAM_ATTR shots_fire_timer(void) {
     }
     uint32_t now = hal_now_ticks();
     portENTER_CRITICAL_ISR(&s_shot_lock);
-    for (int i = 0; i < TF_SHOT_MAX; i++) {
-        tf_shot_t *e = &s_shots[i];
-        if (e->state == SHOT_ARMED && !e->on_input && (int32_t)(now - e->tick) >= 0) {
-            shot_fire(e, now);
-        }
-    }
+    shots_fire_due(false, 0, now);
     portEXIT_CRITICAL_ISR(&s_shot_lock);
 }
 
@@ -987,12 +1153,7 @@ static void IRAM_ATTR shots_fire_input(uint16_t channel, uint32_t now) {
         return;
     }
     portENTER_CRITICAL_ISR(&s_shot_lock);
-    for (int i = 0; i < TF_SHOT_MAX; i++) {
-        tf_shot_t *e = &s_shots[i];
-        if (e->state == SHOT_ARMED && e->on_input && e->input_channel == channel) {
-            shot_fire(e, now);
-        }
-    }
+    shots_fire_due(true, channel, now);
     portEXIT_CRITICAL_ISR(&s_shot_lock);
 }
 
@@ -1054,6 +1215,7 @@ bool hal_output_schedule(const hal_shot_t *shot) {
     e.width = shot->width_ticks;
     e.lead = shot->lead_ticks;
     e.rmt_hw = -1;
+    e.valve = (int8_t)((shot->pulse || shot->level) ? valve_index_of(gpio) : -1);
     if (shot->lead_ticks > 0 && (!shot->pulse || rmt_slot_of(gpio) < 0)) {
         return false; /* only the RMT can time the rest before the pulse */
     }
@@ -1244,22 +1406,28 @@ static void ensure_pwm_configured(gpio_num_t gpio) {
  * off stops the timer and forces the generator low rather than just
  * leaving it wherever the waveform happened to be mid-cycle, so "off" is
  * always a clean, deterministic level. */
-void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz) {
+bool hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_hz) {
     gpio_num_t gpio = channel_gpio(channel);
     ensure_pwm_configured(gpio);
     if (gpio == GPIO_NUM_NC || s_pwm_timer[gpio] == NULL) {
-        return;
+        return true;
     }
+    int valve = valve_index_of(gpio);
     if (!on) {
         mcpwm_timer_start_stop(s_pwm_timer[gpio], MCPWM_TIMER_STOP_EMPTY);
         mcpwm_generator_set_force_level(s_pwm_gen[gpio], 0, true);
+        if (valve >= 0) {
+            portENTER_CRITICAL(&s_shot_lock);
+            s_valve_pwm_mask &= ~(1u << valve);
+            portEXIT_CRITICAL(&s_shot_lock);
+        }
         if (channel_is_servo(channel)) {
             /* V3: the servo's 6 V supply (LM2596, ON/OFF from the
              * MCP23017) follows its PWM, so a stopped servo draws nothing
              * and can't twitch on noise. */
             tf_v3_expander_write(TF_V3_EXP_SERVO_OFF, true);
         }
-        return;
+        return true;
     }
     if (channel_is_servo(channel)) {
         tf_v3_expander_write(TF_V3_EXP_SERVO_OFF, false);
@@ -1273,14 +1441,30 @@ void hal_pwm_write(uint16_t channel, bool on, uint16_t duty_pct, uint32_t freq_h
     }
     uint32_t period_ticks = (freq_hz == 0) ? 0 : TF_ESP32S3_PWM_RESOLUTION_HZ / freq_hz;
     if (period_ticks == 0) {
-        return; /* freq_hz of 0, or too high to represent at this resolution -- no-op rather than divide by zero */
+        return true; /* freq_hz of 0, or too high to represent at this resolution -- no-op rather than divide by zero */
     }
     uint16_t clamped_duty = (duty_pct > 100) ? 100 : duty_pct;
+
+    /* The editor offers PWM on the servo only, but a program written by hand
+     * can name a valve: it counts like any other opening. */
+    if (valve >= 0) {
+        portENTER_CRITICAL(&s_shot_lock);
+        bool ok = valve_may_open(valve, hal_now_ticks());
+        if (ok) {
+            s_valve_pwm_mask |= 1u << valve;
+            s_valve_pulse[valve].timed = false;
+        }
+        portEXIT_CRITICAL(&s_shot_lock);
+        if (!ok) {
+            return false;
+        }
+    }
 
     mcpwm_generator_set_force_level(s_pwm_gen[gpio], -1, false); /* release any force-low left by a previous "off" */
     mcpwm_timer_set_period(s_pwm_timer[gpio], period_ticks);
     mcpwm_comparator_set_compare_value(s_pwm_cmpr[gpio], (uint32_t)(((uint64_t)period_ticks * clamped_duty) / 100));
     mcpwm_timer_start_stop(s_pwm_timer[gpio], MCPWM_TIMER_START_NO_STOP);
+    return true;
 }
 
 /* Runs in ISR context (gpio_isr_handler_add()'s own contract, same as

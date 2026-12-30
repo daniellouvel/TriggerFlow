@@ -583,8 +583,14 @@ void scheduler_stop_all(Scheduler *s) {
     memset(s->join_seq, 0, sizeof(s->join_seq));
     s->paused = false;
 
-    if (s->graph != NULL) {
+    /* Outputs that go off first, then those whose safe state is "on"
+     * (2026-12-30): with a valve limit, a valve kept open at STOP must find
+     * the others already closed, or it would be refused. */
+    for (int pass = 0; pass < 2 && s->graph != NULL; pass++) {
         for (int ch = 0; ch < TF_MAX_CHANNELS; ch++) {
+            bool goes_on = !s->graph->channel_is_pulse[ch] && s->graph->channel_has_safe_state[ch] &&
+                           s->graph->channel_safe_state[ch];
+            if (goes_on != (pass == 1)) continue;
             if (s->graph->channel_is_pulse[ch]) {
                 /* No safe *state* to restore -- just cut the transmission
                  * short (2026-09-18, see Graph.channel_is_pulse). Checked

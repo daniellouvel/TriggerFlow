@@ -3,6 +3,7 @@
 #include "tf_json.h"
 #include "tf_event_log.h"
 #include "hal.h"
+#include "tf_valve_limit.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -192,6 +193,7 @@ static const char *log_kind_name(tf_log_kind_t k) {
         case TF_LOG_NODE_EXEC: return "node_exec";
         case TF_LOG_MEASURE: return "measure";
         case TF_LOG_DELAY_CALC: return "delay_calc";
+        case TF_LOG_VALVE_REFUSED: return "valve_refused";
         default: return "?";
     }
 }
@@ -469,7 +471,34 @@ static size_t dispatch_locked(tf_device_t *dev, const char *js, const tf_json_to
         }
         char state_buf[8];
         tf_json_string(js, &toks[state_idx], state_buf, sizeof(state_buf));
-        hal_digital_write((uint16_t)ch, strcmp(state_buf, "on") == 0);
+        if (!hal_digital_write((uint16_t)ch, strcmp(state_buf, "on") == 0)) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"too many valves open\"}");
+        }
+        return respond(out_json, out_cap, "{\"ok\":true}");
+    }
+
+    /* Most valves open at once, 0 = no limit (2026-12-30): a setting of the
+     * board, kept in its non-volatile memory, for the 12 V supply in use.
+     * Applies to the next openings; closes nothing that is already open. */
+    if (strcmp(cmd, "SET_VALVE_LIMIT") == 0) {
+        refresh_engine_state(dev);
+        if (dev->state != TF_ENGINE_IDLE && dev->state != TF_ENGINE_ERROR) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"sequence active, stop it first\"}");
+        }
+        int max_idx = tf_json_object_get(js, toks, 0, "max");
+        /* A number, never a string or null: tf_json_number() reads those as
+         * 0, which would silently remove the limit. */
+        double max_open = -1.0;
+        if (max_idx >= 0 && toks[max_idx].type == TF_JSON_PRIMITIVE) {
+            char c = js[toks[max_idx].start];
+            if (c >= '0' && c <= '9') max_open = tf_json_number(js, &toks[max_idx]);
+        }
+        if (!(max_open >= 0.0 && max_open <= TF_VALVE_LIMIT_MAX) || max_open != (double)(int)max_open) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"max must be a whole number from 0 to 6\"}");
+        }
+        if (!hal_valve_limit_store((uint8_t)max_open)) {
+            return respond(out_json, out_cap, "{\"ok\":false,\"error\":\"could not store the valve limit\"}");
+        }
         return respond(out_json, out_cap, "{\"ok\":true}");
     }
 
@@ -867,6 +896,7 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
         unsigned lost_paused = (unsigned)dev->scheduler.lost_while_paused;
         unsigned lost_no_waiter = (unsigned)dev->scheduler.lost_no_waiter;
         unsigned lost_stale = (unsigned)dev->scheduler.lost_stale;
+        unsigned valves_refused = (unsigned)dev->scheduler.valves_refused;
         engine_give(dev);
         unsigned lost_queue = (dev->lost_queue_full != NULL) ? (unsigned)dev->lost_queue_full() : 0u;
 
@@ -874,7 +904,7 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
         if (state == TF_ENGINE_RUNNING) state_name = "RUNNING";
         else if (state == TF_ENGINE_PAUSED) state_name = "PAUSED";
         else if (state == TF_ENGINE_ERROR) state_name = "ERROR";
-        char buf[384];
+        char buf[448];
         int n = snprintf(buf, sizeof(buf), "{\"ok\":true,\"state\":\"%s\",\"program_loaded\":%s,\"waiting_input\":%s",
                          state_name, loaded ? "true" : "false", waiting ? "true" : "false");
         if (fault != NULL) {
@@ -896,6 +926,10 @@ static bool dispatch_short_lock(tf_device_t *dev, const char *cmd, char *out_jso
         n += snprintf(buf + n, sizeof(buf) - (size_t)n,
                       ",\"lost\":{\"paused\":%u,\"no_waiter\":%u,\"stale\":%u,\"queue\":%u}",
                       lost_paused, lost_no_waiter, lost_stale, lost_queue);
+        /* Valve limit in force (0 = none) and valves it left closed since the
+         * last START (2026-12-30). */
+        n += snprintf(buf + n, sizeof(buf) - (size_t)n, ",\"valve_limit\":%u,\"valves_refused\":%u",
+                      (unsigned)hal_valve_limit(), valves_refused);
         snprintf(buf + n, sizeof(buf) - (size_t)n, "}");
         *out_len = respond(out_json, out_cap, buf);
         return true;
