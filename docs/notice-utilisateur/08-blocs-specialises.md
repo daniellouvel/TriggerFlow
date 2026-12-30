@@ -4,8 +4,6 @@ Les blocs spécialisés sont des blocs de sortie et de connexion adaptés à un 
 
 Ils sont dans la palette **SPÉCIALISÉ**.
 
-> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** n'ont pas été vérifiés sur la carte.
-
 > **Sécurité.** Vanne, flash et appareil photo se branchent sur leur circuit de puissance séparé, alimenté à part (chapitre 1, section 1.2). Ne reliez jamais directement une de ces charges à la carte. Testez d'abord sans charge réelle, avec une LED et sa résistance, comme le conseille l'équipe de développement.
 
 ![Chaîne de blocs spécialisés](img/editeur-chaine-vanne.png)
@@ -35,6 +33,8 @@ Commande une électrovanne sur l'une des six sorties **Vanne 1 à Vanne 6**. C'e
 - **Temps de réponse à l'ouverture (ms)** : le délai que met la vanne à s'ouvrir après l'ordre. Il est rempli à partir du modèle.
 - **Enregistrer dans la configuration** : mémorise le modèle choisi pour cette sortie.
 
+**En mode Impulsion**, le panneau Électrovanne affiche la durée réelle de commande, par exemple : « Impulsion : la carte commande la vanne pendant 120 ms (100 ms + 20 ms de temps de réponse). La vanne s'ouvre à l'heure prévue et reste ouverte 100 ms. » Autrement dit, la carte **avance** l'ordre du temps de réponse de la vanne et **l'allonge d'autant**. La vanne s'ouvre à l'instant du programme et reste ouverte la durée que vous avez saisie. Ne retranchez donc pas vous-même le temps de réponse de la durée d'impulsion.
+
 Ce temps de réponse sert au **Délai calculé** : il permet de compenser le retard de la vanne pour que le liquide arrive au bon moment (chapitre 5, section 5.2).
 
 > **Attention à l'unité.** Le temps de réponse est en **millisecondes**. Une valeur de 0,02, ou une valeur de plusieurs milliers, est probablement une erreur d'unité. L'éditeur affiche alors un avertissement.
@@ -52,7 +52,7 @@ Envoie une impulsion au flash, sur l'une des quatre sorties **Flash 1 à Flash 4
 > **Tension de synchro du flash : à mesurer avant tout branchement.**
 > La sortie flash de la carte ne supporte que **24 V** au maximum. Certains anciens flashs présentent 100 à 400 V sur leur contact de synchro, ce qui détruirait la sortie de la carte.
 > 1. Mesurez la tension de synchro de chaque flash, au multimètre, flash allumé et hors tension de l'appareil qui le déclenche.
-> 2. **Au-delà de 24 V**, ne branchez pas le flash directement. Il faut un adaptateur **Safe-Sync** (boîtier externe à isolation optique, avec sa propre pile). **Ce boîtier est au stade de projet** : il n'est pas encore fabriqué ni mesuré. **[À CONFIRMER : disponibilité]**
+> 2. **Au-delà de 24 V**, ne branchez pas le flash directement. Il faut un adaptateur **Safe-Sync** (boîtier externe à isolation optique, avec sa propre pile). **Ce boîtier n'est pas encore disponible.**
 > 3. Tant que vous n'avez pas l'adaptateur, n'utilisez que des flashs dont la synchro est en dessous de 24 V.
 
 ### Réglages
@@ -83,7 +83,7 @@ Quand la puissance n'a pas été étalonnée, le retard est une **estimation** e
 
 ## 8.3 Déclencheur caméra
 
-Envoie une impulsion à l'appareil photo, sur la sortie **Déclencheur**. Une seconde sortie, **Mise au point**, est disponible pour un câble de mise au point. **[À CONFIRMER : usage réel de la sortie Mise au point avec l'appareil]**
+Envoie une impulsion à l'appareil photo, sur la sortie **Déclencheur**. Une seconde sortie, **Mise au point**, est disponible pour un câble de mise au point.
 
 ![Déclencheur caméra sélectionné](img/editeur-chaine-camera.png)
 
@@ -127,6 +127,7 @@ Allume ou éteint une prise Wi-Fi Shelly Plug S, placée ailleurs que sur la car
 - **Une prise absente de la liste**, sans nom, ou à adresse invalide, fait refuser le programme à l'envoi. Vérifiez la liste (chapitre 3).
 - **À la main, hors séquence** : la prise peut aussi être commandée depuis le moniteur d'E/S, en mode manuel (chapitre 2, section 2.10). Cette commande demande le firmware 0.3.1 ou plus.
 - **Pour que la prise réagisse**, elle doit être connectée au réseau de la carte (chapitre 1, section 1.3).
+- **En mode tir** (chapitre 4, section 4.2), le Wi-Fi de la carte est coupé pendant le programme, et la prise ne peut plus être jointe. Les commandes données **au début** du programme partent avant la coupure. Une commande donnée **pendant** le tir est **gardée** et part à la fin, au retour du Wi-Fi, avec quelques secondes de retard : la carte la renvoie chaque seconde pendant 30 secondes, le temps que la prise se reconnecte. L'éditeur le signale par un avertissement. N'utilisez donc pas une prise pour un instant précis pendant un tir ; servez-vous-en pour allumer ou éteindre avant et après.
 
 ---
 
@@ -170,9 +171,9 @@ La fenêtre se divise en trois parties :
 3. Renseignez l'**Impulsion par défaut (ms)** : la durée d'impulsion envoyée au flash pendant la série. Elle est pré-remplie avec la valeur de la sortie.
 4. Placez un **capteur de lumière** face au flash, branché sur une entrée (**Capteur de lumière**, par exemple Entrée 1). Réglez son **Seuil** (1650 mV par défaut) et son **Front**.
 5. Lancez la série. Le boîtier tire les éclairs un par un, et mesure le temps jusqu'à l'éclair. Le champ **Retard** affiche le résultat, « mesuré par la série ».
-6. Enregistrez le flash dans la bibliothèque : la moyenne, le minimum et le maximum sont gardés. **[À CONFIRMER : nombre d'éclairs et intervalle entre deux éclairs, non visibles sur la fenêtre actuelle]**
+6. Enregistrez le flash dans la bibliothèque : la moyenne, le minimum et le maximum sont gardés.
 
-> **Attention.** La série **déclenche le flash** plusieurs fois. Ne la lancez que sur une sortie qui commande un flash. Lancer une série exige une carte connectée **[À CONFIRMER]**.
+> **Attention.** La série **déclenche le flash** plusieurs fois. Ne la lancez que sur une sortie qui commande un flash. Lancer une série exige une carte connectée.
 
 **Saisie à la main** : si vous connaissez déjà le retard d'un flash pour une puissance, saisissez-le directement, en microsecondes, sans étalonnage. Il est alors marqué **saisi** dans la bibliothèque.
 
@@ -189,13 +190,3 @@ La fenêtre se divise en trois parties :
 | « Aucune prise définie » sur la Prise connectée | La liste des prises est vide | Ajoutez la prise dans Configuration › Prises connectées. |
 | La prise ne réagit pas, et le journal dit « non acquittée » | Prise hors du réseau de la carte, ou adresse fausse | Vérifiez l'adresse et que la prise est sur le réseau de la carte. |
 | La vanne reste ouverte après Arrêter | État au STOP sur **Activé** | Mettez l'état au STOP sur **Désactivé**, puis coupez l'alimentation de la vanne si besoin. |
-
----
-
-## À vérifier avant la publication de ce chapitre
-
-- Usage réel de la sortie **Mise au point** (point marqué [À CONFIRMER]).
-- Disponibilité et mesure de l'adaptateur Safe-Sync, et tension de synchro de chaque flash utilisé. **[À CONFIRMER]**
-- Précision du retard d'un flash étalonné, sur la carte. **[À FAIRE]**
-- Captures avec la carte branchée : série d'étalonnage en cours, prise qui répond, vanne en impulsion. **[À FAIRE]**
-- Seuil exact à partir duquel l'avertissement d'unité du temps de réponse s'affiche. **[À CONFIRMER]**

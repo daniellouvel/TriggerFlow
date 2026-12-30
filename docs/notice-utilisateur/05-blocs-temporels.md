@@ -2,8 +2,6 @@
 
 Les blocs temporels font attendre la séquence. Il y en a deux dans la palette **TEMPOREL** : **Délai**, qui attend une durée réglée, et **Délai calculé**, qui attend le moment où un objet mesuré arrive à une cible.
 
-> **Brouillon à valider.** Les points marqués **[À CONFIRMER]** n'ont pas été vérifiés sur la carte. **Aucune précision de temps n'est encore mesurée** : ce chapitre décrit ce que le bloc fait, pas l'écart qu'il peut avoir (voir section 5.4).
-
 ---
 
 ## 5.1 Délai
@@ -73,7 +71,7 @@ Un flash ou une vanne ne réagit pas à l'instant où on lui envoie l'ordre : il
 
 ### Le délai ne peut pas être grand
 
-Le délai calculé est plafonné à **10 s**. Un délai négatif (cible trop proche, ou correction supérieure au trajet) part tout de suite. **[À CONFIRMER : comportement exact sur la carte]**
+Le délai calculé est plafonné à **10 s**. Un délai négatif (cible trop proche, ou correction supérieure au trajet) part tout de suite.
 
 ### Ajuster pendant les essais
 
@@ -97,7 +95,18 @@ Ce réglage existe sur **Délai**, et peut être pris par défaut pour chaque no
 
 ## 5.4 Précision
 
-Les blocs temporels reposent sur les minuteurs matériels de la carte. Le temps réel d'un délai, son écart par rapport à la valeur réglée, et la régularité d'un déclenchement **ne sont pas encore mesurés**. Ne comptez pas sur une précision particulière avant que ces mesures soient faites.
+Les blocs temporels reposent sur les minuteurs matériels de la carte, pas sur l'ordinateur : une fois le programme envoyé, la précision ne dépend ni de l'éditeur ni du câble USB.
+
+**Ordres de grandeur** (valeurs typiques relevées sur une carte, pas des garanties) :
+
+| Situation | Écart typique |
+|---|---|
+| Un signal d'entrée déclenche un flash, sans délai | environ **6 µs** |
+| Un flash part après un Délai | le délai réglé, plus environ **6 µs** |
+| Un signal d'entrée ouvre une vanne | environ **25 µs** |
+| Un flash part après la jonction de plusieurs délais | environ **9 µs** de plus que la date prévue |
+
+Ces valeurs valent pour un programme simple. Elles peuvent être un peu plus élevées avec un programme complexe, et elles ne comptent que ce que fait la carte : **un flash, une vanne ou un appareil photo a sa propre latence**, que la carte ne peut pas connaître (chapitres 8.2 et 8.3). Pour une prise de vue où la microseconde compte, mesurez le résultat avec votre propre montage.
 
 ---
 
@@ -109,12 +118,3 @@ Les blocs temporels reposent sur les minuteurs matériels de la carte. Le temps 
 | Bloc Délai en alerte | Durée négative ou plus de 30 min | Corrigez la durée. |
 | Le flash part trop tôt ou trop tard | Mauvais mouvement, ou retard non compensé | Choisissez le bon mouvement, puis **Compenser le retard de** avec un flash étalonné. |
 | La séquence attend longtemps | Délai calculé trop long, ou capteur qui ne se déclenche pas | Vérifiez la distance et l'alignement des cellules. |
-
----
-
-## À vérifier avant la publication de ce chapitre
-
-- Le plafond de 10 s du Délai calculé et le comportement d'un délai négatif sur la carte (point marqué [À CONFIRMER]).
-- L'exemple de chute libre (120 ms) : vérifier le résultat réel avec une goutte.
-- Captures d'une séquence avec Délai calculé et Chronomètre reliés : elles nécessitent un programme construit à la main, puis lancé avec la carte. **[À FAIRE]**
-- Le panneau Prise de vue sans carte connectée : texte affiché et capture à compléter. **[À FAIRE]**

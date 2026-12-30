@@ -50,7 +50,7 @@ Chaque trame est délimitée ainsi, pour permettre la resynchronisation après u
 |---|---|---|---|
 | `CONNECT` | PC→MCU | — | ACK + identifiant de session |
 | `GET_INFO` | PC→MCU | — | Version firmware, version protocole, capacités matérielles (nb E/S déclarées, voir [03](03-architecture-materielle.md)) |
-| `GET_STATUS` | PC→MCU | — | État moteur (IDLE / RUNNING / PAUSED / ERROR), programme chargé (id + version), horodatage interne |
+| `GET_STATUS` | PC→MCU | — | `state` (IDLE / RUNNING / PAUSED / ERROR), `program_loaded`, `waiting_input`, et selon le cas : `fault` (cause d'une erreur, par exemple `"branches"`), `shoot_mode` et `shoot_max_min` (mode tir du programme chargé, 2026-12-03), `chip_temp_c` (température de la puce, 2026-12-03, absente sans sonde, ce n'est pas la température du boîtier) et `lost` (2026-12-04, voir ci-dessous) |
 | `GET_INPUTS` | PC→MCU | — | État instantané de chaque canal marqué "entrée" par le programme chargé, par nom (snapshot, best-effort, non temps-réel garanti) |
 | `SET_OUTPUT` | PC→MCU | canal, état | ACK — **mode manuel uniquement**, refusé si une séquence est `RUNNING` **ou** `PAUSED` |
 | `UPLOAD_PROGRAM` | PC→MCU | JSON programme (potentiellement multi-trames si > MTU) | ACK + résultat de validation/compilation, ou NACK + erreur (nœud/connexion invalide) |
@@ -60,14 +60,18 @@ Chaque trame est délimitée ainsi, pour permettre la resynchronisation après u
 | `PAUSE` | PC→MCU | — | ACK — suspend l'exécution en mémorisant le temps restant de chaque délai en cours, pour une reprise exacte (tranché le 2026-09-16, voir ci-dessous) |
 | `RESUME` | PC→MCU | — | **Ajoutée le 2026-09-16, absente du tableau initial** : reprend une séquence en `PAUSE`, chaque délai en cours repart avec exactement le temps qu'il lui restait |
 | `RESET` | PC→MCU | — | Réinitialise l'état d'exécution, ne touche pas au programme stocké |
-| `GET_LOG` | PC→MCU | — | Vide le ring buffer d'événements horodatés et le renvoie **en JSON** (pas en trame binaire comme envisagé en §4.3 — simplification du 2026-09-17, voir ci-dessous), voir [12](#) mode debug |
+| `GET_LOG` | PC→MCU | — | Vide le ring buffer d'événements horodatés et le renvoie **en JSON** (pas en trame binaire comme envisagé en §4.3 — simplification du 2026-09-17, voir ci-dessous), voir [12](#) mode debug. Ajoute `"dropped":N` quand des événements ont été écrasés avant ce vidage (le journal a un trou), et des événements `plug_fail` pour les commandes de prise non acquittées (2026-11-13) |
 | `PEEK_LOG` | PC→MCU | — | Lecture seule des 20 derniers événements, **sans vider** le journal (mémoire séparée de 32 entrées). Ajoutée le 2026-11-14 pour la page web |
 | `GET_TRIMS` | PC→MCU | — | Lecture seule du décalage (µs) de chaque délai et impulsion de vanne ou de flash. Ajoutée le 2026-11-14 |
 | `SET_TRIM` | PC→MCU | nœud, décalage (µs) | ACK — ajuste la durée d'un délai ou d'une impulsion pendant une séquence, sans renvoyer le programme. Perdu au prochain envoi |
+| `GET_PLAN` | PC→MCU | — | Plan d'exécution du programme chargé (ajoutée le 2026-12-04, firmware 0.3.12). Un élément par nœud : `node`, `class` (`static`, `event`, `dynamic` ou `none`) et, pour `static` et `event`, `ref` (nœud de référence), `offset_us` et `armable`. Informatif : le moteur ne le lit pas encore. L'éditeur l'affiche au lieu de le recalculer, pour que les deux ne divergent jamais. Erreur `no program loaded` sans programme |
+| `GET_SENSORS` | PC→MCU | — | Lecture des entrées capteur de la carte, quand elle en a (réponse fournie par le HAL). Sinon `{"ok":false,"error":"no sensor inputs on this board"}` |
 | `GET_OUTPUTS` | PC→MCU | — | Lecture seule du niveau réel des sorties numériques du programme. Ne modifie aucune sortie. Ajoutée le 2026-11-15 (firmware 0.3.1) |
 | `SET_PLUG` | PC→MCU | adresse de prise, action `on` ou `off` | ACK — commande manuelle d'une prise **du programme**, hors séquence uniquement. Refusée sinon. Ajoutée le 2026-11-15 (firmware 0.3.1) |
 | `GET_WIFI` / `SET_WIFI` | PC→MCU | identifiants du réseau de la carte | Lecture sans mot de passe / écriture en mémoire non volatile. Ajoutées le 2026-11-13 |
 | `PING_PLUG` / `PLUG_CONFIG` | PC→MCU | adresse de prise (et réglages) | Lecture de réponse / réglage des voyants et de l'état au démarrage. Ajoutées le 2026-11-13 |
+
+**Champ `lost` de `GET_STATUS` (2026-12-04, firmware 0.3.12).** `"lost":{"paused":N,"no_waiter":N,"stale":N,"queue":N}` compte les fronts d'entrée qui n'ont rien déclenché : reçus pendant une PAUSE, sans contexte en attente, périmés, ou perdus par débordement de la file ISR. Les trois premiers sont comptés par exécution, `queue` depuis le démarrage de la carte. Un front n'est jamais perdu sans trace.
 
 Chaque commande de contrôle reçoit un ACK/NACK explicite avec code d'erreur — jamais de timeout silencieux côté GUI.
 

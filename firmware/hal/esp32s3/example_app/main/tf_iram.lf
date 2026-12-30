@@ -30,6 +30,22 @@ entries:
     hal_esp32s3:channel_expander_bit (noflash)
     hal_esp32s3:hal_output_claim (noflash)
     hal_esp32s3:soft_shot_finish (noflash)
+    # 2026-12-04 (E0 of the hybrid-engine plan): the rest of the arming path
+    # and the engine-launched valve path (soft_pulse). They were left in
+    # flash although firmware/CLAUDE.md asks for the whole input -> pulse path
+    # here. Whether this explains the once-per-second ~11 us delay on a
+    # valve (docs/09 §9.4.1) is NOT established: measure before claiming it.
+    hal_esp32s3:hal_output_schedule (noflash)
+    hal_esp32s3:hal_output_fired (noflash)
+    hal_esp32s3:hal_output_unschedule (noflash)
+    hal_esp32s3:hal_output_unschedule_all (noflash)
+    hal_esp32s3:shots_drop (noflash)
+    hal_esp32s3:shots_drop_rmt (noflash)
+    hal_esp32s3:rmt_build_lead (noflash)
+    hal_esp32s3:soft_pulse (noflash)
+    hal_esp32s3:ensure_soft_pulse_timer (noflash)
+    hal_esp32s3:ensure_digital_configured (noflash)
+    hal_esp32s3:board_pin_is_input (noflash)
 
 [mapping:tf_rmt_iram]
 archive: libesp_driver_rmt.a

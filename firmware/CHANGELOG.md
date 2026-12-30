@@ -6,6 +6,61 @@ Règle : la version firmware évolue indépendamment de la version éditeur (`pc
 
 Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le DevKit ; ses sorties et entrées ne sont alors pas câblées. La configuration DevKit (sdkconfig.defaults seul) reste réservée aux tests de sorties sur le DevKit et n'est pas publiée.
 
+## 0.3.14 — 2026-12-04 (non publiée)
+
+Étape E5 du plan « moteur hybride » : jonctions repliées. Étape E4 (armer toute une chaîne de DELAY à l'avance) abandonnée : elle n'apporte un gain que si un DELAY est plus court que le délai du moteur (~25 à 40 µs), pour un risque de double sortie et une modification du HAL.
+
+### Ajouté
+- `arm_joins()` (`scheduler.c`) : après chaque passage du moteur (START, minuteur, entrée, RESUME), une jonction dont **toutes** les branches entrantes sont des attentes de minuteur (ou déjà arrivées) a sa sortie armée pour l'interruption à la date de la dernière branche (barrière) ou de la première (`Convergence`). Le contexte qui franchit la jonction prend le numéro de tir (`Scheduler.join_seq`), si bien que la sortie constate le tir de l'interruption sans le refaire. Rien n'est changé dans le HAL : l'alarme de la dernière branche suffit.
+- Reste sur le chemin moteur, comme avant : une branche qui attend une entrée, une branche encore en amont, une attente avec commande préalable ou un nœud d'attente à plusieurs sorties, une jonction qui n'est ni une sortie native ni une `Convergence`.
+- Indicateur `scheduler_set_fold_joins()`, éteint par défaut dans le moteur ; allumé par `main.c` sur la carte (`-DTF_FOLD_JOINS=0` pour l'éteindre à la compilation).
+
+Suite hôte verte (1306 vérifications) : `test_join_fold.c` (éteint par défaut, barrière, égalité de dates, `Convergence`, branche sur entrée, PAUSE/RESUME, STOP).
+
+**Flashée sur la carte V3 le 4/12/2026.** Vérifié sur la carte : `GET_INFO` répond 0.3.14 ; `hardware_smoke_test.py` 16/16 (dont `test_merge_join`). Mesuré à l'analyseur 4 MHz, mode tir, `join_bench.py` (Entrée 1 → deux DELAY de 500 et 1000 µs → Flash 1, la jonction est le flash, 1000 fronts à 20 ms) : surcharge par rapport aux 1000 µs, médiane **24,00 µs en 0.3.13** (min 23,50, max 30,00) contre **9,25 µs en 0.3.14** (min 8,50, max 9,75, aucun front au-dessus de 12 µs). 1000 impulsions de flash, de 102,0 à 102,25 µs, sur chaque capture : pas de doublon.
+**Mesures complémentaires (4/12/2026, même banc `join_bench.py`, 1000 fronts chacune, même analyseur ; surcharge par rapport à la date de la branche gagnante)** :
+
+| Cas | 0.3.13 (médiane, max) | 0.3.14 (médiane, max) | Impulsions |
+|---|---|---|---|
+| `Convergence` puis flash, mode tir (500 µs) | 28,00 µs (34,00) | 9,25 µs (9,75) | 1000 / 1000 |
+| Jonction = Vanne 1, impulsion 5 ms, mode tir (1000 µs) | 24,50 µs (40,50) | 7,75 µs (8,50) | 1000 / 1000, largeur 5005,0 à 5005,75 µs |
+| Jonction = flash, Wi-Fi actif (`--shoot off`, 1000 µs) | 24,00 µs (30,00) | 9,25 µs (10,00) | 1000 / 1000 |
+
+Aucun front au-dessus de 12 µs en 0.3.14 dans aucun cas. Le Wi-Fi n'avait aucun client connecté pendant ces essais.
+**Non mesuré** : branches de plus de deux, jonction dans une boucle avec PAUSE, jonction dont la sortie est suivie d'un autre bloc, clients Wi-Fi connectés. L'écart avec les ~6 µs d'un DELAY → flash armé directement (9,25 contre ~6) n'est pas expliqué.
+
+## 0.3.13 — 2026-12-04 (non publiée)
+
+Étape E3 du plan « moteur hybride » : réarmement des sorties au RESUME.
+
+### Modifié
+- `scheduler_resume()` arme de nouveau les sorties qui l'étaient avant la PAUSE (attente de DELAY ou d'entrée), à leur échéance décalée. Avant, la PAUSE retirait ces tirs et après la reprise le moteur faisait lui-même les sorties (25 à 38 µs au lieu de ~6 µs mesurés avec les tirs armés). Une attente qui n'avait rien armé n'arme rien.
+- Suite hôte verte (1265 vérifications) : `test_resume_rearm.c` (DELAY → flash, entrée → flash, HAL sans tirs) ; `test_isr_shots.c` cas 6 adapté (l'alarme tire après RESUME, le moteur ne double pas l'impulsion).
+- La partie « START » de E3 ne demande aucun changement : le premier DELAY ou la première attente après START arme déjà ses sorties dans `scheduler_advance`.
+
+**Flashée sur la carte V3 le 4/12/2026.** Vérifié sur la carte : `GET_INFO` répond 0.3.13 ; `hardware_smoke_test.py` 16/16 (dont `test_pause_resume_preserves_remaining_time`). Latence mesurée à l'analyseur 4 MHz après PAUSE/RESUME (`resume_bench.py` : START → Boucle → Entrée 1 → Flash 1, mode tir, générateur sur Entrée 1, 26 cycles PAUSE/RESUME suivis de deux fronts à 100 ms) : premier front après RESUME médiane 6,00 µs (min 5,50, max 6,50, N = 26), front suivant médiane 6,00 µs (max 6,50, N = 26). Aucun front au-dessus de 12 µs. Le réarmement fonctionne donc sur le matériel pour une entrée → flash.
+**Même banc sur la 0.3.12 (mesuré le 4/12/2026, même montage, même capture de 26 cycles)** : premier front après RESUME médiane 24,13 µs (min 23,75, max 24,75, N = 26, tous au-dessus de 12 µs) ; front suivant médiane 6,00 µs (max 6,50, N = 26). Le réarmement de E3 ramène donc le premier front après une reprise de ~24 µs à ~6 µs (entrée → flash, mode tir).
+**Non mesuré** : une reprise pendant un DELAY armé sur l'alarme (cas DELAY → sortie) ; un tir en vol au moment de la PAUSE ; les 4 cycles manquants de chaque capture (30 lancés, 26 mesurés sur les deux firmwares : la capture débute avant le banc, cause exacte non vérifiée).
+
+## 0.3.12 — 2026-12-04 (non publiée)
+
+Étapes E0 à E2 du plan « moteur hybride » : fiabilité et observabilité. Le chemin nominal entrée → sortie n'est pas modifié. Suite hôte verte (1243 vérifications).
+
+**Flashée sur la carte V3 le 4/12/2026.** Vérifié sur la carte : `GET_INFO` répond 0.3.12 ; `hardware_smoke_test.py` 15/15 ; `GET_STATUS` renvoie `lost` (tous compteurs à 0) ; `GET_PLAN` sur le scénario à deux gouttes (Entrée → vanne → délai 1 ms → vanne → délai 0,5 ms → Entrée → délai 15 ms → vanne) donne les classes et décalages attendus (2 références EVENT, vannes STATIC à 0, 1000 et 15000 µs de leur référence).
+Compteurs de fronts perdus vérifiés avec le générateur de test (DevKit, `TRAIN`/`PULSE` sur GPIO4 vers l'Entrée 1, front montant), programme START → INPUT → VALVE → END : 5 fronts pour une seule attente, `no_waiter` passe à 4 et le programme se termine ; en PAUSE, 3 fronts font passer `paused` à 3, puis un front après RESUME termine le programme sans nouvelle perte. Ce cas est le 16ᵉ scénario de `hardware_smoke_test.py` (`test_lost_edges`, ignoré si le générateur est absent) : 16/16 sur la carte, avec le générateur sur COM17.
+**Non validé sur la carte** : la file pleine (`queue`, jamais provoquée), la purge d'un front antérieur au START (`stale`, impossible à provoquer depuis le banc : la file est vidée en quelques µs), et tout effet du placement en IRAM sur le retard d'environ 11 µs par seconde de la vanne. Mesuré à l'analyseur le 4/12/2026 (vanne lancée par le moteur, 1000 fronts à 20 ms, mode tir) : latence entrée → ouverture de la vanne identique en 0.3.11 et 0.3.12 (médiane 25,25 µs) ; le retard périodique n'est apparu dans aucune des deux, l'effet de l'IRAM reste donc indémontré (détails dans `docs/09` §9.4.1).
+
+### Ajouté
+- `GET_STATUS` renvoie `"lost":{"paused":N,"no_waiter":N,"stale":N,"queue":N}` : fronts d'entrée reçus pendant une pause, sans attente correspondante, datés d'avant le START du run, et événements que l'ISR n'a pas pu mettre en file (file de 16 pleine). Les trois premiers sont comptés par séquence, `queue` depuis le démarrage.
+- `GET_PLAN` : classe de chaque nœud du programme chargé (`static`, `event`, `dynamic`), avec sa référence, son décalage en µs et s'il est armable. Calculé par le compilateur à l'envoi ; le moteur ne le lit pas encore.
+
+### Modifié
+- Un front d'entrée daté d'avant le START du run courant est ignoré (et compté) au lieu de satisfaire la première attente : la file du moteur n'est pas vidée par STOP/START.
+- `tf_iram.lf` : le reste du chemin d'armement (`hal_output_schedule`, `shots_drop*`, `rmt_build_lead`, …) et le chemin de vanne lancée par le moteur (`soft_pulse`, `ensure_soft_pulse_timer`, `ensure_digital_configured`) passent en IRAM. Ils étaient restés en flash. Effet sur le retard d'environ 11 µs par seconde de la vanne : **non établi** (non reproduit en 0.3.11 le 4/12/2026, voir plus haut).
+
+### Corrigé
+- ADC1 (V3) : `hal_esp32s3.c` réutilise l'unité ADC1 déjà prise par `board_v3.c` pour la mesure du +5 V, au lieu d'en demander une seconde (échec du pilote, donc `abort()` par `ESP_ERROR_CHECK`, sur une première lecture analogique d'une entrée 1 à 4). Déduit de la lecture du code, plantage jamais reproduit sur la carte. Vérifié en 0.3.12 sur la carte V3 : un `VARIABLE` en `capture_analog` sur l'Entrée 1 (GPIO4, ADC1) lu trois fois par `GET_INPUTS` renvoie 4095 (entrée à l'état haut, saturée), sans redémarrage. C'était la première lecture analogique depuis le démarrage, donc le chemin corrigé a bien été exercé ; on ne sait pas si la 0.3.11 aurait planté, elle n'a pas été rejouée.
+
 ## 0.3.11 — 2026-12-03 (non publiée)
 
 ### Modifié

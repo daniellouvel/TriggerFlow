@@ -33,6 +33,14 @@ export function getStatusFrame(): Uint8Array {
   return jsonFrame({ cmd: "GET_STATUS" });
 }
 
+/** Classe de chaque bloc du programme chargé (lecture seule, firmware 0.3.12) :
+ * `{ok, plan:[{node, class: "static"|"event"|"dynamic"|"none", ref, offset_us, armable}]}`,
+ * `node` étant la position du bloc dans le programme envoyé. Calculé par le firmware :
+ * l'éditeur ne refait pas l'analyse. */
+export function getPlanFrame(): Uint8Array {
+  return jsonFrame({ cmd: "GET_PLAN" });
+}
+
 export function uploadProgramFrame(program: ProgramFile): Uint8Array {
   return jsonFrame({ cmd: "UPLOAD_PROGRAM", program });
 }

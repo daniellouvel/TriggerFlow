@@ -177,9 +177,28 @@ typedef struct {
     bool stop_on;
 } TfPlug;
 
+/* Execution plan (2026-12-04, E2 of the hybrid-engine plan). Computed once by
+ * tf_compile_program(), read by GET_PLAN; the engine does NOT use it yet, so
+ * it changes nothing at run time. 0 = not analysed (unreachable, or a Graph
+ * built by hand), which must keep meaning "behave as before". */
+typedef enum {
+    TF_PLAN_NONE = 0,
+    TF_PLAN_STATIC,   /* date known from a reference: ref + offset_ticks */
+    TF_PLAN_EVENT,    /* waits for an input: defines a new reference */
+    TF_PLAN_DYNAMIC   /* needs the scheduler: condition, join, value, loop... */
+} TfPlanClass;
+
+typedef struct {
+    uint8_t klass;         /* TfPlanClass */
+    uint8_t armable;       /* STATIC output that arm_shots() could hand to the HAL */
+    uint16_t ref_node;     /* START or EVENT node whose time this offset counts from */
+    uint32_t offset_ticks; /* sum of the DELAYs since ref_node, without the live trim */
+} NodePlan;
+
 typedef struct {
     const NodeIR *nodes;
     uint16_t node_count;
+    NodePlan plan[TF_MAX_NODES];
     bool channel_has_safe_state[TF_MAX_CHANNELS];
     bool channel_safe_state[TF_MAX_CHANNELS];
     char channel_names[TF_MAX_CHANNELS][24];
@@ -312,6 +331,25 @@ typedef struct Scheduler {
     bool context_overflow;
     bool paused;             /* PAUSE/RESUME, decided 2026-09-16 */
     uint16_t shot_seq_last;  /* last arming number handed out (2026-12-03), never 0 once used */
+    /* Folded joins (2026-12-04, E5): per join node, the arming number of the
+     * outputs armed for the instant its wait ends, 0 = nothing armed. Taken by
+     * the context that passes the join (scheduler_advance()), so its output
+     * finds the shot with hal_output_claim(). Zeroed by scheduler_init(),
+     * scheduler_stop_all() and scheduler_pause(). */
+    uint16_t join_seq[TF_MAX_NODES];
+    /* Input edges that reached the engine but moved nothing (2026-12-04, E0
+     * of the hybrid-engine plan): no event used to be lost without a trace.
+     * Zeroed by scheduler_init(), so they count from the last START.
+     * - lost_while_paused: edge received during PAUSE (by design, now visible).
+     * - lost_no_waiter: edge on a channel no context was waiting on, e.g. a
+     *   drop that arrives before the engine reached its wait block. */
+    uint32_t lost_while_paused;
+    uint32_t lost_no_waiter;
+    /* - lost_stale: edge stamped before the current run's START (left in the
+     *   ISR queue by the previous run), discarded. */
+    uint32_t lost_stale;
+    uint32_t start_tick;     /* hal_now_ticks() at scheduler_start() */
+    bool started;            /* scheduler_start() was called since scheduler_init() */
     uint32_t paused_at_tick;
 } Scheduler;
 
@@ -418,6 +456,14 @@ void scheduler_stop_all(Scheduler *s);
  * every CTX_WAITING_TIMER context's wait_until_tick forward by the
  * elapsed pause duration, so the remaining wait is preserved exactly
  * rather than the timer firing immediately or drifting. */
+/* Folded joins (E5, 2026-12-04), OFF by default. On, a join whose every
+ * incoming branch is a timer wait (DELAY, valve hold...) has its output armed
+ * for the interrupt at the date the last branch (MERGE: the first) ends, as a
+ * DELAY's outputs are. Anything else about the join (an input wait, a branch
+ * still far from it) keeps the engine path. Global, not in Scheduler:
+ * scheduler_init() zeroes the whole struct. */
+void scheduler_set_fold_joins(bool enabled);
+
 void scheduler_pause(Scheduler *s, uint32_t now_ticks);
 void scheduler_resume(Scheduler *s, uint32_t now_ticks);
 

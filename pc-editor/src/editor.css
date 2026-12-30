@@ -426,6 +426,22 @@
 @media (prefers-reduced-motion: reduce) {
   .block-node-executed-dot { animation: none; }
 }
+.block-node-plan {
+  position: absolute;
+  top: 4px;
+  right: 22px;
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 15px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: help;
+}
+.block-node-plan.plan-static { color: var(--cat-timing, var(--text-dim)); }
 .block-node-cat { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; display: flex; align-items: center; gap: 5px; }
 .join-badge { font-size: 12.5px; }
 .block-node-title { font-size: 14.5px; font-weight: 600; margin-top: 2px; }

@@ -27,14 +27,12 @@
  *   - hal_now_ticks() and the alarm-driven wakeup: one dedicated GPTimer
  *     (§7.2), resolution_hz = 1,000,000 (1 tick = 1us, matching the
  *     engine's convention exactly -- no scaling).
- *   - hal_pulse_output(): RMT TX (§7.3), same 1MHz resolution, a single
- *     symbol per pulse via the copy encoder. rmt_symbol_word_t's
- *     duration fields are 15 bits each -- this caps a single pulse at
- *     32767 ticks (~32.7ms). Every pulse-style block in the current
- *     catalog (FLASH_TRIGGER, CAMERA_TRIGGER, PULSE_OUTPUT) is
- *     documented with example widths well under that; there is no
- *     runtime check here yet if a program asks for more -- a real gap,
- *     not a silent truncation (see hal_pulse_output's own comment).
+ *   - hal_pulse_output(): RMT TX (§7.3), same 1MHz resolution. One symbol
+ *     carries 15 bits per level, so a pulse longer than ~65 ms is sent as a
+ *     train of symbols. The width is clamped to TF_ESP32S3_PULSE_MAX_TICKS
+ *     (10 s, a product choice rather than a hardware limit) with a warning
+ *     in the log. (Updated 2026-12-04: this used to say a single symbol
+ *     capped the pulse at ~32.7 ms with no runtime check.)
  *   - hal_digital_write/read(): plain GPIO (§7.5).
  *   - hal_analog_read(): ADC oneshot (§7.6), raw counts, no calibration
  *     yet (adc_cali_* exists in ESP-IDF but isn't wired up -- deferred,

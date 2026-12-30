@@ -28,6 +28,9 @@ gcc -std=c11 -Wall -Wextra -Wno-unused-parameter \
     test_conditionals.c \
     test_safe_state.c \
     test_pause_resume.c \
+    test_plan.c \
+    test_resume_rearm.c \
+    test_join_fold.c \
     test_io_and_log.c \
     test_pwm.c \
     test_variable.c \

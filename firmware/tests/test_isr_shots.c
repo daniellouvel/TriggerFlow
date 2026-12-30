@@ -196,7 +196,8 @@ void test_isr_shots(TestResult *r) {
         TF_CHECK(r, mock_hal_pulse_count() == 0);
     }
 
-    /* 6. PAUSE retire aussi les tirs ; après RESUME, le moteur tire lui-même. */
+    /* 6. PAUSE retire aussi les tirs ; RESUME les arme de nouveau (E3,
+     *    2026-12-04) : l'alarme tire, le moteur ne fait que le constater. */
     {
         NodeIR nodes[16]; Graph g; Scheduler s;
         TF_CHECK(r, load(DELAY_FLASH, nodes, &g, &s));
@@ -207,10 +208,11 @@ void test_isr_shots(TestResult *r) {
         TF_CHECK(r, mock_hal_armed_shot_count() == 0);
         mock_hal_advance_time(300);
         scheduler_resume(&s, hal_now_ticks());
+        TF_CHECK(r, mock_hal_armed_shot_count() == 1);
         mock_hal_advance_time(1000);
-        TF_CHECK(r, mock_hal_fire_timer_shots() == 0);
+        TF_CHECK(r, mock_hal_fire_timer_shots() == 1);
         scheduler_on_timer_tick(&s, hal_now_ticks());
-        TF_CHECK(r, pulses_on(fl) == 1);
+        TF_CHECK(r, pulses_on(fl) == 1); /* une seule impulsion : le moteur ne double pas */
     }
 
     /* 7. Jonction (deux délais vers un flash) : pas armé, le flash part au

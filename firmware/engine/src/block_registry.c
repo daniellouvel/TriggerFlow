@@ -340,6 +340,10 @@ bool block_prepare_shot(const NodeIR *node, hal_shot_t *shot, bool *ends_chain) 
     return true;
 }
 
+bool block_is_passthrough(const NodeIR *node) {
+    return node->descriptor->exec == exec_merge;
+}
+
 bool block_delay_lead(const NodeIR *node, uint32_t *lead_ticks) {
     if (node->descriptor->exec != exec_delay) {
         return false;
@@ -350,6 +354,15 @@ bool block_delay_lead(const NodeIR *node, uint32_t *lead_ticks) {
     }
     *lead_ticks = (uint32_t)duration;
     return true;
+}
+
+TfBlockRole block_plan_role(const NodeIR *node) {
+    block_exec_fn fn = node->descriptor->exec;
+    if (fn == exec_start) return TF_ROLE_START;
+    if (fn == exec_delay) return TF_ROLE_DELAY;
+    if (fn == exec_digital_output || fn == exec_pulse_output) return TF_ROLE_OUTPUT;
+    if (fn == exec_wait_input) return TF_ROLE_EVENT;
+    return TF_ROLE_OTHER;
 }
 
 /* VARIABLE (2026-09-17): the only block that originates a value -- every

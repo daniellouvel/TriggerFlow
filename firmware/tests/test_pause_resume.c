@@ -125,8 +125,31 @@ void test_pause_resume(TestResult *r) {
         scheduler_pause(&s3, hal_now_ticks());
         scheduler_on_input_event(&s3, 0);
         TF_CHECK(r, mock_hal_get_output(1) == false); /* missed while paused */
+        TF_CHECK(r, s3.lost_while_paused == 1);       /* ... and now counted */
+        TF_CHECK(r, s3.lost_no_waiter == 0);
         scheduler_resume(&s3, hal_now_ticks());
         scheduler_on_input_event(&s3, 0);
         TF_CHECK(r, mock_hal_get_output(1) == true); /* delivered after resume */
+        TF_CHECK(r, s3.lost_while_paused == 1);
+        TF_CHECK(r, s3.lost_no_waiter == 0);
+        /* The program is over: a further edge finds nobody waiting. */
+        scheduler_on_input_event(&s3, 0);
+        TF_CHECK(r, s3.lost_no_waiter == 1);
+        /* scheduler_init() starts the counts again (counted per run). */
+        scheduler_init(&s3, &g3);
+        TF_CHECK(r, s3.lost_while_paused == 0 && s3.lost_no_waiter == 0);
+
+        /* An edge stamped before this run's START (left in the ISR queue by
+         * the previous run) must not satisfy the first wait. */
+        mock_hal_reset();
+        scheduler_init(&s3, &g3);
+        mock_hal_advance_time(5000);
+        scheduler_start(&s3, start3);
+        scheduler_on_input_event_at(&s3, 0, 4000); /* older than START */
+        TF_CHECK(r, mock_hal_get_output(1) == false);
+        TF_CHECK(r, s3.lost_stale == 1);
+        scheduler_on_input_event_at(&s3, 0, 5001); /* after START */
+        TF_CHECK(r, mock_hal_get_output(1) == true);
+        TF_CHECK(r, s3.lost_stale == 1);
     }
 }

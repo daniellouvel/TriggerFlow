@@ -117,6 +117,118 @@ static void arm_shots(Scheduler *s, ExecContext *ctx, uint16_t wait_node, bool o
     }
 }
 
+/* Folded joins (E5, 2026-12-04), off unless scheduler_set_fold_joins(true). */
+static bool g_fold_joins = false;
+
+void scheduler_set_fold_joins(bool enabled) {
+    g_fold_joins = enabled;
+}
+
+/* Arms what runs when join `join` is passed, for the instant `tick`: the join
+ * itself if it is a native output, or, for a pass-through join (MERGE), the
+ * outputs chained after it. Same walk and same stops as arm_shots(). Returns
+ * the arming number, 0 when nothing could be armed (the engine then keeps the
+ * join as before). */
+static uint16_t arm_join_shots(Scheduler *s, uint16_t join, uint32_t tick) {
+    const NodeIR *root = &s->graph->nodes[join];
+    if (root->pre_wait_ticks > 0) {
+        return 0; /* the join parks again before running: not at `tick` */
+    }
+    uint16_t seq = ++s->shot_seq_last;
+    if (seq == 0) {
+        seq = ++s->shot_seq_last;
+    }
+    hal_shot_t base;
+    memset(&base, 0, sizeof(base));
+    base.seq = seq;
+    base.tick = tick;
+
+    uint16_t stack[TF_SHOTS_PER_WAIT * TF_MAX_OUT_EDGES];
+    int depth = 0;
+    int armed = 0;
+    stack[depth++] = join;
+    while (depth > 0 && armed < TF_SHOTS_PER_WAIT) {
+        uint16_t index = stack[--depth];
+        if (index == TF_NO_EDGE || index >= s->graph->node_count) continue;
+        const NodeIR *node = &s->graph->nodes[index];
+        bool is_root = (index == join);
+        if (!is_root && (node->in_edge_count != 1 || node->pre_wait_ticks > 0)) continue;
+        hal_shot_t shot = base;
+        shot.node = index;
+        bool ends_chain = false;
+        if (!block_prepare_shot(node, &shot, &ends_chain)) {
+            if (is_root && block_is_passthrough(node)) {
+                for (uint8_t i = 0; i < node->out_edge_count && i < TF_MAX_OUT_EDGES; i++) {
+                    if (depth < (int)(sizeof(stack) / sizeof(stack[0]))) stack[depth++] = node->out_edges[i];
+                }
+            } else if (is_root) {
+                return 0; /* something the HAL cannot fire: no folding */
+            }
+            continue;
+        }
+        if (!hal_output_schedule(&shot)) {
+            if (is_root) return 0;
+            continue;
+        }
+        armed++;
+        if (ends_chain) continue;
+        for (uint8_t i = 0; i < node->out_edge_count && i < TF_MAX_OUT_EDGES; i++) {
+            if (depth < (int)(sizeof(stack) / sizeof(stack[0]))) stack[depth++] = node->out_edges[i];
+        }
+    }
+    return armed > 0 ? seq : 0;
+}
+
+/* After the engine moved: arms the outputs of every join that is certain to
+ * end at a known date. A join J qualifies when every incoming branch is
+ * accounted for -- parked on a timer wait whose next stop is J, or already
+ * arrived (join_arrivals) -- and nothing else (an input wait, a branch still
+ * upstream) could arrive. The date is the latest wake-up (barrier) or the
+ * earliest one (MERGE, only before its first arrival of the pass). Anything
+ * less sure stays on the engine path, exactly as without folding. */
+static void arm_joins(Scheduler *s) {
+    if (!g_fold_joins || s->paused) {
+        return;
+    }
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        const ExecContext *c = &s->contexts[i];
+        if (c->state != CTX_WAITING_TIMER || c->node_index == TF_NO_EDGE || c->node_index >= s->graph->node_count) {
+            continue;
+        }
+        uint16_t join = c->node_index;
+        const NodeIR *jn = &s->graph->nodes[join];
+        if (jn->in_edge_count < 2 || jn->descriptor->counting_gate || s->join_seq[join] != 0) {
+            continue;
+        }
+        bool race = jn->descriptor->join_race;
+        if (race && s->join_arrivals[join] != 0) {
+            continue; /* the first arrival of this pass already went through */
+        }
+        int parked = 0;
+        bool sure = true;
+        uint32_t when = 0;
+        for (int k = 0; k < TF_MAX_CONTEXTS && sure; k++) {
+            const ExecContext *d = &s->contexts[k];
+            if (d->state == CTX_FREE || d->node_index != join) continue;
+            if (d->state != CTX_WAITING_TIMER || d->waited_node_index == d->node_index ||
+                d->waited_node_index >= s->graph->node_count ||
+                s->graph->nodes[d->waited_node_index].out_edge_count != 1) {
+                sure = false; /* an input wait, a pre-command wait, a fan-out wait */
+                break;
+            }
+            if (parked == 0 || (race ? (int32_t)(d->wait_until_tick - when) < 0
+                                     : (int32_t)(d->wait_until_tick - when) > 0)) {
+                when = d->wait_until_tick;
+            }
+            parked++;
+        }
+        if (!sure || parked + s->join_arrivals[join] != jn->in_edge_count) {
+            continue;
+        }
+        s->join_seq[join] = arm_join_shots(s, join, when);
+    }
+}
+
 /* Sibling cancellation (2026-09-22) -- see scheduler.h's doc comment for
  * the full reasoning and scope. Frees every OTHER parked context (not
  * `except`) whose very next stop, once woken, is `node_index`: a direct
@@ -199,6 +311,12 @@ static void scheduler_advance(Scheduler *s, ExecContext *ctx) {
                     return;
                 }
                 *arrivals = 0;
+            }
+            /* Folded join (E5): this arrival passes it, so its output was
+             * armed for this very instant; the context takes that arming. */
+            if (s->join_seq[ctx->node_index] != 0) {
+                ctx->shot_seq = s->join_seq[ctx->node_index];
+                s->join_seq[ctx->node_index] = 0;
             }
         }
 
@@ -310,7 +428,10 @@ void scheduler_start(Scheduler *s, uint16_t start_node_index) {
     ctx->node_index = start_node_index;
     ctx->prev_node = TF_NO_EDGE;
     ctx->ref_tick = hal_now_ticks();
+    s->start_tick = ctx->ref_tick;
+    s->started = true;
     scheduler_advance(s, ctx);
+    arm_joins(s);
 }
 
 /* Au réveil d'une attente (EXEC_WAIT_TIMER / EXEC_WAIT_INPUT), le contexte
@@ -367,6 +488,7 @@ void scheduler_on_timer_tick(Scheduler *s, uint32_t now_ticks) {
             scheduler_advance(s, ctx);
         }
     }
+    arm_joins(s);
 }
 
 void scheduler_on_input_event(Scheduler *s, uint16_t channel) {
@@ -375,6 +497,14 @@ void scheduler_on_input_event(Scheduler *s, uint16_t channel) {
 
 void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_tick) {
     if (s->paused) {
+        s->lost_while_paused++;
+        return;
+    }
+    /* An edge stamped before this run started was queued by an earlier run
+     * (the queue isn't flushed by STOP/START): it must not satisfy the new
+     * run's first wait. Signed difference, so the 32-bit tick may wrap. */
+    if (s->started && (int32_t)(event_tick - s->start_tick) < 0) {
+        s->lost_stale++;
         return;
     }
     bool logged = false;
@@ -406,6 +536,10 @@ void scheduler_on_input_event_at(Scheduler *s, uint16_t channel, uint32_t event_
             if (!was_reenter) spawn_wait_branches(s, waited, event_tick, seq, carry);
         }
     }
+    if (!logged) {
+        s->lost_no_waiter++;
+    }
+    arm_joins(s);
 }
 
 int scheduler_waiting_input_count(const Scheduler *s) {
@@ -446,6 +580,7 @@ void scheduler_stop_all(Scheduler *s) {
     memset(s->loop_counters, 0, sizeof(s->loop_counters));
     memset(s->node_values, 0, sizeof(s->node_values)); /* clean values on restart, same treatment as loop_counters */
     memset(s->logic_seen, 0, sizeof(s->logic_seen));
+    memset(s->join_seq, 0, sizeof(s->join_seq));
     s->paused = false;
 
     if (s->graph != NULL) {
@@ -501,6 +636,7 @@ void scheduler_pause(Scheduler *s, uint32_t now_ticks) {
      * armed outputs would fire at the old ones. Withdrawn; after RESUME the
      * engine fires those outputs itself, as without arming. */
     hal_output_unschedule_all();
+    memset(s->join_seq, 0, sizeof(s->join_seq)); /* re-armed by scheduler_resume() */
     s->paused = true;
     s->paused_at_tick = now_ticks;
 }
@@ -517,4 +653,20 @@ void scheduler_resume(Scheduler *s, uint32_t now_ticks) {
         }
     }
     s->paused = false;
+    /* Re-arm (E3, 2026-12-04): scheduler_pause() withdrew every shot, so after
+     * RESUME the engine would fire those outputs itself (25 to 38 us instead of
+     * ~6 us). A context that had armed shots before the pause (shot_seq or
+     * carry_seq set; the old numbers are dead) gets them armed again, at its
+     * shifted deadline. A wait that never armed anything, or a re-entering
+     * input wait, has nothing to re-arm. */
+    for (int i = 0; i < TF_MAX_CONTEXTS; i++) {
+        ExecContext *c = &s->contexts[i];
+        if (c->shot_seq == 0 && c->carry_seq == 0) continue;
+        if (c->state == CTX_WAITING_TIMER) {
+            arm_shots(s, c, c->waited_node_index, false);
+        } else if (c->state == CTX_WAITING_INPUT && !c->reenter) {
+            arm_shots(s, c, c->waited_node_index, true);
+        }
+    }
+    arm_joins(s);
 }

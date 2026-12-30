@@ -8,6 +8,8 @@ Règle : la version éditeur évolue indépendamment de la version firmware (`fi
 ### Ajouté
 - Bloc Départ : champ « Mode tir » (paramètre `shoot_mode`). En mode tir, la carte coupe son Wi-Fi pendant l'exécution (firmware 0.3.8 requis ; un firmware plus ancien ignore le champ).
 - Bloc Départ, en mode tir : « Wi-Fi coupé au plus » (paramètre `shoot_max_min`, 5 minutes par défaut, 0 = sans limite). Passé ce délai, le Wi-Fi revient même si le programme tourne encore, pour que le téléphone puisse l'arrêter.
+- Pastille « plan » sur chaque bloc du programme chargé sur la carte : « fixe » (date calculée à l'avance, avec son décalage en µs), « front » (attend une entrée) ou « moteur » (décidé à l'exécution). Elle vient de la commande `GET_PLAN` (firmware 0.3.12 requis ; sans réponse de la carte, aucune pastille). Lue après chaque envoi, téléchargement ou connexion. Vérifié : compilation, `npm run lint` et `npm test` (57 tests) ; **non vérifié à l'écran ni avec une carte**.
+- Menu « Éditeur » : case « Afficher les pastilles « fixe / front / moteur » sur les blocs » (cochée par défaut, mémorisée dans le navigateur). Décochée, les pastilles ne s'affichent plus ; la carte est toujours interrogée (`GET_PLAN`).
 - Information quand un programme en mode tir contient une prise connectée : ses commandes pendant le tir partent à la fin, avec quelques secondes de retard.
 
 ### Modifié

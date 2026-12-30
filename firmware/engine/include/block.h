@@ -162,10 +162,25 @@ const BlockDescriptor *block_registry_find(const char *type_name);
 struct hal_shot_s;
 bool block_prepare_shot(const NodeIR *node, struct hal_shot_s *shot, bool *ends_chain);
 
+/* A block that does nothing but let the context through (MERGE, 2026-12-04, E5):
+ * a join in front of it can arm what follows it. */
+bool block_is_passthrough(const NodeIR *node);
+
 /* A DELAY whose wait can be handed to a peripheral (2026-12-03): true with
  * its effective duration (duration + live trim, the same value exec_delay()
  * waits), false for any other block or a zero duration. */
 bool block_delay_lead(const NodeIR *node, uint32_t *lead_ticks);
+
+/* What a node is for the execution plan (2026-12-04): decided from its
+ * executor, never from its type name, so it follows block_registry.c. */
+typedef enum {
+    TF_ROLE_OTHER = 0,  /* needs the scheduler */
+    TF_ROLE_START,
+    TF_ROLE_DELAY,      /* fixed delay (not DELAY_CALC) */
+    TF_ROLE_OUTPUT,     /* native output: DIGITAL_OUTPUT/VALVE/FLASH/CAMERA/PULSE_OUTPUT */
+    TF_ROLE_EVENT       /* waits for an input edge */
+} TfBlockRole;
+TfBlockRole block_plan_role(const NodeIR *node);
 
 /* DELAY_CALC (2026-11-02): time for an object to cover `target_mm` past
  * the arrival sensor of a CHRONO, given the `measured_us` it took between

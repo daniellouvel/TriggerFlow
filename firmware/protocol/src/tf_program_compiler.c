@@ -171,6 +171,96 @@ static bool plug_text_ok(const char *text) {
     return true;
 }
 
+/* Execution plan (2026-12-04, E2): classifies every reachable node and gives
+ * the STATIC ones their date relative to a reference (START or an input
+ * wait). Pure analysis: nothing in the engine reads it yet, so a program runs
+ * exactly as before. Rules, same as arm_shots() uses at run time:
+ *  - a chain continues only through nodes with a single incoming edge;
+ *  - DELAY adds its duration (the live trim is added when it is armed,
+ *    never here); a native output keeps the offset of its predecessor;
+ *  - an output that waits after itself (response time, pulseWait) ends the
+ *    chain: what follows it is DYNAMIC;
+ *  - every other block, and every join, is DYNAMIC, and so is whatever
+ *    follows it, until an input wait starts a new reference. */
+static void add_offset(NodePlan *p, uint32_t add, bool *overflow) {
+    uint64_t sum = (uint64_t)p->offset_ticks + add;
+    if (sum > 0xFFFFFFFFull) {
+        *overflow = true;
+    } else {
+        p->offset_ticks = (uint32_t)sum;
+    }
+}
+
+static void analyze_plan(Graph *g) {
+    const NodeIR *nodes = g->nodes;
+    int count = g->node_count;
+    uint16_t stack[TF_MAX_NODES];
+    bool no_extend[TF_MAX_NODES] = { false };
+    int sp = 0;
+
+    for (int i = 0; i < count; i++) {
+        TfBlockRole role = block_plan_role(&nodes[i]);
+        if (role == TF_ROLE_START || role == TF_ROLE_EVENT) {
+            g->plan[i].klass = (role == TF_ROLE_START) ? TF_PLAN_STATIC : TF_PLAN_EVENT;
+            g->plan[i].ref_node = (uint16_t)i;
+            g->plan[i].offset_ticks = 0;
+            stack[sp++] = (uint16_t)i;
+        }
+    }
+    while (sp > 0) {
+        uint16_t n = stack[--sp];
+        for (uint8_t k = 0; k < nodes[n].out_edge_count && k < TF_MAX_OUT_EDGES; k++) {
+            uint16_t m = nodes[n].out_edges[k];
+            if (m == TF_NO_EDGE || m >= count || g->plan[m].klass != TF_PLAN_NONE) {
+                continue;
+            }
+            if (no_extend[n] || nodes[m].in_edge_count != 1) {
+                g->plan[m].klass = TF_PLAN_DYNAMIC;
+                continue;
+            }
+            TfBlockRole role = block_plan_role(&nodes[m]);
+            if (role != TF_ROLE_DELAY && role != TF_ROLE_OUTPUT) {
+                g->plan[m].klass = TF_PLAN_DYNAMIC;
+                continue;
+            }
+            NodePlan *pm = &g->plan[m];
+            pm->ref_node = g->plan[n].ref_node;
+            pm->offset_ticks = g->plan[n].offset_ticks;
+            bool overflow = false;
+            if (role == TF_ROLE_DELAY) {
+                add_offset(pm, nodes[m].duration_ticks, &overflow);
+            } else {
+                add_offset(pm, nodes[m].pre_wait_ticks, &overflow);
+                pm->armable = (nodes[m].pre_wait_ticks == 0);
+                no_extend[m] = nodes[m].latency_ticks > 0 || nodes[m].out_pulse_wait;
+            }
+            if (overflow) {
+                pm->klass = TF_PLAN_DYNAMIC;
+                pm->armable = 0;
+                continue;
+            }
+            pm->klass = TF_PLAN_STATIC;
+            stack[sp++] = m;
+        }
+    }
+    /* What follows a DYNAMIC node is DYNAMIC too (an input wait, already a
+     * root above, keeps its own class). Fixed point: at most one pass per node. */
+    for (int pass = 0; pass < count; pass++) {
+        bool changed = false;
+        for (int n = 0; n < count; n++) {
+            if (g->plan[n].klass != TF_PLAN_DYNAMIC) continue;
+            for (uint8_t k = 0; k < nodes[n].out_edge_count && k < TF_MAX_OUT_EDGES; k++) {
+                uint16_t m = nodes[n].out_edges[k];
+                if (m != TF_NO_EDGE && m < count && g->plan[m].klass == TF_PLAN_NONE) {
+                    g->plan[m].klass = TF_PLAN_DYNAMIC;
+                    changed = true;
+                }
+            }
+        }
+        if (!changed) break;
+    }
+}
+
 tf_compile_result_t tf_compile_program(const char *js, size_t len,
                                         NodeIR *out_nodes, uint16_t max_nodes,
                                         Graph *out_graph, uint16_t *start_node_index) {
@@ -880,5 +970,6 @@ tf_compile_result_t tf_compile_program(const char *js, size_t len,
     for (int c = 0; c < channel_count; c++) {
         strncpy(out_graph->channel_names[c], channels[c].name, sizeof(out_graph->channel_names[c]) - 1);
     }
+    analyze_plan(out_graph);
     return ok_result();
 }

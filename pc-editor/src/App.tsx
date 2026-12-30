@@ -91,6 +91,7 @@ import {
   connectFrame,
   getInfoFrame,
   getStatusFrame,
+  getPlanFrame,
   getLogFrame,
   setTrimFrame,
   setWifiFrame,
@@ -305,6 +306,11 @@ function Editor() {
   /* Vrai quand le moteur attend une entrée (GET_STATUS, 2026-11-06) : la séquence
    * reste « en cours » tant que l'entrée n'arrive pas. */
   const [waitingInput, setWaitingInput] = useState(false);
+  /* Fronts d'entrée et événements de journal perdus (GET_STATUS "lost", GET_LOG
+   * "dropped", 2026-12-04) : plus aucune perte silencieuse. Les fronts sont comptés
+   * par séquence côté firmware ; le journal, depuis la connexion. */
+  const [lostEdges, setLostEdges] = useState(0);
+  const [logDropped, setLogDropped] = useState(0);
   const previousEngineStateRef = useRef<EngineState>(null);
   const [logEvents, setLogEvents] = useState<LogEvent[]>([]);
   /* Carnet de séance (2026-11-12) : une séance gardée à chaque séquence terminée
@@ -323,6 +329,12 @@ function Editor() {
   const changeToolbarIcons = useCallback((on: boolean) => {
     setToolbarIcons(on);
     saveJSON("toolbarMode", on ? "icons" : "labels");
+  }, []);
+  /* Pastilles « fixe / front / moteur » sur les blocs (GET_PLAN), réglables dans Éditeur (2026-12-05). */
+  const [showPlanBadges, setShowPlanBadges] = useState<boolean>(() => loadJSON<boolean>("planBadges") !== false);
+  const changeShowPlanBadges = useCallback((on: boolean) => {
+    setShowPlanBadges(on);
+    saveJSON("planBadges", on);
   }, []);
   /* Rafraîchissement des entrées (0 = jamais) et suspension pendant une séquence (2026-11-15). */
   const [ioRefresh, setIoRefresh] = useState<number>(() => {
@@ -437,6 +449,10 @@ function Editor() {
    * canal, donc c'est volontairement approximatif, pas une trace précise
    * par bloc). Reste vert jusqu'au prochain START -- voir handleStartDevice. */
   const [executedNodeIds, setExecutedNodeIds] = useState<Set<string>>(new Set());
+  /** Classe de chaque bloc du programme chargé sur la carte (GET_PLAN, firmware
+   * 0.3.12), par id de bloc. Vide tant que la carte n'a pas répondu (ancien
+   * firmware, pas de connexion) : le canevas n'affiche alors aucune pastille. */
+  const [planByNodeId, setPlanByNodeId] = useState<Record<string, { klass: string; offsetUs: number; armable: boolean }>>({});
   /** JSON du dernier programme confirmé synchronisé avec le contrôleur
    * (Envoyer réussi, ou Télécharger depuis le contrôleur) -- null tant
    * qu'aucun des deux n'a encore eu lieu sur cette connexion. Comparé au
@@ -490,6 +506,10 @@ function Editor() {
       for (let round = 0; round < 8; round++) {
         const reply = await transport.sendFrame(getLogFrame());
         if (!reply.ok || !Array.isArray(reply.events)) return;
+        if (typeof reply.dropped === "number" && reply.dropped > 0) {
+          const dropped = reply.dropped;
+          setLogDropped((n) => n + dropped);
+        }
         const newEvents = reply.events as LogEvent[];
         if (newEvents.length === 0) return;
         setLogEvents((prev) => [...prev, ...newEvents].slice(-LOG_EVENTS_MAX));
@@ -563,6 +583,11 @@ function Editor() {
           previousEngineStateRef.current = nextState;
           setEngineState(nextState);
           setWaitingInput(reply.waiting_input === true);
+          const lost = reply.lost as Record<string, unknown> | undefined;
+          if (lost && typeof lost === "object") {
+            const num = (v: unknown) => (typeof v === "number" ? v : 0);
+            setLostEdges(num(lost.paused) + num(lost.no_waiter) + num(lost.stale) + num(lost.queue));
+          }
           setFaultKey(deviceFaultKey(reply.fault));
         }
       } catch {
@@ -1119,6 +1144,34 @@ function Editor() {
     }
   }, []);
 
+  /* Lit la classe de chaque bloc du programme chargé (GET_PLAN, lecture seule).
+   * `nodes` est le programme que la carte vient de recevoir : l'index de la réponse
+   * désigne la position du bloc dans ce tableau. Un firmware sans GET_PLAN, ou une
+   * erreur, laisse simplement le canevas sans pastille. */
+  const loadPlan = useCallback(async (transport: SerialTransport, programNodes: ProgramFile["nodes"]) => {
+    try {
+      const reply = await transport.sendFrame(getPlanFrame());
+      if (!reply.ok || !Array.isArray(reply.plan)) {
+        setPlanByNodeId({});
+        return;
+      }
+      const next: Record<string, { klass: string; offsetUs: number; armable: boolean }> = {};
+      for (const entry of reply.plan as Array<Record<string, unknown>>) {
+        const index = typeof entry.node === "number" ? entry.node : -1;
+        const id = programNodes[index]?.id;
+        if (id === undefined || typeof entry.class !== "string" || entry.class === "none") continue;
+        next[String(id)] = {
+          klass: entry.class,
+          offsetUs: typeof entry.offset_us === "number" ? entry.offset_us : 0,
+          armable: entry.armable === true,
+        };
+      }
+      setPlanByNodeId(next);
+    } catch {
+      setPlanByNodeId({});
+    }
+  }, []);
+
   /* Après la connexion : compare le programme de l'écran à celui de la carte
    * (2026-11-13). Ne remplace rien : l'écran garde ce qu'il montre, et le
    * message dit si les deux sont identiques ou non. */
@@ -1134,6 +1187,7 @@ function Editor() {
        * carte exécute, pas celui de l'écran : on retient donc le sien, même s'il diffère. */
       uploadedNodesRef.current = reply.program.nodes;
       setUploadedNodes(reply.program.nodes);
+      await loadPlan(transport, reply.program.nodes);
       const screen = buildProgram("", nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current);
       if (programFingerprint(reply.program) === programFingerprint(screen)) {
         setSyncedProgramJson(
@@ -1147,7 +1201,7 @@ function Editor() {
     } catch {
       setSyncedProgramJson(null);
     }
-  }, []);
+  }, [loadPlan]);
 
   const handleConnect = useCallback(async (options?: { granted?: boolean }) => {
     /* Reconnexion automatique (options.granted) : silencieuse, sans message d'erreur. */
@@ -1220,6 +1274,7 @@ function Editor() {
     saveJSON("autoReconnect", false);
     await transportRef.current?.disconnect();
     setFirmwareVersion(null);
+    setPlanByNodeId({});
     setDeviceState("disconnected");
     setDeviceMessage(null);
   }, []);
@@ -1240,6 +1295,7 @@ function Editor() {
       if (reply.ok) {
         uploadedNodesRef.current = program.nodes;
         setUploadedNodes(program.nodes);
+        void loadPlan(transport, program.nodes);
         setTrims({});
         setSyncedProgramJson(programSignature(programName, nodesRef.current, edgesRef.current, flashTableRef.current, valveTableRef.current, plugsRef.current));
         setCompileErrorNodeId(null);
@@ -1259,7 +1315,7 @@ function Editor() {
     } finally {
       setDeviceState("connected");
     }
-  }, [programName]);
+  }, [programName, loadPlan]);
 
   const handleDownloadProgram = useCallback(async () => {
     const transport = transportRef.current;
@@ -1283,6 +1339,7 @@ function Editor() {
         });
         uploadedNodesRef.current = program.nodes;
         setUploadedNodes(program.nodes);
+        void loadPlan(transport, program.nodes);
         if (Array.isArray(program.plugs)) setPlugs((prev) => mergePlugsFromProgram(prev, program.plugs ?? []));
         mergeServosRef.current(parseServos(program.servos));
         const flashes =isFlashTable(program.flashes) ? program.flashes : {};
@@ -1303,7 +1360,7 @@ function Editor() {
     } finally {
       setDeviceState("connected");
     }
-  }, [commit, setNodes, setEdges]);
+  }, [commit, setNodes, setEdges, loadPlan]);
 
   const handleStartDevice = useCallback(async () => {
     const transport = transportRef.current;
@@ -1579,11 +1636,14 @@ function Editor() {
           unreachable: validation.unreachable.has(n.id),
           illegalCycle: validation.illegalCycle.has(n.id),
           executed: executedNodeIds.has(n.id),
+          planClass: showPlanBadges ? planByNodeId[n.id]?.klass : undefined,
+          planOffsetUs: showPlanBadges ? planByNodeId[n.id]?.offsetUs : undefined,
+          planArmable: showPlanBadges ? planByNodeId[n.id]?.armable : undefined,
           valueSourceUnreachable: validation.valueSourceUnreachable.has(n.id),
           compileError: activeCompileErrorNodeId === n.id,
         },
       })),
-    [nodes, incomingCounts, handleAddBranch, validation, executedNodeIds, activeCompileErrorNodeId],
+    [nodes, incomingCounts, handleAddBranch, validation, executedNodeIds, planByNodeId, showPlanBadges, activeCompileErrorNodeId],
   );
 
   const displayEdges = useMemo(
@@ -1767,6 +1827,11 @@ function Editor() {
           <div className="warning-pill danger">
             ⚠ {t("device.waiting_stop_hint")}{" "}
             <button className="tool-btn" onClick={handleStopDevice}>{t("action.stop")}</button>
+          </div>
+        )}
+        {(lostEdges > 0 || logDropped > 0) && (
+          <div className="warning-pill" title={t("device.lost_events_hint")}>
+            ⚠ {t("device.lost_events", { edges: lostEdges, dropped: logDropped })}
           </div>
         )}
         {validation.durationOutOfRange.size > 0 && (
@@ -2153,6 +2218,8 @@ function Editor() {
             onIoPauseChange={changeIoPause}
             toolbarIcons={toolbarIcons}
             onToolbarIconsChange={changeToolbarIcons}
+            showPlanBadges={showPlanBadges}
+            onShowPlanBadgesChange={changeShowPlanBadges}
             onClose={() => setEditorOpen(false)}
           />
       )}

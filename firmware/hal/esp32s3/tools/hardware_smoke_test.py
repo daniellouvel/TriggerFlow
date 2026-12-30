@@ -14,7 +14,9 @@ SET_OUTPUT en mode manuel, VARIABLE + opérandes de valeur pour SI/LOGIQUE/NON
 (constante, chaînage de portes, entrée non câblée rejetée -- 2026-09-17,
 unifiés sur le câblage "in" ordinaire le 2026-09-18), Convergence (course).
 Ne teste PAS : lecture d'entrée réelle (PHOTOGATE) faute de capteur
-branché, précision d'oscilloscope (Phase 7).
+branché, précision d'oscilloscope (Phase 7). Exception : test_lost_edges
+(compteurs "lost" de GET_STATUS) envoie de vrais fronts avec le générateur de
+test (DevKit, GEN_PORT, sortie GPIO4 -> Entrée 1) ; sans lui il est SKIP.
 
 Chaque test est une fonction test_XX(ser) -> None qui lève AssertionError en
 cas d'échec ; le runner en bas du fichier les exécute dans l'ordre, affiche
@@ -42,6 +44,11 @@ import json
 import time
 
 PORT = "COM16"
+# Port UART (CH343) de la DevKit qui fait tourner le générateur de test
+# (docs/test_generator.md), sortie GPIO4 câblée sur l'Entrée 1 de la carte.
+# Optionnel : sans lui, test_lost_edges est ignoré (SKIP), pas en échec.
+GEN_PORT = "COM17"
+GEN_PIN = 4
 STX = 0x02
 ETX = 0x03
 FRAME_JSON = 0x01
@@ -682,6 +689,97 @@ def test_pulse_trim(ser):
     assert pulses[0]["value"] == 500000, pulses  # 200 ms + 300 ms trim
 
 
+class SkipTest(Exception):
+    """Test impossible dans cette configuration de banc : signalé, pas en échec."""
+
+
+def _open_generator():
+    """Ouvre le générateur de test et vérifie qu'il répond à STATUS (l'ouverture
+    du port le redémarre parfois, parfois non : la bannière « TG ready » n'est
+    pas un signal fiable). Lève SkipTest s'il est absent."""
+    try:
+        gen = serial.Serial(GEN_PORT, 115200, timeout=0.2)
+    except (serial.SerialException, OSError) as e:
+        raise SkipTest(f"générateur absent sur {GEN_PORT} ({type(e).__name__})")
+    time.sleep(1.5)  # laisse finir un éventuel redémarrage
+    gen.reset_input_buffer()
+    gen.write(b"STATUS\r\n")
+    deadline = time.time() + 2.0
+    seen = b""
+    while time.time() < deadline and b"OK mode=" not in seen:
+        seen += gen.read(gen.in_waiting or 1)
+    if b"OK mode=" not in seen:
+        gen.close()
+        raise SkipTest(f"{GEN_PORT} ne répond pas comme le générateur de test")
+    return gen
+
+
+def _gen(gen, line):
+    gen.write((line + "\r\n").encode())
+    time.sleep(0.3)
+    reply = gen.read(gen.in_waiting or 1).decode(errors="replace").strip()
+    assert reply.startswith("OK"), f"générateur : {line!r} -> {reply!r}"
+
+
+def test_lost_edges(ser):
+    """GET_STATUS "lost" (firmware 0.3.12) avec de vrais fronts du générateur :
+    fronts sans attente correspondante, puis fronts reçus pendant une PAUSE.
+    Ne couvre ni « stale » (la file est vidée en quelques µs) ni « queue »."""
+    gen = _open_generator()
+    try:
+        def lost():
+            reply = cmd(ser, {"cmd": "GET_STATUS"})
+            assert reply["ok"] and "lost" in reply, reply
+            return reply["lost"]
+
+        program = {
+            "version": 1, "name": "t_lost_edges",
+            "nodes": [
+                {"id": 1, "type": "START", "params": {}},
+                {"id": 2, "type": "INPUT", "params": {"channel": "Entrée 1", "edge": "rising"}},
+                {"id": 3, "type": "VALVE", "params": {"channel": "OUT 1", "state": "on"}},
+                {"id": 4, "type": "END", "params": {}},
+            ],
+            "connections": [
+                {"from": {"node": 1, "port": "out"}, "to": {"node": 2, "port": "in"}},
+                {"from": {"node": 2, "port": "out"}, "to": {"node": 3, "port": "in"}},
+                {"from": {"node": 3, "port": "out"}, "to": {"node": 4, "port": "in"}},
+            ],
+        }
+        # A : une seule attente, 5 fronts -> 1 consommé, 4 sans attente.
+        assert upload(ser, program)["ok"]
+        assert lost() == {"paused": 0, "no_waiter": 0, "stale": 0, "queue": 0}
+        assert cmd(ser, {"cmd": "START"})["ok"]
+        time.sleep(0.2)
+        _gen(gen, f"TRAIN 100 10000 5 {GEN_PIN}")
+        time.sleep(0.5)
+        counts = lost()
+        assert counts["no_waiter"] == 4 and counts["paused"] == 0, counts
+        assert cmd(ser, {"cmd": "GET_STATUS"})["state"] == "IDLE"
+
+        # B : en PAUSE, 3 fronts perdus ; un front après RESUME termine le programme.
+        assert upload(ser, program)["ok"]  # remet les compteurs à zéro
+        assert cmd(ser, {"cmd": "START"})["ok"]
+        time.sleep(0.2)
+        assert cmd(ser, {"cmd": "PAUSE"})["ok"]
+        _gen(gen, f"TRAIN 100 10000 3 {GEN_PIN}")
+        time.sleep(0.5)
+        counts = lost()
+        assert counts["paused"] == 3 and counts["no_waiter"] == 0, counts
+        assert cmd(ser, {"cmd": "RESUME"})["ok"]
+        _gen(gen, f"PULSE 100 {GEN_PIN}")
+        time.sleep(0.5)
+        counts = lost()
+        assert counts["paused"] == 3 and counts["no_waiter"] == 0, counts
+        assert cmd(ser, {"cmd": "GET_STATUS"})["state"] == "IDLE"
+    finally:
+        try:
+            _gen(gen, "STOP")
+        except Exception:
+            pass
+        gen.close()
+
+
 TESTS = [
     test_connect_and_info,
     test_linear_timing_and_node_exec,
@@ -698,12 +796,13 @@ TESTS = [
     test_chained_pulses_after_delay_no_hang,
     test_long_pulse,
     test_pulse_trim,
+    test_lost_edges,
 ]
 
 
 def main():
     print(f"Opening {PORT} at 115200...")
-    passed, failed = 0, []
+    passed, failed, skipped = 0, [], []
     with serial.Serial(PORT, 115200, timeout=0.05) as ser:
         time.sleep(1.0)
         for test in TESTS:
@@ -712,6 +811,9 @@ def main():
                 test(ser)
                 print(f"PASS  {name}")
                 passed += 1
+            except SkipTest as e:
+                print(f"SKIP  {name}: {e}")
+                skipped.append(name)
             except AssertionError as e:
                 print(f"FAIL  {name}: {e}")
                 failed.append(name)
@@ -723,7 +825,10 @@ def main():
                     cmd(ser, {"cmd": "STOP"})
                 except Exception:
                     pass
-    print(f"\n{passed}/{len(TESTS)} passed" + (f", FAILED: {', '.join(failed)}" if failed else ""))
+    ran = len(TESTS) - len(skipped)
+    print(f"\n{passed}/{ran} passed"
+          + (f", {len(skipped)} skipped ({', '.join(skipped)})" if skipped else "")
+          + (f", FAILED: {', '.join(failed)}" if failed else ""))
     return 0 if not failed else 1
 
 
