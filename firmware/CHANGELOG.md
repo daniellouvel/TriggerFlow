@@ -16,7 +16,7 @@ Configuration livrée : V3 uniquement (2026-11-14). La même image tourne sur le
 - `lost.queue` de `GET_STATUS` ne compte plus que des fronts d'entrée. Les réveils du minuteur refusés par une file pleine y étaient ajoutés, sans rien perdre en réalité : 4982 après l'arrêt d'une boucle folle sur la carte, que l'éditeur annonçait comme des fronts perdus.
 - `PAUSE` sur une séquence déjà finie ou arrêtée pour défaut répond `not running`, au lieu de passer la carte en pause.
 
-Suite hôte : `test_self_stop.c`. Script d'essai pour la carte : `tools/self_stop_test.py` (23 vérifications), passé contre le moteur et le HAL simulé. Compilé pour l'ESP32-S3 en configuration V3 (ESP-IDF 6.0, TinyUSB pris sur GitHub). **Non testé sur carte.** La durée du blocage avant l'arrêt (environ 0,1 s) est une estimation, pas une mesure.
+Suite hôte : `test_self_stop.c`. Script d'essai pour la carte : `tools/self_stop_test.py` (23 vérifications), passé contre le moteur et le HAL simulé, puis sur la carte. Compilé pour l'ESP32-S3 en configuration V3 (ESP-IDF 6.0, TinyUSB pris sur GitHub). **Flashée et testée sur la carte V3 le 30/12/2026, sorties débranchées** : `hardware_smoke_test.py` 15/15 (`test_lost_edges` ignoré, sans générateur), `valve_limit_test.py` 30/30, `self_stop_test.py` 23/23. Réponses à START puis GET_STATUS reçues en 32 ms (boucles sans attente) et 99 ms (délai nul), arrêt de la séquence compris. **Non mesuré** : latence du flash avec ce code. Non essayé : vraie prise connectée, vannes branchées.
 
 ## 0.3.15 — 2026-12-30 (non publiée)
 
